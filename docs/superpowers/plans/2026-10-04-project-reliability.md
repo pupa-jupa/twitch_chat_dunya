@@ -62,4 +62,4 @@ Files: package/lock, extractor declaration, `.github/workflows/ci.yml`, README, 
 - [x] Fix baseline extractor TypeScript failure; enforce typecheck before build; remove stale pnpm lock; add locked-install CI and HTML artifact.
 - [x] Write current project map, developer/test/deployment contracts, complete config reference and asset provenance/pipeline limits.
 - [x] Independent review, resolve meaningful findings; run clean npm install, full tests/typecheck/build and diff checks. Final local result: 28 files / 266 tests PASS; reference check PASS; single HTML 5,337,048 bytes.
-- [ ] Commit/push final work; verify private remote, clean working tree and CI outcome; mark goal complete only after checks.
+- [x] Commit/push final work; verify private remote, clean working tree and CI outcome. Implementation `c3abab4`; GitHub CI run `37200965552` passed on Ubuntu / Node 22 and uploaded the HTML artifact. Direct file/OBS runtime and the unpatched dev-only braces advisory are documented limitations.
