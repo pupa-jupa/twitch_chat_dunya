@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import { buildOverlayUrl } from './overlayUrl';
+
+describe('overlay URL builder', () => {
+  it('preserves an HTTP entry point while replacing search and hash', () => {
+    const result = buildOverlayUrl(
+      'http://127.0.0.1:5173/app/index.html?stale=true#configurator',
+      { channel: 'garden chat', fontSize: 17, showBadges: true },
+    );
+    const url = new URL(result);
+
+    expect(url.origin).toBe('http://127.0.0.1:5173');
+    expect(url.pathname).toBe('/app/index.html');
+    expect(url.hash).toBe('');
+    expect(url.searchParams.get('stale')).toBeNull();
+    expect(url.searchParams.get('channel')).toBe('garden chat');
+    expect(url.searchParams.get('fontSize')).toBe('17');
+    expect(url.searchParams.get('showBadges')).toBe('true');
+    expect(url.searchParams.get('mode')).toBe('overlay');
+  });
+
+  it('creates a valid Windows file URL without a null origin prefix', () => {
+    const result = buildOverlayUrl(
+      'file:///C:/OBS/Twitch%20Chat/dist/index.html?stale=true#configurator',
+      { theme: 'kiku', kikuSceneMode: 'room', textColor: '#abcdef' },
+    );
+    const url = new URL(result);
+
+    expect(result).toMatch(/^file:\/\/\/C:\/OBS\/Twitch%20Chat\/dist\/index\.html\?/u);
+    expect(result).not.toContain('null/');
+    expect(url.protocol).toBe('file:');
+    expect(url.searchParams.get('stale')).toBeNull();
+    expect(url.searchParams.get('theme')).toBe('kiku');
+    expect(url.searchParams.get('kikuSceneMode')).toBe('room');
+    expect(url.searchParams.get('textColor')).toBe('#abcdef');
+    expect(url.searchParams.get('mode')).toBe('overlay');
+  });
+
+  it('skips absent values and preserves HTTPS URLs', () => {
+    const result = buildOverlayUrl('https://example.com/overlay#old', {
+      channel: 'streamer',
+      omitted: undefined,
+      empty: null,
+    });
+    const url = new URL(result);
+
+    expect(url.protocol).toBe('https:');
+    expect(url.searchParams.get('channel')).toBe('streamer');
+    expect(url.searchParams.has('omitted')).toBe(false);
+    expect(url.searchParams.has('empty')).toBe(false);
+  });
+});

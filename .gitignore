@@ -1,0 +1,20 @@
+node_modules/
+dist/
+output/
+tmp/
+.tools/
+.playwright-cli/
+.agents/
+playwright-report/
+test-results/
+coverage/
+*.log
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+# Local scratch files from earlier UI automation.
+/({display
+/({value

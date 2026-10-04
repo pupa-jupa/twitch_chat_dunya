@@ -1,0 +1,254 @@
+{
+  "porcelain-tea": {
+    "label": "Porcelain Tea",
+    "source_sheet": "source-sheet.png",
+    "assets": {
+      "chat-frame": {
+        "png": "chat-frame.png",
+        "webp": "chat-frame.webp",
+        "width": 634,
+        "height": 483
+      },
+      "bubble-skin": {
+        "png": "bubble-skin.png",
+        "webp": "bubble-skin.webp",
+        "width": 507,
+        "height": 346
+      },
+      "message-ornament": {
+        "png": "message-ornament.png",
+        "webp": "message-ornament.webp",
+        "width": 173,
+        "height": 315
+      },
+      "nameplate": {
+        "png": "nameplate.png",
+        "webp": "nameplate.webp",
+        "width": 597,
+        "height": 241
+      },
+      "divider": {
+        "png": "divider.png",
+        "webp": "divider.webp",
+        "width": 615,
+        "height": 141
+      },
+      "corner-cluster": {
+        "png": "corner-cluster.png",
+        "webp": "corner-cluster.webp",
+        "width": 345,
+        "height": 362
+      }
+    }
+  },
+  "moonlit-linen": {
+    "label": "Moonlit Linen",
+    "source_sheet": "source-sheet.png",
+    "assets": {
+      "chat-frame": {
+        "png": "chat-frame.png",
+        "webp": "chat-frame.webp",
+        "width": 641,
+        "height": 488
+      },
+      "bubble-skin": {
+        "png": "bubble-skin.png",
+        "webp": "bubble-skin.webp",
+        "width": 527,
+        "height": 360
+      },
+      "message-ornament": {
+        "png": "message-ornament.png",
+        "webp": "message-ornament.webp",
+        "width": 212,
+        "height": 357
+      },
+      "nameplate": {
+        "png": "nameplate.png",
+        "webp": "nameplate.webp",
+        "width": 612,
+        "height": 247
+      },
+      "divider": {
+        "png": "divider.png",
+        "webp": "divider.webp",
+        "width": 617,
+        "height": 149
+      },
+      "corner-cluster": {
+        "png": "corner-cluster.png",
+        "webp": "corner-cluster.webp",
+        "width": 356,
+        "height": 368
+      }
+    }
+  },
+  "sage-glass": {
+    "label": "Sage Glass",
+    "source_sheet": "source-sheet.png",
+    "assets": {
+      "chat-frame": {
+        "png": "chat-frame.png",
+        "webp": "chat-frame.webp",
+        "width": 637,
+        "height": 504
+      },
+      "bubble-skin": {
+        "png": "bubble-skin.png",
+        "webp": "bubble-skin.webp",
+        "width": 506,
+        "height": 361
+      },
+      "message-ornament": {
+        "png": "message-ornament.png",
+        "webp": "message-ornament.webp",
+        "width": 205,
+        "height": 340
+      },
+      "nameplate": {
+        "png": "nameplate.png",
+        "webp": "nameplate.webp",
+        "width": 634,
+        "height": 256
+      },
+      "divider": {
+        "png": "divider.png",
+        "webp": "divider.webp",
+        "width": 604,
+        "height": 135
+      },
+      "corner-cluster": {
+        "png": "corner-cluster.png",
+        "webp": "corner-cluster.webp",
+        "width": 369,
+        "height": 375
+      }
+    }
+  },
+  "velvet-pearl": {
+    "label": "Velvet Pearl",
+    "source_sheet": "source-sheet.png",
+    "assets": {
+      "chat-frame": {
+        "png": "chat-frame.png",
+        "webp": "chat-frame.webp",
+        "width": 681,
+        "height": 510
+      },
+      "bubble-skin": {
+        "png": "bubble-skin.png",
+        "webp": "bubble-skin.webp",
+        "width": 502,
+        "height": 352
+      },
+      "message-ornament": {
+        "png": "message-ornament.png",
+        "webp": "message-ornament.webp",
+        "width": 233,
+        "height": 342
+      },
+      "nameplate": {
+        "png": "nameplate.png",
+        "webp": "nameplate.webp",
+        "width": 609,
+        "height": 269
+      },
+      "divider": {
+        "png": "divider.png",
+        "webp": "divider.webp",
+        "width": 619,
+        "height": 178
+      },
+      "corner-cluster": {
+        "png": "corner-cluster.png",
+        "webp": "corner-cluster.webp",
+        "width": 379,
+        "height": 392
+      }
+    }
+  },
+  "aurora-loft": {
+    "label": "Aurora Loft",
+    "source_sheet": "source-sheet.png",
+    "assets": {
+      "chat-frame": {
+        "png": "chat-frame.png",
+        "webp": "chat-frame.webp",
+        "width": 655,
+        "height": 476
+      },
+      "bubble-skin": {
+        "png": "bubble-skin.png",
+        "webp": "bubble-skin.webp",
+        "width": 475,
+        "height": 347
+      },
+      "message-ornament": {
+        "png": "message-ornament.png",
+        "webp": "message-ornament.webp",
+        "width": 155,
+        "height": 340
+      },
+      "nameplate": {
+        "png": "nameplate.png",
+        "webp": "nameplate.webp",
+        "width": 581,
+        "height": 242
+      },
+      "divider": {
+        "png": "divider.png",
+        "webp": "divider.webp",
+        "width": 616,
+        "height": 133
+      },
+      "corner-cluster": {
+        "png": "corner-cluster.png",
+        "webp": "corner-cluster.webp",
+        "width": 349,
+        "height": 362
+      }
+    }
+  },
+  "sterile-broadcast": {
+    "label": "Sterile Broadcast",
+    "source_sheet": "source-sheet.png",
+    "assets": {
+      "chat-frame": {
+        "png": "chat-frame.png",
+        "webp": "chat-frame.webp",
+        "width": 597,
+        "height": 412
+      },
+      "bubble-skin": {
+        "png": "bubble-skin.png",
+        "webp": "bubble-skin.webp",
+        "width": 460,
+        "height": 240
+      },
+      "message-ornament": {
+        "png": "message-ornament.png",
+        "webp": "message-ornament.webp",
+        "width": 130,
+        "height": 131
+      },
+      "nameplate": {
+        "png": "nameplate.png",
+        "webp": "nameplate.webp",
+        "width": 578,
+        "height": 124
+      },
+      "divider": {
+        "png": "divider.png",
+        "webp": "divider.webp",
+        "width": 1080,
+        "height": 42
+      },
+      "corner-cluster": {
+        "png": "corner-cluster.png",
+        "webp": "corner-cluster.webp",
+        "width": 295,
+        "height": 208
+      }
+    }
+  }
+}

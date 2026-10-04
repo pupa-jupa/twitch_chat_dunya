@@ -1,0 +1,191 @@
+import type { OverlayConfig } from '../types/chat';
+import { applyVisualAssetPack } from './chatSkinAssets';
+import { applySceneProfile, applyStylePack, applyThemePreset } from './overlayConfigTools';
+
+export type ConfiguratorMode = 'focused' | 'full';
+
+export type StarterRecipeId = 'clean' | 'cozy' | 'minimal' | 'ticker' | 'broadcast';
+
+export type ConfiguratorTabId =
+  | 'start'
+  | 'style'
+  | 'assets'
+  | 'behavior'
+  | 'obs'
+  | 'advanced';
+
+export interface ConfiguratorTab {
+  id: ConfiguratorTabId;
+  label: string;
+  sectionIds: string[];
+  advanced?: boolean;
+}
+
+export interface StarterRecipe {
+  id: StarterRecipeId;
+  label: string;
+  scene: OverlayConfig['sceneProfile'];
+  style: OverlayConfig['stylePack'];
+  assets: OverlayConfig['visualAssetPack'];
+  layout?: OverlayConfig['layoutTemplate'];
+  layoutStyle?: OverlayConfig['layoutStyle'];
+  overrides?: Partial<OverlayConfig>;
+}
+
+export interface ConfiguratorThemeTransition {
+  config: OverlayConfig;
+  savedBeforeKiku: OverlayConfig | null;
+}
+
+const KIKU_OPERATIONAL_KEYS: Array<keyof OverlayConfig> = [
+  'channel',
+  'maxMessages',
+  'hideAfter',
+  'showTimestamp',
+  'showEmotes',
+  'emoteOnlyScale',
+  'hideBots',
+  'hideCommands',
+  'linkHandling',
+  'linkReplacement',
+  'highlightMentions',
+  'mentionColor',
+  'streamerName',
+  'collapseSameUser',
+  'priorityMode',
+  'enableSpamCollapse',
+  'reducedMotion',
+  'showDiagnostics',
+];
+
+function restoreOperationalValues(saved: OverlayConfig, current: OverlayConfig): OverlayConfig {
+  const operationalValues = KIKU_OPERATIONAL_KEYS.reduce<Partial<OverlayConfig>>((result, key) => ({
+    ...result,
+    [key]: current[key],
+  }), {});
+  return { ...saved, ...operationalValues } as OverlayConfig;
+}
+
+export function transitionConfiguratorTheme(
+  config: OverlayConfig,
+  theme: OverlayConfig['theme'],
+  savedBeforeKiku: OverlayConfig | null,
+): ConfiguratorThemeTransition {
+  if (theme === 'kiku') {
+    if (config.theme === 'kiku') return { config, savedBeforeKiku };
+    return {
+      config: applyThemePreset(config, 'kiku'),
+      savedBeforeKiku: config,
+    };
+  }
+
+  if (config.theme === 'kiku' && savedBeforeKiku) {
+    return {
+      config: applyThemePreset(restoreOperationalValues(savedBeforeKiku, config), theme),
+      savedBeforeKiku: null,
+    };
+  }
+
+  return {
+    config: applyThemePreset(config, theme),
+    savedBeforeKiku,
+  };
+}
+
+export const STARTER_RECIPES: StarterRecipe[] = [
+  { id: 'clean', label: 'Clean OBS', scene: 'gameplay', style: 'softStudio', assets: 'none', layout: 'classicBubble' },
+  {
+    id: 'broadcast',
+    label: 'Broadcast',
+    scene: 'gameplay',
+    style: 'sterileBroadcast',
+    assets: 'sterileBroadcast',
+    layout: 'compactLine',
+    overrides: {
+      enableParticles: false,
+      enableRainbowBorder: false,
+      enableShimmer: false,
+      priorityMode: false,
+    },
+  },
+  {
+    id: 'cozy',
+    label: 'Cozy art',
+    scene: 'chatting',
+    style: 'pastelCloud',
+    assets: 'porcelainTea',
+    layout: 'smsBubble',
+    overrides: {
+      bubbleBackgroundMode: 'solid',
+      messageBg: '#ffffff',
+      messageBgOpacity: 96,
+      textColor: '#1a1a1a',
+      textShadow: 'none',
+      messageShadow: 'whiteGlow',
+      messageBorderRadius: 24,
+      messagePadding: 12,
+      usernameColorCorrection: 'soften',
+    },
+  },
+  { id: 'minimal', label: 'Minimal', scene: 'gameplay', style: 'editorialInk', assets: 'neutral', layout: 'compactLine' },
+  { id: 'ticker', label: 'Ticker', scene: 'horizontal', style: 'lofiDusk', assets: 'vibe', layout: 'compactLine', layoutStyle: 'inline' },
+];
+
+export const CONFIGURATOR_TABS: ConfiguratorTab[] = [
+  {
+    id: 'start',
+    label: 'Старт',
+    sectionIds: ['connection', 'recipes', 'scene', 'asset-pack'],
+  },
+  {
+    id: 'style',
+    label: 'Стиль',
+    sectionIds: ['theme', 'message-preset', 'bubble-background', 'typography', 'colors', 'bubble-frame', 'roles'],
+  },
+  {
+    id: 'assets',
+    label: 'Ассеты',
+    sectionIds: ['bubble-skin', 'message-decoration', 'frame-decoration'],
+  },
+  {
+    id: 'behavior',
+    label: 'Поведение',
+    sectionIds: ['events', 'motion', 'filters', 'badges-emotes'],
+  },
+  {
+    id: 'obs',
+    label: 'OBS',
+    sectionIds: ['layout', 'chat-frame', 'readability', 'export'],
+  },
+  {
+    id: 'advanced',
+    label: 'Точно',
+    sectionIds: ['diagnostics'],
+    advanced: true,
+  },
+];
+
+export function getDefaultConfiguratorTab(): ConfiguratorTab {
+  return CONFIGURATOR_TABS[0];
+}
+
+export function getVisibleConfiguratorTabs(mode: ConfiguratorMode = 'focused'): ConfiguratorTab[] {
+  if (mode === 'full') return CONFIGURATOR_TABS;
+  return CONFIGURATOR_TABS.filter(tab => !tab.advanced);
+}
+
+export function applyStarterRecipeConfig(config: OverlayConfig, recipeId: StarterRecipeId): OverlayConfig {
+  const recipe = STARTER_RECIPES.find(item => item.id === recipeId);
+  if (!recipe) return config;
+
+  let next = applySceneProfile(config, recipe.scene);
+  next = applyStylePack(next, recipe.style);
+  next = applyVisualAssetPack(next, recipe.assets);
+
+  return {
+    ...next,
+    ...(recipe.layout ? { layoutTemplate: recipe.layout } : {}),
+    ...(recipe.layoutStyle ? { layoutStyle: recipe.layoutStyle } : {}),
+    ...recipe.overrides,
+  };
+}

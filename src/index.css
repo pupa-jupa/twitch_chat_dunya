@@ -1,0 +1,1042 @@
+/* Google Fonts — preload all supported fonts */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Roboto:wght@300;400;500;700&family=Open+Sans:wght@300;400;500;600;700&family=Nunito:wght@300;400;500;600;700;800&family=Poppins:wght@300;400;500;600;700&family=Exo+2:wght@300;400;500;600;700;800&family=Orbitron:wght@400;500;600;700;800&family=Press+Start+2P&display=swap');
+
+@import "tailwindcss";
+
+/* ================================
+   CHAT OVERLAY ANIMATIONS
+   ================================ */
+
+@keyframes chatFadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes chatFadeOut {
+  from { opacity: 1; }
+  to   { opacity: 0; }
+}
+
+@keyframes chatSlideLeft {
+  from { opacity: 0; transform: translateX(-30px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes chatSlideRight {
+  from { opacity: 0; transform: translateX(30px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes chatSlideUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes chatPopIn {
+  0%   { opacity: 0; transform: scale(0.5); }
+  70%  { transform: scale(1.05); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes chatBounceIn {
+  0%   { opacity: 0; transform: scale(0.3) translateY(-40px); }
+  50%  { opacity: 0.9; transform: scale(1.1) translateY(6px); }
+  80%  { transform: scale(0.97) translateY(-3px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes chatSlideOutLeft {
+  from { opacity: 1; transform: translateX(0); }
+  to   { opacity: 0; transform: translateX(-40px); }
+}
+
+@keyframes chatSlideOutRight {
+  from { opacity: 1; transform: translateX(0); }
+  to   { opacity: 0; transform: translateX(40px); }
+}
+
+@keyframes chatShrinkOut {
+  from { opacity: 1; transform: scaleY(1); max-height: 200px; }
+  to   { opacity: 0; transform: scaleY(0); max-height: 0; }
+}
+
+/* Scrollbar customization for overlay */
+::-webkit-scrollbar {
+  display: none;
+}
+
+* {
+  scrollbar-width: none;
+}
+
+/* Reset */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  font-family: 'Inter', sans-serif;
+}
+
+html,
+body {
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+#root {
+  width: 100vw;
+  min-width: 0;
+  max-width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.configurator-scroll-area {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(167, 139, 250, 0.5) rgba(255, 255, 255, 0.04);
+}
+
+.configurator-scroll-area::-webkit-scrollbar {
+  display: block;
+  width: 8px;
+  height: 8px;
+}
+
+.configurator-scroll-area::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.configurator-scroll-area::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgba(167, 139, 250, 0.5);
+  background-clip: padding-box;
+}
+
+.configurator-workspace {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  max-width: 100vw;
+  grid-template-columns: minmax(0, 1fr) clamp(280px, 24vw, 340px);
+  overflow: hidden;
+}
+
+.configurator-workspace > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.configurator-inspector {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 640px) {
+  .configurator-workspace {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(360px, 60vh) minmax(320px, 1fr);
+    overflow-y: auto;
+  }
+
+  .configurator-inspector {
+    width: 100%;
+    border-left: 0 !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+  }
+}
+
+/* OBS Browser Source: make body transparent */
+html {
+  background: transparent;
+}
+
+/* Prose styles for README modal */
+.prose h3 { @apply text-white font-bold text-base mb-2; }
+.prose p { @apply text-white/70 mb-2; }
+.prose code { @apply bg-white/10 px-1 rounded text-xs font-mono; }
+.prose ul { @apply list-disc list-inside text-white/70 space-y-1; }
+.prose ol { @apply list-decimal list-inside text-white/70 space-y-1; }
+
+/* Range input styling */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255,255,255,0.15);
+  outline: none;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #9146ff;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+input[type="range"]::-webkit-slider-thumb:hover {
+  background: #a970ff;
+}
+
+/* Color input */
+input[type="color"] {
+  -webkit-appearance: none;
+  appearance: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+input[type="color"]::-webkit-color-swatch {
+  border: 2px solid rgba(255,255,255,0.2);
+  border-radius: 4px;
+}
+
+/* Select styling */
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23888' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  padding-right: 30px !important;
+}
+
+/* ==========================================================================
+   New Visual Enhancements Stlying (Rainbow Border, Particles & Layouts)
+   ========================================================================== */
+
+@keyframes rainbowBorderRotator {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.rainbow-border-active {
+  position: relative;
+  border: none !important;
+  background-clip: padding-box;
+}
+
+.rainbow-border-active::before {
+  content: '';
+  position: absolute;
+  top: -2px; left: -2px; right: -2px; bottom: -2px;
+  background: linear-gradient(90deg, #ff007f, #7f00ff, #00f0ff, #ff007f);
+  background-size: 300% 300%;
+  animation: rainbowBorderRotator 4s linear infinite;
+  z-index: -1;
+  border-radius: inherit;
+}
+
+.message-background-noise {
+  position: relative;
+  overflow: hidden;
+}
+
+.message-background-noise::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0.12;
+  background-image:
+    radial-gradient(circle at 18% 22%, rgba(255,255,255,0.28) 0 1px, transparent 1px),
+    radial-gradient(circle at 72% 68%, rgba(255,255,255,0.18) 0 1px, transparent 1px);
+  background-size: 11px 11px, 17px 17px;
+  mix-blend-mode: overlay;
+}
+
+.message-background-noise > * {
+  position: relative;
+  z-index: 1;
+}
+
+.message-decoration-asset,
+.message-bubble-skin,
+.chat-frame-decoration-asset {
+  pointer-events: none;
+  user-select: none;
+}
+
+.message-bubble-skin-frame {
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+
+.message-content-layer {
+  position: relative;
+  z-index: 1;
+}
+
+.message-pattern-scanlines,
+.message-pattern-dots,
+.message-pattern-diagonal {
+  position: relative;
+  overflow: hidden;
+}
+
+.message-pattern-scanlines::before,
+.message-pattern-dots::before,
+.message-pattern-diagonal::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: 0.16;
+  z-index: 0;
+}
+
+.message-pattern-scanlines::before {
+  background: repeating-linear-gradient(0deg, rgba(255,255,255,0.22) 0 1px, transparent 1px 5px);
+}
+
+.message-pattern-dots::before {
+  background-image: radial-gradient(circle, rgba(255,255,255,0.3) 0 1px, transparent 1px);
+  background-size: 8px 8px;
+}
+
+.message-pattern-diagonal::before {
+  background: repeating-linear-gradient(135deg, rgba(255,255,255,0.24) 0 1px, transparent 1px 8px);
+}
+
+.message-pattern-scanlines > *,
+.message-pattern-dots > *,
+.message-pattern-diagonal > * {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes messageGradientFlow {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.message-gradient-animated {
+  background-size: 220% 220% !important;
+  animation: messageGradientFlow var(--message-gradient-duration, 12s) ease-in-out infinite;
+}
+
+.message-accent-gradient {
+  border-left: 4px solid var(--message-accent-color, #9146ff) !important;
+  box-shadow: inset 3px 0 0 #00d2ff !important;
+}
+
+.message-accent-animated {
+  border-left: 4px solid var(--message-accent-color, #9146ff) !important;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--message-accent-color, #9146ff) 50%, transparent) !important;
+}
+
+.message-accent-corner,
+.message-corner-accent {
+  position: relative;
+}
+
+.message-accent-corner::after,
+.message-corner-accent::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 14px;
+  height: 14px;
+  border-top: 2px solid var(--message-accent-color, #9146ff);
+  border-right: 2px solid var(--message-accent-color, #9146ff);
+  border-radius: 0 3px 0 0;
+  pointer-events: none;
+}
+
+.message-underline-username .chat-username-token {
+  border-bottom: 2px solid var(--message-accent-color, #9146ff);
+}
+
+.message-mention-highlight {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--mention-color, #ffeb3b) 45%, transparent), 0 0 18px color-mix(in srgb, var(--mention-color, #ffeb3b) 20%, transparent) !important;
+}
+
+.message-mention-token {
+  text-shadow: 0 0 8px currentColor;
+}
+
+.message-emote-only {
+  text-align: center;
+}
+
+.message-template-streamer-card {
+  display: block;
+}
+
+.message-template-compact-line {
+  padding-top: 2px !important;
+  padding-bottom: 2px !important;
+}
+
+.event-card-banner {
+  border-left-width: 5px !important;
+}
+
+.event-card-hero,
+.event-card-hero-active {
+  padding: 12px 14px !important;
+  transform-origin: center;
+  box-shadow: 0 0 24px rgba(255,185,0,0.35), inset 0 1px 0 rgba(255,255,255,0.12) !important;
+}
+
+.message-staggered-reveal > * {
+  animation: chatFadeIn 260ms ease both;
+}
+
+.message-staggered-reveal > *:nth-child(2) {
+  animation-delay: 90ms;
+}
+
+.message-reduced-motion,
+.message-reduced-motion *,
+.message-reduced-motion::before,
+.message-reduced-motion::after,
+.message-reduced-motion *::before,
+.message-reduced-motion *::after {
+  animation: none !important;
+  transition-duration: 1ms !important;
+}
+
+.chat-message-flow {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex: 0 0 auto;
+  will-change: transform;
+}
+
+.chat-message-flow-inner {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: visible;
+}
+
+.chat-message-flow-content {
+  min-width: 0;
+}
+
+/* Kiku keeps its Illustrator spacing inside the final, stable geometry. */
+.chat-message-flow-inner--kiku-top-to-bottom > .chat-message-flow-content {
+  padding-bottom: 6px;
+}
+
+.chat-message-flow-inner--kiku-bottom-to-top > .chat-message-flow-content {
+  padding-top: 6px;
+}
+
+.badge-grouped {
+  padding: 1px 3px;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.12);
+}
+
+/* Particle animation */
+@keyframes particleFly {
+  0% {
+    transform: translate(0, 0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--dx), var(--dy)) scale(0.2);
+    opacity: 0;
+  }
+}
+
+.chat-particle {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 10;
+  animation: particleFly 1.2s cubic-bezier(0.1, 0.8, 0.3, 1) forwards;
+}
+
+/* ==========================================================================
+   PREMIUM SPECIAL-EVENT CARD STYLES
+   ========================================================================== */
+
+/* ── Shimmer / Light Sweep ── */
+@keyframes shimmerSheen {
+  0%   { transform: translateX(-120%) skewX(-15deg); }
+  100% { transform: translateX(220%) skewX(-15deg); }
+}
+
+.special-card-shimmer::after {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 30%,
+    rgba(255,255,255,0.12) 50%,
+    transparent 70%
+  );
+  border-radius: inherit;
+  pointer-events: none;
+  animation: shimmerSheen 2.4s ease 0.3s 1 forwards;
+  overflow: hidden;
+}
+
+/* ── Sub card — glassmorphic + gradient left edge ── */
+@keyframes subGradientShift {
+  0%   { background-position: 0% 50%; }
+  50%  { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.sub-card {
+  position: relative;
+  border-left: 3px solid transparent !important;
+  background-image: var(--message-card-bg-layer, linear-gradient(var(--sub-bg, rgba(26,10,58,0.92)),
+                                    var(--sub-bg, rgba(26,10,58,0.92)))),
+                    linear-gradient(180deg, #9146ff, #c45cf6, #9146ff) !important;
+  background-origin: border-box !important;
+  background-clip: padding-box, border-box !important;
+  box-shadow: 0 0 14px rgba(145,70,255,0.35), inset 0 1px 0 rgba(255,255,255,0.07) !important;
+  overflow: hidden;
+}
+
+.sub-card-tier2 {
+  background-image: var(--message-card-bg-layer, linear-gradient(var(--sub-bg, rgba(20,8,50,0.92)),
+                                    var(--sub-bg, rgba(20,8,50,0.92)))),
+                    linear-gradient(180deg, #5b4fff, #9146ff, #c45cf6) !important;
+  box-shadow: 0 0 18px rgba(91,79,255,0.4), inset 0 1px 0 rgba(255,255,255,0.07) !important;
+}
+
+.sub-card-tier3 {
+  background-image: var(--message-card-bg-layer, linear-gradient(var(--sub-bg, rgba(16,6,42,0.95)),
+                                    var(--sub-bg, rgba(16,6,42,0.95)))),
+                    linear-gradient(180deg, #ff007f, #9146ff, #00f0ff) !important;
+  box-shadow: 0 0 22px rgba(255,0,127,0.45), inset 0 1px 0 rgba(255,255,255,0.1) !important;
+}
+
+/* ── Sub event label (Новый спонсор / Продлил / и т.д.) ── */
+.sub-event-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 20px;
+  margin-bottom: 4px;
+  background: rgba(145,70,255,0.25);
+  border: 1px solid rgba(145,70,255,0.5);
+  color: #c9a0ff;
+  width: fit-content;
+}
+
+/* ── Legendary gift card (5+ subs) ── */
+@keyframes legendaryGlow {
+  0%, 100% { box-shadow: 0 0 16px rgba(255,185,0,0.45), 0 0 32px rgba(255,185,0,0.2); }
+  50%       { box-shadow: 0 0 28px rgba(255,185,0,0.65), 0 0 56px rgba(255,185,0,0.3); }
+}
+
+@keyframes legendaryBorderRotate {
+  0%   { background-position: 0% 50%; }
+  50%  { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.gift-legendary {
+  position: relative;
+  border: none !important;
+  background-clip: padding-box;
+  animation: legendaryGlow 2.5s ease-in-out 3;
+  overflow: hidden;
+}
+
+.gift-legendary::before {
+  content: '';
+  position: absolute;
+  top: -2px; left: -2px; right: -2px; bottom: -2px;
+  background: linear-gradient(90deg, #ffb900, #ff6b00, #ff007f, #9146ff, #ffb900);
+  background-size: 300% 300%;
+  animation: legendaryBorderRotate 3s linear 3;
+  z-index: -1;
+  border-radius: inherit;
+}
+
+.gift-pill {
+  position: relative;
+  border-left: 3px solid #ff69b4 !important;
+  box-shadow: 0 0 10px rgba(255,105,180,0.3) !important;
+  overflow: hidden;
+}
+
+/* ── Broadcaster card ── */
+.broadcaster-card {
+  position: relative;
+  border-left: 4px solid transparent !important;
+  background-image: var(--message-card-bg-layer, linear-gradient(var(--bc-bg, rgba(14,8,30,0.94)),
+                                    var(--bc-bg, rgba(14,8,30,0.94)))),
+                    linear-gradient(180deg, #c45cf6, #9146ff, #ff007f) !important;
+  background-origin: border-box !important;
+  background-clip: padding-box, border-box !important;
+  box-shadow: 0 0 20px rgba(196,92,246,0.4), 0 2px 0 rgba(145,70,255,0.3) !important;
+  overflow: hidden;
+}
+
+/* ── Mod card ── */
+.mod-card {
+  position: relative;
+  border-left: 3px solid rgba(0,255,100,0.8) !important;
+  box-shadow: 0 0 10px rgba(0,200,80,0.25), inset 1px 0 0 rgba(0,255,100,0.1) !important;
+  overflow: hidden;
+}
+
+/* ── Bits cards — tiered color system ── */
+.bits-card {
+  position: relative;
+  overflow: hidden;
+}
+
+/* Bronze: 1–99 */
+.bits-bronze {
+  border-left: 3px solid rgba(160,120,80,0.8) !important;
+  box-shadow: 0 0 8px rgba(160,120,80,0.25) !important;
+}
+
+/* Silver: 100–999 */
+.bits-silver {
+  border-left: 3px solid rgba(180,180,200,0.9) !important;
+  box-shadow: 0 0 12px rgba(160,160,180,0.35) !important;
+  background: var(--message-card-bg, linear-gradient(
+    rgba(25,25,40,0.92),
+    rgba(25,25,40,0.92)
+  )) !important;
+}
+
+/* Gold: 1000–4999 */
+.bits-gold {
+  border-left: 3px solid rgba(255,185,0,0.9) !important;
+  box-shadow: 0 0 16px rgba(255,185,0,0.35), inset 0 1px 0 rgba(255,200,50,0.08) !important;
+  background: var(--message-card-bg, linear-gradient(
+    rgba(28,20,4,0.94),
+    rgba(28,20,4,0.94)
+  )) !important;
+}
+
+/* Platinum / Diamond: 5000+ */
+@keyframes bitsShimmer {
+  0%, 100% { box-shadow: 0 0 22px rgba(0,200,255,0.5), 0 0 44px rgba(0,200,255,0.2); }
+  50%       { box-shadow: 0 0 32px rgba(0,220,255,0.7), 0 0 64px rgba(0,220,255,0.3); }
+}
+
+.bits-platinum {
+  border-left: 4px solid rgba(0,210,255,0.95) !important;
+  animation: bitsShimmer 2s ease-in-out 3 !important;
+  background: var(--message-card-bg, linear-gradient(
+    rgba(0,16,28,0.96),
+    rgba(0,16,28,0.96)
+  )) !important;
+}
+
+/* Bits amount badge */
+.bits-amount-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  font-weight: 900;
+  padding: 1px 6px 1px 5px;
+  border-radius: 20px;
+  margin-bottom: 3px;
+  width: fit-content;
+}
+
+/* Confetti particles for big bits */
+@keyframes confettiFall {
+  0%   { transform: translate(var(--cx,0), var(--cy,-20px)) rotate(0deg); opacity: 1; }
+  100% { transform: translate(var(--cx2,0), calc(var(--cy) + 60px)) rotate(var(--cr, 360deg)); opacity: 0; }
+}
+
+.confetti-piece {
+  position: absolute;
+  width: 5px; height: 5px;
+  border-radius: 1px;
+  pointer-events: none;
+  z-index: 20;
+  animation: confettiFall 1.4s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+}
+
+/* Floating emote (rises up from sub/bits card) */
+@keyframes emoteFloat {
+  0%   { transform: translateY(0) scale(1); opacity: 0.9; }
+  80%  { opacity: 0.6; }
+  100% { transform: translateY(-36px) scale(0.7); opacity: 0; }
+}
+
+.emote-float {
+  position: absolute;
+  pointer-events: none;
+  z-index: 15;
+  animation: emoteFloat 1.2s ease-out forwards;
+}
+
+/* ==========================================================================
+   KAWAII SMS BUBBLE LAYOUT — механика мессенджера
+   ========================================================================== */
+
+/*
+ * Архитектура:
+ *  .sms-msg-wrapper        ← флекс-строка на всю ширину чата (justify-content: flex-start/flex-end)
+ *    .sms-bubble-shape     ← сам пузырь: облегает контент (fit-content), position: relative
+ *      .sms-badge          ← плашка имени: absolute, выступает за верхний край пузыря
+ *        .sms-bunny-ears   ← SVG ушки: absolute относительно плашки
+ *      .sms-text           ← текст сообщения
+ */
+
+/* ── Внешний контейнер — прижимает пузырь к краю экрана ── */
+.sms-msg-wrapper {
+  display: flex;
+  /* отступ сверху — место для выступающей плашки имени */
+  margin-top: 24px !important;
+  margin-bottom: 0;
+  width: 100%;
+}
+
+.sms-msg-wrapper.sms-align-left  { justify-content: flex-start; padding-left: 8px; }
+.sms-msg-wrapper.sms-align-right { justify-content: flex-end;   padding-right: 8px; }
+
+/* ── Сам пузырь — облегает контент ── */
+.sms-bubble-shape {
+  position: relative;
+  /* КЛЮЧЕВОЕ: пузырь обтягивает контент, не растягивается */
+  width: fit-content;
+  max-width: 78%;
+  min-width: 60px;
+  /* background, border-radius, box-shadow приходят из инлайн-стилей конфига */
+  /* overflow: visible — чтобы плашка и ушки выступали за пределы */
+  overflow: visible;
+}
+
+/* ── Плашка никнейма — выступает за верхний край пузыря ── */
+.sms-badge {
+  position: absolute;
+  top: -18px;
+  /* Для левого сообщения: плашка прижата к ЛЕВОМУ краю пузыря */
+  left: -8px;
+  right: auto;
+
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 10px 3px 8px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #b57cff, #7b5de3);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(100, 50, 200, 0.35);
+  z-index: 6;
+  /* Анимация */
+  animation: smsBadgeIn 240ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* Для правого сообщения: плашка прижата к ПРАВОМУ краю пузыря */
+.sms-align-right .sms-badge {
+  left: auto;
+  right: -8px;
+  background: linear-gradient(135deg, #d170f0, #9146ff);
+}
+
+/* ── SVG ушки — абсолютно позиционированы относительно плашки .sms-badge ── */
+.sms-bunny-ears {
+  position: absolute;
+  top: -28px;
+  left: -8px;
+  width: 40px;
+  height: 40px;
+  pointer-events: none;
+  user-select: none;
+  z-index: 7;
+  display: block;
+}
+
+/* Для правого: ушки зеркалятся */
+.sms-align-right .sms-bunny-ears {
+  left: auto;
+  right: -8px;
+  transform: scaleX(-1);
+}
+
+/* ── Текст сообщения внутри пузыря ── */
+.sms-text {
+  position: relative;
+  z-index: 1;
+  /* Нет фиксированного padding — он задаётся через инлайн-стиль пузыря */
+  font-size: 14px;
+  font-weight: 600;
+  color: #1a1a1a;
+  line-height: 1.45;
+  text-shadow: none;
+}
+
+/* ── Анимации ── */
+@keyframes smsBadgeIn {
+  from { opacity: 0; transform: scale(0.75) translateY(4px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* ========================================================================== 
+   KIKU CHAT — pastel cat frame based on the supplied Illustrator artboard
+   ========================================================================== */
+
+.kiku-chat-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  isolation: isolate;
+  font-family: Comfortaa, sans-serif;
+}
+
+.kiku-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.kiku-stage--room {
+  display: grid;
+  place-items: center;
+  background: transparent;
+}
+
+.kiku-stage--transparent {
+  display: flex;
+  box-sizing: border-box;
+}
+
+.kiku-stage--bubbles {
+  display: flex;
+  box-sizing: border-box;
+}
+
+.kiku-transparent-canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.kiku-bubbles-canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.kiku-room-canvas {
+  position: relative;
+  width: min(100%, calc(100vh * 16 / 9));
+  max-height: 100%;
+  aspect-ratio: 16 / 9;
+  flex: none;
+  overflow: hidden;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+
+.kiku-room-chat-slot {
+  position: absolute;
+  left: 14.0625%;
+  top: 29.9074%;
+  width: 22.3958%;
+  height: 42%;
+  overflow: hidden;
+}
+
+.kiku-chat-frame--transparent {
+  min-height: 420px;
+}
+
+.kiku-chat-frame--bubbles {
+  display: flex;
+  justify-content: center;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.kiku-frame-message-list--bubbles {
+  flex: 0 1 430px;
+  width: min(430px, 100%);
+  max-width: 430px;
+  overflow: visible;
+}
+
+.kiku-overlay-vector {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  user-select: none;
+}
+
+.kiku-frame-message-list {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.kiku-message-list {
+  gap: 0 !important;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.kiku-message {
+  position: relative;
+  width: 100%;
+  max-width: 430px;
+  aspect-ratio: 430 / 110;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+}
+
+.kiku-message[data-kiku-lines='2'] { aspect-ratio: 430 / 128; }
+.kiku-message[data-kiku-lines='3'] { aspect-ratio: 430 / 145; }
+
+.kiku-message[data-kiku-lines='1'] + .kiku-message { margin-top: 9px; }
+.kiku-message[data-kiku-lines='2'] + .kiku-message { margin-top: 3px; }
+.kiku-message[data-kiku-lines='3'] + .kiku-message { margin-top: 6px; }
+
+.kiku-message-vector {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.kiku-message-vector-artwork,
+.kiku-overlay-vector-artwork {
+  opacity: var(--kiku-art-opacity, 1);
+  pointer-events: none;
+  user-select: none;
+}
+
+.kiku-role-marker {
+  opacity: var(--kiku-art-opacity, 1);
+  pointer-events: none;
+  user-select: none;
+}
+
+.kiku-nameplate-artwork {
+  opacity: var(--kiku-art-opacity, 1);
+  pointer-events: none;
+  user-select: none;
+}
+
+.kiku-nameplate-slice {
+  pointer-events: none;
+}
+
+.kiku-nameplate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 0 3px;
+  box-sizing: border-box;
+  font-family: Comfortaa, sans-serif;
+  font-size: var(--kiku-name-size, 7.75px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: .45px;
+  color: var(--kiku-name-color, #ffffff);
+  text-shadow: 0 0 3px currentColor, 0 0 6px currentColor;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.kiku-nameplate-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kiku-message-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 2px 28px 3px;
+  box-sizing: border-box;
+  font-family: Comfortaa, sans-serif;
+  font-size: var(--kiku-text-size, 14.5px);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: .7px;
+  color: var(--kiku-text-color, #fbfbfb);
+  text-align: center;
+  text-shadow:
+    0 0 3px currentColor,
+    0 0 7px currentColor,
+    0 1px 2px rgba(137, 132, 184, .52);
+  overflow-wrap: anywhere;
+  overflow: hidden;
+}
+
+.kiku-message-body img {
+  width: auto !important;
+  height: var(--kiku-emote-size, 18px) !important;
+  max-height: var(--kiku-emote-size, 18px);
+  vertical-align: middle;
+}
+
+.kiku-message-copy {
+  display: -webkit-box;
+  width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+}
+
+.kiku-message-body[data-kiku-max-lines='1'] .kiku-message-copy { -webkit-line-clamp: 1; }
+.kiku-message-body[data-kiku-max-lines='2'] .kiku-message-copy { -webkit-line-clamp: 2; }
+.kiku-message-body[data-kiku-max-lines='3'] .kiku-message-copy { -webkit-line-clamp: 3; }
+
+.kiku-event-label {
+  display: block;
+  max-width: 100%;
+  margin-bottom: 2px;
+  font-size: 8px;
+  line-height: 1.1;
+}
