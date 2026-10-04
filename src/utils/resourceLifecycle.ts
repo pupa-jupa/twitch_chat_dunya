@@ -3,6 +3,12 @@ export interface PointerListenerTarget {
   removeEventListener(type: string, listener: (event: PointerEvent) => void): void;
 }
 
+/** Pointer events use screen pixels, while stored offsets use OBS canvas pixels. */
+export function getPreviewDragDelta(x: number, y: number, scale: number, mirrored = false): { x: number; y: number } {
+  const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
+  return { x: (mirrored ? -x : x) / safeScale, y: y / safeScale };
+}
+
 export function startPointerDragSession(
   target: PointerListenerTarget,
   onMove: (event: PointerEvent) => void,

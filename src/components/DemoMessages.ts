@@ -23,7 +23,7 @@ const TWITCH_EMOTE_MAP: Record<string, string> = {
   'VoHiYo':      '81274',
 };
 
-/** Scans text for known emote names and returns the emotes array with byte positions */
+/** Scans text for known emote names using Twitch's Unicode code point positions. */
 export function parseDemoEmotes(text: string): ChatMessage['emotes'] {
   const emotes: Map<string, { id: string; positions: Array<{ start: number; end: number }> }> = new Map();
 
@@ -37,7 +37,8 @@ export function parseDemoEmotes(text: string): ChatMessage['emotes'] {
       const nextOk = idx + name.length >= text.length || !/\w/.test(text[idx + name.length]);
       if (prevOk && nextOk) {
         if (!emotes.has(id)) emotes.set(id, { id, positions: [] });
-        emotes.get(id)!.positions.push({ start: idx, end: idx + name.length - 1 });
+        const start = [...text.slice(0, idx)].length;
+        emotes.get(id)!.positions.push({ start, end: start + [...name].length - 1 });
       }
       searchFrom = idx + 1;
     }

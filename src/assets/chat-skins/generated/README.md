@@ -1,26 +1,31 @@
-# Generated OBS Asset Packs
+# Наборы графики для OBS
 
-Generated on 2026-06-05 with the built-in image generation tool using flat chroma-key backgrounds, then locally processed into alpha PNG/WebP cutouts.
+Здесь сохранены шесть наборов с исходными sheets, прозрачными экспортами и графикой приложения. Подробная карта и ограничения подготовки описаны в [docs/ASSETS.md](../../../../docs/ASSETS.md).
 
-## Packs
+## Наборы
 
 - `porcelain-tea`
 - `moonlit-linen`
 - `sage-glass`
 - `velvet-pearl`
 - `aurora-loft`
+- `sterile-broadcast`
 
-Each pack contains:
+Каждый набор содержит:
 
-- `source-sheet.png`: original generated chroma-key sheet.
-- `source-sheet-alpha.png`: full sheet with chroma-key removed.
-- `chat-frame.png` / `.webp`: wide OBS chat frame overlay.
-- `bubble-skin.png` / `.webp`: message bubble skin.
-- `message-ornament.png` / `.webp`: small draggable message decoration.
-- `nameplate.png` / `.webp`: standalone username/nameplate asset for OBS.
-- `divider.png` / `.webp`: slim divider flourish for OBS.
-- `corner-cluster.png` / `.webp`: draggable chat-frame corner decoration.
+- `source-sheet.png` — сохранённый исходный sheet.
+- `source-sheet-alpha.png` — sheet после подготовки прозрачности.
+- `chat-frame.png` / `.webp` — рамку окна чата.
+- `bubble-skin.png` / `.webp` — графику карточки сообщения.
+- `message-ornament.png` / `.webp` — декорацию сообщения.
+- `nameplate.png` / `.webp` — отдельную плашку имени.
+- `divider.png` / `.webp` — разделитель.
+- `corner-cluster.png` / `.webp` — угловую декорацию окна.
 
-`message-ornament.webp`, `bubble-skin.webp`, and `corner-cluster.webp` are wired into the app as visual asset packs. The PNG files are the OBS-ready transparent assets for manual scene composition.
+В `src/utils/chatSkinAssets.ts` из каждого набора импортируются `message-ornament.webp`, `bubble-skin.webp` и `corner-cluster.webp`. Другие slots, PNG, sheets и contact sheet не импортируются в runtime и доступны для ручной композиции в OBS.
 
-`manifest.json` records dimensions for every exported slot, and `obs-pack-contact-sheet.png` previews all pack assets.
+`manifest.json` фиксирует имена и размеры экспортов. После замены обновляйте его и проверяйте альфу на тёмном, светлом и шумном фоне. `obs-pack-contact-sheet.png` показывает обзор assets, но не проверяет их качество.
+
+Custom bubble skin растягивается через `background-size: 100% 100%`: проверяйте карточки разной длины. Все импортируемые наборы входят в единый HTML независимо от выбранного pack.
+
+Полного скрипта повторной генерации sheets, удаления chroma key и crop этих наборов в репозитории нет. Историческая дата подготовки первых packs не подтверждает дату или происхождение всех файлов. Условия распространения художественных материалов требуют отдельного подтверждения; лицензия здесь не назначается.

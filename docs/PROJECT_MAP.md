@@ -1,0 +1,127 @@
+# Карта проекта TwitchChatOverlay
+
+Проект — клиентское приложение для чтения Twitch чата и настройки его представления в OBS. Один исходный код обслуживает редактор и прозрачное окно оверлея; сборка объединяет приложение и runtime-графику в `dist/index.html`. Backend, база данных и OAuth отсутствуют. Карта отражает состояние после аудита 4 октября 2026 года.
+
+## Модель приложения
+
+```mermaid
+flowchart TD
+    Entry[main.tsx · React StrictMode] --> App[App.tsx · выбор режима]
+    App -->|без mode=overlay| Editor[ConfiguratorV2 · редактор]
+    App -->|mode=overlay| Parser[parseConfigFromSearch]
+    URL[URL] --> Parser
+    Parser --> Overlay[OverlayPage]
+    Storage[localStorage · config + снимок Kiku] <--> Editor
+    JSON[JSON импорт] --> Normalizer[normalizeOverlayConfig]
+    Storage --> Normalizer
+    Parser --> Normalizer
+    Normalizer --> Editor
+    Editor --> Model[configuratorModel · reducer + рецепты]
+    Model --> Effective[Kiku · эффективная конфигурация]
+    Overlay --> Effective
+    Effective --> Stage[KikuStage · сцена]
+    Stage --> Chat[ChatOverlay · поток карточек]
+    Editor -->|демо или живые сообщения| Chat
+    Editor --> Export[buildOverlayUrl · URL для OBS]
+    Export --> URL
+    Chat --> Cards[ChatMessageItem / KikuMessage]
+    Twitch[Twitch IRC WebSocket] <--> Session[twitchChatClient · сессия]
+    Session --> Decoder[twitchIrc · протокол]
+    Decoder --> Hook[useTwitchChat · React адаптер]
+    Hook --> Chat
+    Hook --> Editor
+    Assets[изображения · шрифты · стили] --> Cards
+    Assets --> Stage
+```
+
+Стрелки показывают зависимости поведения и данных, а не каждый вызов функции. В демо редактор передаёт сообщения в `ChatOverlay`; сам компонент при `isPreview=true` не подключает второй WebSocket. В режиме оверлея соединением управляет его hook.
+
+## Структура и ответственность
+
+| Область | Основные файлы | Что здесь менять |
+| --- | --- | --- |
+| Запуск и режим | `index.html`, `src/main.tsx`, `src/App.tsx` | Метаданные, загрузку шрифта/CSS, выбор редактор/оверлей |
+| Модель продукта | `src/types/chat.ts` | `ChatMessage`, `OverlayConfig`, defaults, темы, список ботов |
+| Входные настройки | `normalizeOverlayConfig.ts`, `cssColor.ts`, `OverlayPage.tsx` | Проверку типов, границ, цветов, URL и приоритет пресетов |
+| Состояние редактора | `configuratorModel.ts`, `configuratorPersistence.ts` | Атомарные переходы, снимок Kiku, рецепты, localStorage и autosave |
+| Интерфейс | `ConfiguratorV2.tsx`, `index.css` | Вкладки, доступные контролы, адаптивность, превью, диалоги JSON/clipboard |
+| Композиция и стиль | `overlayConfigTools.ts`, `messageStyleEngine.ts` | Профили сцен, стилевые пакеты, якорь, рамку, читаемость, оформление карточки |
+| Графика | `chatSkinAssets.ts`, `BunnyEars.tsx` | Пакеты картинок, URL декораций, стили размещения и зеркальность |
+| Kiku | `kikuPreset.ts`, `KikuStage.tsx`, `KikuFrame.tsx`, `KikuMessage.tsx` | Совместимые настройки, три сцены, геометрию и продолжение длинного сообщения |
+| Twitch | `twitchIrc.ts`, `twitchChatClient.ts`, `useTwitchChat.ts` | Разбор команд/тегов, события, соединение, модерацию, retry и адаптер React |
+| Поток сообщений | `ChatOverlay.tsx` | Сворачивание, приоритет, направление, рамку и передачу карточкам |
+| Одна карточка | `ChatMessage.tsx` | Текст/эмоуты, роли, события, время жизни, анимацию и частицы |
+| Движение и ресурсы | `messageFlowMotion.ts`, `resourceLifecycle.ts`, `frameCoalescer.ts`, hooks | FLIP, pointer listeners, таймеры и объединение частых обновлений |
+| Демо | `DemoMessages.ts` | Набор примеров, локальный генератор событий и тестовые эмоуты |
+| Сборка и исходники графики | `vite.config.ts`, `scripts/`, `src/assets/` | Один HTML, генерацию SVG, справочник конфигурации |
+| Проверка | `*.test.ts`, `*.test.tsx`, `.github/workflows/ci.yml` | Протокол, состояние, рендер, ресурсы и воспроизводимую сборку |
+
+Файлы утилит указаны относительно `src/utils/`, компоненты — `src/components/`, hooks — `src/hooks/`. Неиспользуемый прежний `Configurator.tsx` удалён: точка входа использует только V2. Его исходное состояние сохранено в Git.
+
+## Путь конфигурации
+
+`OverlayConfig` содержит 150 полей. Общий контракт и defaults перечислены в [CONFIG_REFERENCE.md](CONFIG_REFERENCE.md), автоматически получаемом из типов. Словарь в [GLOSSARY.md](../GLOSSARY.md) отделяет тему, сцену, стилевой пакет, ассеты и готовое сочетание.
+
+В оверлее `parseConfigFromSearch` сначала проверяет селекторы и разворачивает пресеты: defaults → theme → sceneProfile → stylePack → visualAssetPack → messageStylePreset. Затем применяются явные поля URL через нормализатор. Последним `resolveEffectiveOverlayConfig` фиксирует совместимое оформление Kiku.
+
+В редакторе первичный URL с известными параметрами имеет приоритет над сохранённой конфигурацией. Без них восстанавливается envelope `{config,savedBeforeKiku}` из ключа `twitch-chat-overlay.config.v3`, иначе defaults. Повреждённый JSON, закрытый доступ к storage и исчерпанная квота не ломают редактор. Autosave с задержкой 300 ms сбрасывается также при `pagehide` и скрытии страницы; cleanup не записывает старое состояние.
+
+`configuratorConfigReducer` владеет парой config/snapshot. Переход в Kiku сохраняет снимок; выход применяет новую тему к восстановленному оформлению и сохраняет актуальные рабочие параметры. Рецепт выходит из Kiku и начинает согласованное оформление. Частичный импорт обновляет валидные поля; валидная явно указанная тема заменяет рабочее состояние и сбрасывает снимок. Некорректная тема игнорируется и снимок сохраняется.
+
+Экспорт JSON содержит текущий объект config. URL для OBS создаётся из эффективной конфигурации через `buildOverlayUrl`, удаляет прежние query/hash и устанавливает `mode=overlay`. Для точного переноса пресетов JSON использует полный объект; при импорте одиночных селекторов их настройки не разворачиваются повторно.
+
+## Подключение Twitch
+
+```mermaid
+stateDiagram-v2
+    [*] --> disconnected
+    disconnected --> connecting: выбран канал / connect
+    connecting --> connected: JOIN / ROOMSTATE / 366 / сообщение комнаты
+    connecting --> error: deadline / ошибка / fatal NOTICE
+    connected --> disconnected: close / RECONNECT
+    connected --> error: send error / PONG deadline
+    error --> connecting: retry 1–30 секунд
+    disconnected --> connecting: retry 1–30 секунд
+    connecting --> disconnected: отключение / смена канала
+    connected --> disconnected: отключение / dispose
+```
+
+`createTwitchChatClient` единолично владеет сокетом, таймерами и повторным подключением. Анонимная сессия запрашивает IRC tags/commands, отправляет PASS/NICK/JOIN и отвечает на PING. Приветствие `001` подтверждает лишь сервер; статус connected требует подтверждения комнаты. После 15 секунд тишины присоединения выполняется retry. Keepalive через 4 минуты ждёт PONG не более 15 секунд. Повторные попытки идут с задержкой 1/2/4/8/16/30 секунд, после успешного join счётчик сбрасывается. Явный fatal NOTICE прекращает попытки до нового подключения или смены канала.
+
+При сетевом retry история сохраняется, при смене канала/ручном disconnect очищается. Изменение фильтров, лимита и callback не пересоздаёт соединение. Лимит истории 1–200 сообщений; окно дедупликации — 2000 ID. События старого сокета игнорируются. Dispose отменяет retry, join/keepalive таймеры, callbacks и соединение.
+
+`twitchIrc` разбирает команды, IRCv3 escaping и trailing text. Login из prefix используется отдельно от displayName: модерация по логину удаляет сообщения с локализованным именем. CLEARMSG удаляет ID и сохраняет tombstone в dedupe; CLEARCHAT без пользователя очищает комнату. Неизвестные USERNOTICE пропускаются; известные преобразуются в типизированные карточки.
+
+Эмоуты задаются inclusive-позициями в Unicode code points. ACTION prefix снимается с корректировкой позиций. Эту же систему координат используют демо, определение emote-only сообщений и продолжение длинных сообщений Kiku.
+
+## Рендер и время жизни
+
+Порядок обработки: сырой ограниченный поток → сворачивание повторов → объединение соседних сообщений пользователя → приоритет → newest-first DOM → выбранное направление/раскладка. События не объединяются. Обновлённый агрегат получает ID последнего сообщения, поэтому карточка появляется заново и получает новое время жизни после истечения старого.
+
+`ChatMessageItem` владеет таймером появления/исчезновения, частицами и event duration. Имя, текст, эмоуты, бейджи и стили вычисляются из сообщения и конфигурации. Текст остаётся React-текстом; произвольный HTML сообщения не выполняется. `KikuMessage` делит длинный текст на карточки с корректными позициями эмоутов.
+
+`useMessageFlowMotion` применяет FLIP для движения оставшихся карточек и очищает WAAPI-анимации. `resourceLifecycle` задаёт cleanup таймеров/pointer listeners и переводит экранный drag в координаты холста с учётом previewScale и зеркальности. `useFrameCoalescer` объединяет частые изменения slider/color в один animation frame, затем flush сохраняет последнее значение.
+
+## Ассеты и выпуск
+
+Vite + `vite-plugin-singlefile` включают код, стили, импортируемые картинки и локальный Comfortaa в HTML. Внешние Twitch CDN и Google Fonts остаются сетевыми зависимостями. Папка ассетов содержит runtime-графику и крупные исходные sheets/PNG; их назначение и ограничения повторного экспорта описаны в [ASSETS.md](ASSETS.md).
+
+`npm ci` использует единственный `package-lock.json`. `npm run build` включает typecheck. `npm run check` выполняет тесты и сборку; CI отдельно проверяет актуальность справочника полей и сохраняет HTML артефакт. Python и Illustrator PDF не требуются для обычной сборки.
+
+## Карта проверок
+
+| Контракт | Проверки |
+| --- | --- |
+| IRC и lifecycle | `twitchIrc.test.ts`, `twitchChatClient.test.ts` — команды, модерация, Unicode, сроки, reconnect, dedupe и cleanup |
+| Входная конфигурация | `normalizeOverlayConfig.test.ts`, `configInput.test.ts`, `overlayUrl.test.ts`, `configCompatibility.test.ts` |
+| Рабочее состояние | `configuratorModel.test.ts`, `configuratorPersistence.test.ts`, `ConfiguratorAccessibility.test.tsx` |
+| Художественные контракты | `chatSkinAssets.test.ts`, `kikuPreset.test.ts`, `kikuAssets.test.ts`, `kikuSvgExtraction.test.ts`, `KikuRendering.test.tsx` |
+| Поток и отображение | `MessageContent.test.tsx`, `MessageMotion.test.tsx`, `DemoMessages.test.ts`, `messageStyleEngine.test.ts`, `colorOpacity.test.ts`, `overlayConfigTools.test.ts` |
+| Движение, drag, cleanup | `messageFlowMotion.test.ts`, `previewDrag.test.ts`, `resourceLifecycle.test.ts`, `frameCoalescer.test.ts`, `lifecycleCleanup.test.ts`, `animationPerformance.test.ts` |
+| Структура редактора | `configuratorControls.test.ts`, `configuratorLayout.test.ts` |
+
+Некоторые исторические тесты читают исходный код и проверяют форму реализации; ключевые новые контракты проверяются через поведение клиента, reducer, таймеров и SSR. Vitest работает без настоящего DOM и не доказывает исправность OBS/CEF или сети. Фактический браузерный прогон и анонимное подключение описаны в [отчёте аудита](AUDIT_2026-10-04.md).
+
+Новые поля добавляйте в тип/defaults/нормализатор и контролы, после чего генерируйте справочник. Транспорт проверяйте на управляемом socket/timer, рендер — на конкретных сообщениях, интерфейс — в браузере при desktop/mobile и `file:`. Команды: [DEVELOPMENT.md](DEVELOPMENT.md).
+
+Исторические `docs/superpowers/specs/` и `plans/` описывают предыдущие итерации. Неотмеченный пункт старого плана сам по себе не является открытым дефектом: актуальный статус определяется кодом, текущими проверками и отчётом аудита. Продуктовые границы — authenticated EventSub/alerts, каталог бейджей канала, сторонние эмоуты и воспроизведение истории — отражены в README.

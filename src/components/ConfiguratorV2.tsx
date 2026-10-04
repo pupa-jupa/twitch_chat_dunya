@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useReducer, useRef, useState, type SetStateAction } from 'react';
 import { ChatMessage, DEFAULT_CONFIG, OverlayConfig } from '../types/chat';
 import { ChatOverlay } from './ChatOverlay';
 import { applyDemoMessageOverrides, DEMO_MESSAGES, getRandomDemoMessage, makeSpecialEvent, parseDemoEmotes } from './DemoMessages';
@@ -11,11 +11,10 @@ import {
   VISUAL_ASSET_PACK_OPTIONS,
 } from '../utils/chatSkinAssets';
 import {
-  applyStarterRecipeConfig,
+  configuratorConfigReducer,
   getDefaultConfiguratorTab,
   getVisibleConfiguratorTabs,
   STARTER_RECIPES,
-  transitionConfiguratorTheme,
   type ConfiguratorTabId,
   type StarterRecipeId,
 } from '../utils/configuratorModel';
@@ -25,12 +24,16 @@ import { applyKikuSceneMode, resolveEffectiveOverlayConfig } from '../utils/kiku
 import { KikuStage } from './KikuStage';
 import { useFrameCoalescer } from '../hooks/useFrameCoalescer';
 import { buildOverlayUrl } from '../utils/overlayUrl';
+import { normalizeCssColor } from '../utils/normalizeOverlayConfig';
+import { getBrowserStorage, readSavedConfiguratorState, saveOverlayConfig, startConfiguratorAutosave, tryCopyText } from '../utils/configuratorPersistence';
+import { parseConfigFromSearch } from './OverlayPage';
 
 interface Props {
   onLaunchOverlay: (config: OverlayConfig) => void;
 }
 
 type PreviewBg = 'checker' | 'dark' | 'bright' | 'chroma' | 'game' | 'noise';
+const FieldLabelContext = createContext<string | undefined>(undefined);
 
 export const CONFIGURATOR_THEME_OPTIONS: Array<{ value: OverlayConfig['theme']; label: string }> = [
   { value: 'dark', label: 'Dark' },
@@ -58,38 +61,45 @@ const PREVIEW_BG_STYLES: Record<PreviewBg, React.CSSProperties> = {
 
 function Section({ title, children, defaultOpen = true }: { title: string; children: React.ReactNode; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
+  const titleId = useId();
+  const contentId = useId();
 
   return (
     <div className="border-b border-white/10 last:border-b-0">
       <button
         type="button"
+        aria-expanded={open}
+        aria-controls={contentId}
         onClick={() => setOpen(value => !value)}
         className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-semibold text-white/90 hover:bg-white/[0.04]"
       >
-        <span>{title}</span>
-        <span className="text-white/35">{open ? '▲' : '▼'}</span>
+        <span id={titleId}>{title}</span>
+        <span aria-hidden="true" className="text-white/35">{open ? '▲' : '▼'}</span>
       </button>
-      {open && <div className="space-y-3 px-4 pb-4">{children}</div>}
+      {open && <FieldLabelContext.Provider value={titleId}><div id={contentId} className="space-y-3 px-4 pb-4">{children}</div></FieldLabelContext.Provider>}
     </div>
   );
 }
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+  const labelId = useId();
   return (
-    <div>
-      <label className="mb-1.5 block text-[11px] font-medium text-white/58">
+    <FieldLabelContext.Provider value={labelId}><div>
+      <span id={labelId} className="mb-1.5 block text-[11px] font-medium text-white/58">
         {label}
         {hint && <span className="ml-1 text-white/32">({hint})</span>}
-      </label>
+      </span>
       {children}
-    </div>
+    </div></FieldLabelContext.Provider>
   );
 }
 
 function InputText({ value, onChange, placeholder }: { value: string; onChange: (value: string) => void; placeholder?: string }) {
+  const labelId = useContext(FieldLabelContext);
   return (
     <input
       type="text"
+      aria-labelledby={labelId}
       value={value}
       onChange={event => onChange(event.target.value)}
       placeholder={placeholder}
@@ -113,6 +123,7 @@ function InputRange({
   step?: number;
   unit?: string;
 }) {
+  const labelId = useContext(FieldLabelContext);
   const [draft, setDraft] = useState(value);
   const isInteractingRef = useRef(false);
   const { schedule, flush } = useFrameCoalescer(onChange);
@@ -132,6 +143,7 @@ function InputRange({
     <div className="flex items-center gap-2">
       <input
         type="range"
+        aria-labelledby={labelId}
         min={min}
         max={max}
         step={step}
@@ -158,6 +170,7 @@ function isValidHexColor(value: string): boolean {
 }
 
 function InputColor({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const labelId = useContext(FieldLabelContext);
   const [draft, setDraft] = useState(value);
   const isEditingRef = useRef(false);
   const { schedule, flush } = useFrameCoalescer(onChange);
@@ -168,10 +181,13 @@ function InputColor({ value, onChange }: { value: string; onChange: (value: stri
 
   const scheduleTextValue = (next: string) => {
     setDraft(next);
-    if (isValidHexColor(next)) schedule(next);
+    const color = normalizeCssColor(next);
+    if (color) schedule(color);
   };
   const flushTextValue = (next: string) => {
-    if (isValidHexColor(next)) schedule(next);
+    const color = normalizeCssColor(next);
+    if (color) { schedule(color); setDraft(color); }
+    else setDraft(value);
     flush();
     isEditingRef.current = false;
   };
@@ -183,6 +199,7 @@ function InputColor({ value, onChange }: { value: string; onChange: (value: stri
     <div className="flex items-center gap-2">
       <input
         type="color"
+        aria-labelledby={labelId}
         value={pickerValue}
         onFocus={() => { isEditingRef.current = true; }}
         onInput={event => {
@@ -196,11 +213,12 @@ function InputColor({ value, onChange }: { value: string; onChange: (value: stri
           schedule(next);
         }}
         onPointerUp={() => flush()}
-        onBlur={event => flushTextValue(event.currentTarget.value)}
+        onBlur={() => { flush(); isEditingRef.current = false; }}
         className="h-8 w-8 shrink-0 cursor-pointer rounded-md border border-white/15 bg-transparent"
       />
       <input
         type="text"
+        aria-labelledby={labelId}
         value={draft}
         onFocus={() => { isEditingRef.current = true; }}
         onChange={event => scheduleTextValue(event.target.value)}
@@ -226,8 +244,10 @@ function Select<T extends string>({
   onChange: (value: T) => void;
   options: Array<{ value: T; label: string }>;
 }) {
+  const labelId = useContext(FieldLabelContext);
   return (
     <select
+      aria-labelledby={labelId}
       value={value}
       onChange={event => onChange(event.target.value as T)}
       className="w-full rounded-md border border-white/12 bg-white/[0.06] px-2.5 py-2 text-xs text-white outline-none focus:border-violet-400"
@@ -241,13 +261,15 @@ function Select<T extends string>({
   );
 }
 
-function Toggle({ value, onChange }: { value: boolean; onChange: (value: boolean) => void }) {
+function Toggle({ value, onChange, label }: { value: boolean; onChange: (value: boolean) => void; label: string }) {
   return (
     <button
       type="button"
+      role="switch"
+      aria-label={label}
+      aria-checked={value}
       onClick={() => onChange(!value)}
       className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${value ? 'bg-violet-500' : 'bg-white/18'}`}
-      aria-pressed={value}
     >
       <span
         className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${value ? 'translate-x-4' : 'translate-x-0.5'}`}
@@ -260,7 +282,7 @@ function RowToggle({ label, value, onChange }: { label: string; value: boolean; 
   return (
     <div className="flex items-center justify-between gap-3 rounded-md border border-white/[0.06] bg-white/[0.03] px-2.5 py-2">
       <span className="text-[11px] text-white/72">{label}</span>
-      <Toggle value={value} onChange={onChange} />
+      <Toggle value={value} onChange={onChange} label={label} />
     </div>
   );
 }
@@ -271,17 +293,19 @@ function ButtonGrid<T extends string>({
   onChange,
   columns = 2,
 }: {
-  value: T;
+  value: T | null;
   options: Array<{ value: T; label: string }>;
   onChange: (value: T) => void;
   columns?: 2 | 3;
 }) {
+  const labelId = useContext(FieldLabelContext);
   return (
-    <div className={`grid gap-1.5 ${columns === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+    <div role="group" aria-labelledby={labelId} className={`grid gap-1.5 ${columns === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
       {options.map(option => (
         <button
           key={option.value}
           type="button"
+          aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
           className={`min-h-8 rounded-md border px-2 text-[11px] font-medium transition-colors ${
             value === option.value
@@ -297,9 +321,11 @@ function ButtonGrid<T extends string>({
 }
 
 function AssetFileInput({ onLoad }: { onLoad: (dataUrl: string) => void }) {
+  const labelId = useContext(FieldLabelContext);
   return (
     <input
       type="file"
+      aria-labelledby={labelId}
       accept="image/png,image/webp,image/jpeg,image/gif"
       onChange={event => {
         const file = event.target.files?.[0];
@@ -369,6 +395,34 @@ export function getPreviewDisplayDimensions(
   };
 }
 
+function ConfiguratorDialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      onCancel={onClose}
+      onClick={event => { if (event.target === event.currentTarget) onClose(); }}
+      className="m-auto max-h-[88vh] w-[calc(100%_-_2rem)] max-w-2xl overflow-y-auto rounded-lg border border-white/15 bg-slate-950 p-5 text-white backdrop:bg-black/80"
+    >
+      <div onClick={event => event.stopPropagation()}>
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 id={titleId} className="text-base font-bold">{title}</h2>
+          <button type="button" aria-label="Закрыть окно" className="text-xl text-white/65 hover:text-white" onClick={onClose}>×</button>
+        </div>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+
 interface KikuSettingsProps {
   config: OverlayConfig;
   onUpdate: (key: keyof OverlayConfig, value: OverlayConfig[keyof OverlayConfig]) => void;
@@ -427,9 +481,16 @@ export function KikuSettings({ config, onUpdate, onSceneModeChange }: KikuSettin
 }
 
 export function ConfiguratorV2({ onLaunchOverlay }: Props) {
-  const [config, setConfig] = useState<OverlayConfig>(DEFAULT_CONFIG);
+  const [configState, dispatchConfig] = useReducer(configuratorConfigReducer, undefined, () => {
+    const params = new URLSearchParams(window.location.search);
+    const hasUrlConfig = Object.keys(DEFAULT_CONFIG).some(key => params.has(key));
+    return hasUrlConfig
+      ? { config: parseConfigFromSearch(window.location.search), savedBeforeKiku: null }
+      : readSavedConfiguratorState(getBrowserStorage(window));
+  });
+  const { config } = configState;
   const [activeTab, setActiveTab] = useState<ConfiguratorTabId>(getDefaultConfiguratorTab().id);
-  const [activeRecipe, setActiveRecipe] = useState<StarterRecipeId>('clean');
+  const [activeRecipe, setActiveRecipe] = useState<StarterRecipeId | null>(null);
   const [previewMode, setPreviewMode] = useState<'live' | 'demo'>('demo');
   const [previewBg, setPreviewBg] = useState<PreviewBg>('checker');
   const [previewZoom, setPreviewZoom] = useState(100);
@@ -437,14 +498,29 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
   const [simRunning, setSimRunning] = useState(true);
   const [chatInput, setChatInput] = useState('');
   const [copied, setCopied] = useState(false);
+  const [copyNotice, setCopyNotice] = useState('');
   const [showReadme, setShowReadme] = useState(false);
+  const [storageWarning, setStorageWarning] = useState(false);
+  const [transfer, setTransfer] = useState<{ kind: 'copy' | 'import'; title: string } | null>(null);
+  const [transferText, setTransferText] = useState('');
+  const [transferError, setTransferError] = useState('');
   const [documentVisible, setDocumentVisible] = useState(
     () => typeof document === 'undefined' || document.visibilityState === 'visible',
   );
   const simIntervalRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previewContainerRef = useRef<HTMLDivElement>(null);
-  const preKikuConfigRef = useRef<OverlayConfig | null>(null);
+
+  const setConfig = useCallback((update: SetStateAction<OverlayConfig>) => {
+    setActiveRecipe(null);
+    dispatchConfig({ type: 'update', update });
+  }, []);
+
+  useEffect(() => {
+    return startConfiguratorAutosave(() => {
+      setStorageWarning(!saveOverlayConfig(getBrowserStorage(window), config, configState.savedBeforeKiku));
+    }, window, document);
+  }, [config, configState.savedBeforeKiku]);
 
   const update = useCallback(<K extends keyof OverlayConfig>(key: K, value: OverlayConfig[K]) => {
     setConfig(prev => ({ ...prev, [key]: value }));
@@ -507,11 +583,8 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
   const has = (sectionId: string) => activeSections.has(sectionId);
 
   const applyTheme = useCallback((theme: OverlayConfig['theme']) => {
-    setConfig(prev => {
-      const transition = transitionConfiguratorTheme(prev, theme, preKikuConfigRef.current);
-      preKikuConfigRef.current = transition.savedBeforeKiku;
-      return transition.config;
-    });
+    setActiveRecipe(null);
+    dispatchConfig({ type: 'theme', theme });
   }, []);
 
   const applyPack = useCallback((pack: OverlayConfig['stylePack']) => {
@@ -532,7 +605,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
 
   const applyStarterRecipe = useCallback((recipeId: StarterRecipeId) => {
     setActiveRecipe(recipeId);
-    setConfig(prev => applyStarterRecipeConfig(prev, recipeId));
+    dispatchConfig({ type: 'recipe', recipeId });
   }, []);
 
   const overlayUrl = useMemo(
@@ -540,11 +613,13 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
     [effectiveConfig],
   );
 
-  const showCopiedState = useCallback(() => {
+  const showCopiedState = useCallback((title: string) => {
     if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
-    setCopied(true);
+    setCopied(title === 'URL для OBS');
+    setCopyNotice(`${title} скопирован.`);
     copiedTimerRef.current = setTimeout(() => {
       setCopied(false);
+      setCopyNotice('');
       copiedTimerRef.current = null;
     }, 1800);
   }, []);
@@ -553,21 +628,43 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
     if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
   }, []);
 
-  const copyUrl = useCallback(async () => {
-    await navigator.clipboard.writeText(overlayUrl);
-    showCopiedState();
-  }, [overlayUrl, showCopiedState]);
+  const copyText = useCallback(async (text: string, title: string) => {
+    if (await tryCopyText(text, navigator.clipboard)) {
+      showCopiedState(title);
+      return;
+    }
+    setTransferText(text);
+    setTransferError('Автоматическое копирование недоступно. Выделите текст и нажмите Ctrl+C или ⌘C.');
+    setTransfer({ kind: 'copy', title });
+  }, [showCopiedState]);
+
+  const copyUrl = useCallback(() => copyText(overlayUrl, 'URL для OBS'), [overlayUrl, copyText]);
 
   const exportJson = useCallback(async () => {
-    await navigator.clipboard.writeText(JSON.stringify(config, null, 2));
-    showCopiedState();
-  }, [config, showCopiedState]);
+    await copyText(JSON.stringify(config, null, 2), 'Экспорт JSON');
+  }, [config, copyText]);
 
   const importJson = useCallback(async () => {
-    const raw = await navigator.clipboard.readText();
-    const parsed = JSON.parse(raw) as Partial<OverlayConfig>;
-    setConfig(prev => ({ ...prev, ...parsed }));
+    setTransferText('');
+    setTransferError('');
+    setTransfer({ kind: 'import', title: 'Импорт JSON' });
+    try { setTransferText(await navigator.clipboard.readText()); }
+    catch { setTransferError('Вставьте JSON вручную с помощью Ctrl+V или ⌘V.'); }
   }, []);
+
+  const applyImportedJson = () => {
+    try {
+      const parsed: unknown = JSON.parse(transferText);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('JSON должен содержать объект с настройками оверлея.');
+      }
+      dispatchConfig({ type: 'import', input: parsed as Record<string, unknown> });
+      setActiveRecipe(null);
+      setTransfer(null);
+    } catch (error) {
+      setTransferError(error instanceof SyntaxError ? 'Не удалось прочитать JSON. Проверьте скобки, кавычки и запятые.' : (error as Error).message);
+    }
+  };
 
   const submitChatInput = useCallback(() => {
     const text = chatInput.trim();
@@ -598,7 +695,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
   }, [config.maxMessages]);
 
   return (
-    <div className="flex h-screen w-screen min-w-0 flex-col bg-slate-950 text-white">
+    <div className="configurator-app flex min-h-screen w-screen min-w-0 flex-col bg-slate-950 text-white sm:h-screen">
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-black/35 px-5 py-3">
         <div className="min-w-0">
           <h1 className="text-sm font-bold leading-none text-white">TwitchChatOverlay</h1>
@@ -629,6 +726,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
               <span className="text-[10px] text-white/38">Превью</span>
               <button
                 type="button"
+                aria-pressed={previewMode === 'demo'}
                 onClick={() => setPreviewMode('demo')}
                 className={`rounded-md px-2 py-1 text-[11px] ${previewMode === 'demo' ? 'bg-violet-600 text-white' : 'text-white/55 hover:bg-white/8 hover:text-white'}`}
               >
@@ -636,6 +734,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
               </button>
               <button
                 type="button"
+                aria-pressed={previewMode === 'live'}
                 onClick={() => setPreviewMode('live')}
                 className={`rounded-md px-2 py-1 text-[11px] ${previewMode === 'live' ? 'bg-violet-600 text-white' : 'text-white/55 hover:bg-white/8 hover:text-white'}`}
               >
@@ -661,6 +760,8 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                   key={bg.id}
                   type="button"
                   title={bg.title}
+                  aria-label={bg.title}
+                  aria-pressed={previewBg === bg.id}
                   onClick={() => setPreviewBg(bg.id)}
                   className={`h-7 w-7 rounded-md border text-xs ${previewBg === bg.id ? 'border-violet-300 bg-violet-500/25 text-white' : 'border-white/12 text-white/58 hover:border-white/30'}`}
                 >
@@ -680,6 +781,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
               <button
                 type="button"
                 title="Вписать предпросмотр"
+                aria-label="Вписать предпросмотр"
                 onClick={() => setPreviewZoom(100)}
                 className="h-7 min-w-12 rounded-md border border-white/12 px-1.5 text-[10px] text-white/65 hover:border-white/30 hover:text-white"
               >
@@ -701,6 +803,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
               <button
                 type="button"
                 onClick={() => setSimRunning(value => !value)}
+                aria-pressed={simRunning}
                 className={`rounded-md border px-2 py-1 text-[11px] ${simRunning ? 'border-amber-400/35 bg-amber-400/12 text-amber-300' : 'border-emerald-400/35 bg-emerald-400/12 text-emerald-300'}`}
               >
                 {simRunning ? 'Пауза' : 'Старт'}
@@ -741,7 +844,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
             </div>
           )}
 
-          <div ref={previewContainerRef} className="configurator-scroll-area min-h-0 flex-1 overflow-auto">
+          <div ref={previewContainerRef} className="configurator-preview configurator-scroll-area min-h-[360px] flex-1 overflow-auto sm:min-h-0">
             <div className="grid min-h-full min-w-full place-items-center">
               <div
                 style={{
@@ -783,6 +886,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                       <ChatOverlay
                         config={effectiveConfig}
                         isPreview
+                        previewScale={previewDisplay.scale}
                         externalMessages={previewMode === 'live' ? liveMessages : demoMessages}
                         onUpdateConfig={handlePreviewConfigUpdate}
                       />
@@ -797,6 +901,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
             <div className="flex shrink-0 gap-2 border-t border-white/[0.06] bg-black/20 px-3 py-2">
               <input
                 type="text"
+                aria-label="Тестовое сообщение"
                 value={chatInput}
                 onChange={event => setChatInput(event.target.value)}
                 onKeyDown={event => { if (event.key === 'Enter') submitChatInput(); }}
@@ -819,6 +924,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
             <div className="flex gap-2">
               <input
                 readOnly
+                aria-label="URL для OBS Browser Source"
                 value={overlayUrl}
                 onClick={event => event.currentTarget.select()}
                 className="min-w-0 flex-1 rounded-md border border-white/10 bg-black/35 px-2.5 py-2 font-mono text-[11px] text-white/55 outline-none"
@@ -831,6 +937,8 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                 {copied ? 'Скопировано' : 'Копировать'}
               </button>
             </div>
+            {copyNotice && <p role="status" className="mt-2 text-[11px] text-emerald-300">{copyNotice}</p>}
+            {storageWarning && <p role="status" className="mt-2 text-[11px] text-amber-200">Автосохранение недоступно. Текущие настройки работают; сохраните их через Export JSON.</p>}
           </div>
         </main>
 
@@ -841,6 +949,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                 <button
                   key={tab.id}
                   type="button"
+                  aria-pressed={activeTab === tab.id}
                   onClick={() => setActiveTab(tab.id)}
                   className={`rounded-md border px-1.5 py-2 text-[10px] font-semibold ${activeTab === tab.id ? 'border-violet-300 bg-violet-500/25 text-white' : 'border-white/10 bg-white/[0.03] text-white/58 hover:border-white/24 hover:text-white'}`}
                 >
@@ -850,6 +959,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
             </div>
             <button
               type="button"
+              aria-pressed={activeTab === 'advanced'}
               onClick={() => setActiveTab('advanced')}
               className={`w-full rounded-md border px-2 py-1.5 text-[10px] ${activeTab === 'advanced' ? 'border-violet-300 bg-violet-500/20 text-white' : 'border-white/10 text-white/46 hover:border-white/24 hover:text-white'}`}
             >
@@ -1676,12 +1786,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
       </div>
 
       {showReadme && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-4" onClick={() => setShowReadme(false)}>
-          <div className="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-lg border border-white/10 bg-slate-950 p-5" onClick={event => event.stopPropagation()}>
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-base font-bold">README</h2>
-              <button type="button" className="text-xl text-white/45 hover:text-white" onClick={() => setShowReadme(false)}>×</button>
-            </div>
+        <ConfiguratorDialog title="Как использовать оверлей в OBS" onClose={() => setShowReadme(false)}>
             <div className="space-y-4 text-sm text-white/72">
               <p>Настройте канал, стиль, ассеты и параметры OBS, затем скопируйте URL Browser Source.</p>
               <ol className="list-inside list-decimal space-y-1">
@@ -1690,9 +1795,30 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                 <li>Укажите Width и Height как в превью.</li>
                 <li>Включите shutdown source when not visible.</li>
               </ol>
+              <p>Канал указывайте без # и без ссылки. «Живой» предпросмотр показывает сообщения этого канала; «Демо» позволяет проверить оформление и события.</p>
+              <p>На локальной странице браузер может ограничить доступ к буферу обмена. Если автоматическое копирование не работает, появится текстовое поле: выделите текст и скопируйте его вручную.</p>
+              <p>Export JSON сохраняет настройки в буфер обмена или показывает их для ручного копирования. Сохраните JSON в текстовый файл. Import JSON позволяет вставить его обратно; частичный объект меняет только указанные настройки.</p>
+              <p>Настройки сохраняются в этом браузере автоматически. При переносе на другой компьютер используйте JSON. После изменения конфигурации обновите URL источника OBS.</p>
             </div>
-          </div>
-        </div>
+        </ConfiguratorDialog>
+      )}
+      {transfer && (
+        <ConfiguratorDialog title={transfer.title} onClose={() => setTransfer(null)}>
+          <textarea
+            autoFocus
+            aria-label={transfer.kind === 'import' ? 'JSON для импорта' : 'Текст для ручного копирования'}
+            readOnly={transfer.kind === 'copy'}
+            value={transferText}
+            onFocus={event => { if (transfer.kind === 'copy') event.currentTarget.select(); }}
+            onChange={event => { setTransferText(event.target.value); setTransferError(''); }}
+            rows={12}
+            className="w-full rounded-md border border-white/20 bg-black/30 p-3 font-mono text-xs text-white outline-none focus:border-violet-400"
+          />
+          {transferError && <p role="status" className="mt-2 text-xs text-amber-200">{transferError}</p>}
+          {transfer.kind === 'import' && (
+            <button type="button" onClick={applyImportedJson} disabled={!transferText.trim()} className="mt-3 rounded-md bg-violet-600 px-4 py-2 text-sm disabled:opacity-40">Применить настройки</button>
+          )}
+        </ConfiguratorDialog>
       )}
     </div>
   );

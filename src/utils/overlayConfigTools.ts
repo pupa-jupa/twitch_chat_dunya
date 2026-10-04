@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import { DEFAULT_CONFIG, THEMES, type ChatMessage, type OverlayConfig } from '../types/chat';
-import { applyMessageStylePreset } from './messageStyleEngine';
+import { applyMessageStylePreset, hexToRgba } from './messageStyleEngine';
 import { KIKU_THEME_VALUES } from './kikuPreset';
 export { resolveEffectiveOverlayConfig } from './kikuPreset';
 
@@ -313,6 +313,7 @@ export const STYLE_PACKS: Record<Exclude<StylePack, 'none'>, Partial<OverlayConf
 export const SCENE_PROFILES: Record<Exclude<SceneProfile, 'custom'>, Partial<OverlayConfig>> = {
   gameplay: {
     sceneProfile: 'gameplay',
+    layoutStyle: 'vertical',
     chatAnchor: 'bottom-left',
     safeAreaX: 18,
     safeAreaY: 18,
@@ -327,6 +328,7 @@ export const SCENE_PROFILES: Record<Exclude<SceneProfile, 'custom'>, Partial<Ove
   },
   chatting: {
     sceneProfile: 'chatting',
+    layoutStyle: 'vertical',
     chatAnchor: 'bottom-right',
     safeAreaX: 24,
     safeAreaY: 24,
@@ -341,6 +343,7 @@ export const SCENE_PROFILES: Record<Exclude<SceneProfile, 'custom'>, Partial<Ove
   },
   brb: {
     sceneProfile: 'brb',
+    layoutStyle: 'vertical',
     chatAnchor: 'center-right',
     safeAreaX: 28,
     safeAreaY: 28,
@@ -448,7 +451,7 @@ export function getMessageDisplayFlags(message: ChatMessage, config: OverlayConf
   const streamer = config.streamerName.trim().toLowerCase();
   const tokens = sanitized.trim().split(/\s+/).filter(Boolean);
   const emoteNames = message.emotes.flatMap(emote =>
-    emote.positions.map(pos => message.message.slice(pos.start, pos.end + 1)),
+    emote.positions.map(pos => [...message.message].slice(pos.start, pos.end + 1).join('')),
   );
   const uniqueEmoteNames = new Set(emoteNames);
 
@@ -591,11 +594,5 @@ export function getFrameStyle(config: OverlayConfig): CSSProperties {
 }
 
 function hexOrRgba(color: string, alpha: number): string {
-  if (color.startsWith('rgb')) return color;
-  const clean = color.replace('#', '');
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return `rgba(0,0,0,${alpha})`;
-  return `rgba(${r},${g},${b},${alpha})`;
+  return hexToRgba(color, alpha);
 }

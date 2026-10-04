@@ -5,7 +5,7 @@ import { ChatMessageItem, getMessageAnimationDurationMs } from './ChatMessage';
 import { getChatFrameDecorationStyle, getChatFrameDecorationUrl } from '../utils/chatSkinAssets';
 import { getAnchorStyle, getFrameStyle } from '../utils/overlayConfigTools';
 import { KikuFrame } from './KikuFrame';
-import { startPointerDragSession, type PointerListenerTarget } from '../utils/resourceLifecycle';
+import { getPreviewDragDelta, startPointerDragSession, type PointerListenerTarget } from '../utils/resourceLifecycle';
 import { useMessageFlowMotion } from '../hooks/useMessageFlowMotion';
 
 interface Props {
@@ -15,6 +15,8 @@ interface Props {
   externalMessages?: ChatMessage[];
   /** When in preview mode, called when user drags a decoration asset to reposition it */
   onUpdateConfig?: (patch: Partial<OverlayConfig>) => void;
+  /** Converts preview screen pixels to the original OBS canvas coordinates. */
+  previewScale?: number;
 }
 
 export function collapseSpamMessages(msgs: ChatMessage[], enable: boolean): Array<ChatMessage & { spamCount?: number }> {
@@ -27,16 +29,17 @@ export function collapseSpamMessages(msgs: ChatMessage[], enable: boolean): Arra
     const curText = msg.message.trim();
     const prevText = prev ? prev.message.trim() : '';
     
-    if (prev && curText === prevText && curText.length > 0) {
+    if (prev && !prev.systemEvent && !msg.systemEvent && curText === prevText && curText.length > 0) {
       collapsed[collapsed.length - 1] = {
         ...prev,
+        id: msg.id,
         spamCount: (prev.spamCount || 1) + 1,
         timestamp: msg.timestamp,
       };
     } else {
       const words = curText.split(/\s+/);
       const uniqueWords = new Set(words);
-      if (words.length > 1 && uniqueWords.size === 1) {
+      if (!msg.systemEvent && words.length > 1 && uniqueWords.size === 1) {
         const singleWord = words[0];
         collapsed.push({
           ...msg,
@@ -44,7 +47,7 @@ export function collapseSpamMessages(msgs: ChatMessage[], enable: boolean): Arra
           spamCount: words.length,
           emotes: msg.emotes.length > 0 ? [{
             id: msg.emotes[0].id,
-            positions: [{ start: 0, end: singleWord.length - 1 }]
+            positions: [{ start: 0, end: [...singleWord].length - 1 }]
           }] : []
         });
       } else {
@@ -75,6 +78,7 @@ export function collapseSameUserMessages(
     if (canMerge) {
       collapsed[collapsed.length - 1] = {
         ...prev,
+        id: msg.id,
         message: `${prev.message} / ${msg.message}`,
         timestamp: msg.timestamp,
       };
@@ -98,7 +102,7 @@ export function shouldAutoScrollChat(config: OverlayConfig): boolean {
   return config.direction === 'bottom-to-top' || config.layoutTemplate === 'kikuChat';
 }
 
-export function ChatOverlay({ config, isPreview = false, externalMessages, onUpdateConfig }: Props) {
+export function ChatOverlay({ config, isPreview = false, externalMessages, onUpdateConfig, previewScale = 1 }: Props) {
   // Only connect when NOT in preview mode (preview parent manages the connection)
   const { messages: ownMessages, status } = useTwitchChat({
     channel: isPreview ? '' : config.channel,
@@ -193,9 +197,10 @@ export function ChatOverlay({ config, isPreview = false, externalMessages, onUpd
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
 
     const onMove = (ev: PointerEvent) => {
+      const delta = getPreviewDragDelta(ev.clientX - startX, ev.clientY - startY, previewScale);
       onUpdateConfig({
-        chatFrameDecorationOffsetX: Math.round(baseX + ev.clientX - startX),
-        chatFrameDecorationOffsetY: Math.round(baseY + ev.clientY - startY),
+        chatFrameDecorationOffsetX: Math.round(baseX + delta.x),
+        chatFrameDecorationOffsetY: Math.round(baseY + delta.y),
       });
     };
     stopFrameDragSession();
@@ -203,7 +208,7 @@ export function ChatOverlay({ config, isPreview = false, externalMessages, onUpd
       window as unknown as PointerListenerTarget,
       onMove,
     );
-  }, [config.chatFrameDecorationOffsetX, config.chatFrameDecorationOffsetY, onUpdateConfig, stopFrameDragSession]);
+  }, [config.chatFrameDecorationOffsetX, config.chatFrameDecorationOffsetY, onUpdateConfig, previewScale, stopFrameDragSession]);
 
   if (config.layoutTemplate === 'kikuChat') {
     return (
@@ -229,6 +234,7 @@ export function ChatOverlay({ config, isPreview = false, externalMessages, onUpd
               config={config}
               isPreview={isPreview}
               onUpdateConfig={onUpdateConfig}
+              previewScale={previewScale}
               onFlowLayoutChange={onFlowLayoutChange}
             />
           ))}
@@ -303,6 +309,8 @@ export function ChatOverlay({ config, isPreview = false, externalMessages, onUpd
             ...flexStyle,
             position: 'relative',
             zIndex: 1,
+            // Empty list space must not intercept drags of the frame below it.
+            pointerEvents: onUpdateConfig ? 'none' : undefined,
           }}
         >
           {displayMessages.map(msg => (
@@ -312,6 +320,7 @@ export function ChatOverlay({ config, isPreview = false, externalMessages, onUpd
               config={config}
               isPreview={isPreview}
               onUpdateConfig={onUpdateConfig}
+              previewScale={previewScale}
               onFlowLayoutChange={onFlowLayoutChange}
             />
           ))}
@@ -331,6 +340,7 @@ export function ChatOverlay({ config, isPreview = false, externalMessages, onUpd
               color: '#888',
               fontSize: 13,
               textAlign: 'center',
+              pointerEvents: 'none',
             }}
           >
             {config.channel ? (

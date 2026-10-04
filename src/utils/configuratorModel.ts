@@ -1,6 +1,7 @@
 import type { OverlayConfig } from '../types/chat';
 import { applyVisualAssetPack } from './chatSkinAssets';
 import { applySceneProfile, applyStylePack, applyThemePreset } from './overlayConfigTools';
+import { isConfigEnumValue, normalizeOverlayConfig } from './normalizeOverlayConfig';
 
 export type ConfiguratorMode = 'focused' | 'full';
 
@@ -35,6 +36,46 @@ export interface StarterRecipe {
 export interface ConfiguratorThemeTransition {
   config: OverlayConfig;
   savedBeforeKiku: OverlayConfig | null;
+}
+
+export type ConfiguratorConfigAction =
+  | { type: 'theme'; theme: OverlayConfig['theme'] }
+  | { type: 'recipe'; recipeId: StarterRecipeId }
+  | { type: 'replace'; config: OverlayConfig }
+  | { type: 'import'; input: Record<string, unknown> }
+  | { type: 'update'; update: OverlayConfig | ((config: OverlayConfig) => OverlayConfig) };
+
+/** Keep the Kiku snapshot in the same state transition as the visible configuration. */
+export function configuratorConfigReducer(
+  state: ConfiguratorThemeTransition,
+  action: ConfiguratorConfigAction,
+): ConfiguratorThemeTransition {
+  if (action.type === 'theme') {
+    return transitionConfiguratorTheme(state.config, action.theme, state.savedBeforeKiku);
+  }
+  if (action.type === 'recipe') {
+    const restored = state.config.theme === 'kiku' && state.savedBeforeKiku
+      ? restoreOperationalValues(state.savedBeforeKiku, state.config)
+      : state.config;
+    return {
+      config: { ...applyStarterRecipeConfig(restored, action.recipeId), theme: 'custom' },
+      savedBeforeKiku: null,
+    };
+  }
+  if (action.type === 'replace') return { config: action.config, savedBeforeKiku: null };
+  if (action.type === 'import') {
+    // A valid explicit theme starts a new workspace; operational patches keep its snapshot.
+    const replacesWorkspace = Object.prototype.hasOwnProperty.call(action.input, 'theme')
+      && isConfigEnumValue('theme', action.input.theme);
+    return {
+      config: normalizeOverlayConfig(action.input, state.config),
+      savedBeforeKiku: replacesWorkspace ? null : state.savedBeforeKiku,
+    };
+  }
+  return {
+    ...state,
+    config: typeof action.update === 'function' ? action.update(state.config) : action.update,
+  };
 }
 
 const KIKU_OPERATIONAL_KEYS: Array<keyof OverlayConfig> = [
@@ -178,14 +219,15 @@ export function applyStarterRecipeConfig(config: OverlayConfig, recipeId: Starte
   const recipe = STARTER_RECIPES.find(item => item.id === recipeId);
   if (!recipe) return config;
 
-  let next = applySceneProfile(config, recipe.scene);
+  const source = config.theme === 'kiku' ? applyThemePreset(config, 'custom') : config;
+  let next = applySceneProfile(source, recipe.scene);
   next = applyStylePack(next, recipe.style);
   next = applyVisualAssetPack(next, recipe.assets);
 
   return {
     ...next,
     ...(recipe.layout ? { layoutTemplate: recipe.layout } : {}),
-    ...(recipe.layoutStyle ? { layoutStyle: recipe.layoutStyle } : {}),
+    layoutStyle: recipe.layoutStyle ?? 'vertical',
     ...recipe.overrides,
   };
 }

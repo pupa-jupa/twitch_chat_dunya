@@ -1,0 +1,122 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_CONFIG } from '../types/chat';
+import * as persistence from './configuratorPersistence';
+import { configuratorConfigReducer } from './configuratorModel';
+
+afterEach(() => vi.useRealTimers());
+
+describe('configurator clipboard and storage boundaries', () => {
+  it.each(['pagehide', 'hidden'] as const)('flushes the current workspace on %s before the debounce finishes', event => {
+    vi.useFakeTimers();
+    const config = { ...DEFAULT_CONFIG, channel: 'latest_edit', theme: 'kiku' as const };
+    const snapshot = { ...DEFAULT_CONFIG, visualAssetPack: 'auroraLoft' as const, bubbleSkinCustomUrl: 'saved-bubble.png' };
+    let stored = '';
+    const storage = { getItem: () => stored, setItem: (_key: string, value: string) => { stored = value; } };
+    const page = new EventTarget();
+    const visibility = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
+    const cleanup = persistence.startConfiguratorAutosave(
+      () => persistence.saveOverlayConfig(storage, config, snapshot), page, visibility,
+    );
+    expect(stored).toBe('');
+    if (event === 'pagehide') page.dispatchEvent(new Event('pagehide'));
+    else { visibility.visibilityState = 'hidden'; visibility.dispatchEvent(new Event('visibilitychange')); }
+
+    const reloaded = persistence.readSavedConfiguratorState(storage);
+    expect(reloaded.config.channel).toBe('latest_edit');
+    expect(reloaded.savedBeforeKiku).toMatchObject({ visualAssetPack: 'auroraLoft', bubbleSkinCustomUrl: 'saved-bubble.png' });
+    cleanup();
+  });
+
+  it('cancels pending autosave and removes its lifecycle listeners without writing on cleanup', () => {
+    vi.useFakeTimers();
+    const page = new EventTarget();
+    const visibility = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
+    let stored = '';
+    const cleanup = persistence.startConfiguratorAutosave(() => { stored = 'saved'; }, page, visibility);
+    cleanup();
+    page.dispatchEvent(new Event('pagehide'));
+    visibility.visibilityState = 'hidden';
+    visibility.dispatchEvent(new Event('visibilitychange'));
+    vi.advanceTimersByTime(1000);
+    expect(stored).toBe('');
+  });
+
+  it('keeps imported operational fields and the pre-Kiku assets across a reload', () => {
+    const before = {
+      ...DEFAULT_CONFIG,
+      visualAssetPack: 'auroraLoft' as const,
+      bubbleSkinPreset: 'custom' as const,
+      bubbleSkinCustomUrl: 'saved-bubble.png',
+    };
+    const entered = configuratorConfigReducer({ config: before, savedBeforeKiku: null }, { type: 'theme', theme: 'kiku' });
+    const imported = configuratorConfigReducer(entered, { type: 'import', input: { channel: 'newchannel' } });
+    let stored = '';
+    const storage = { getItem: () => stored, setItem: (_key: string, value: string) => { stored = value; } };
+    expect(persistence.saveOverlayConfig(storage, imported.config, imported.savedBeforeKiku)).toBe(true);
+    const reloaded = persistence.readSavedConfiguratorState(storage);
+    const exited = configuratorConfigReducer(reloaded, { type: 'theme', theme: 'dark' });
+
+    expect(exited.config).toMatchObject({
+      channel: 'newchannel', visualAssetPack: 'auroraLoft', bubbleSkinPreset: 'custom', bubbleSkinCustomUrl: 'saved-bubble.png',
+    });
+  });
+
+  it('reports unavailable or denied clipboard writes for the manual-copy UI', async () => {
+    expect(await persistence.tryCopyText('OBS URL', undefined)).toBe(false);
+    expect(await persistence.tryCopyText('OBS URL', { writeText: async () => { throw new Error('denied'); } })).toBe(false);
+    let copied = '';
+    expect(await persistence.tryCopyText('OBS URL', { writeText: async text => { copied = text; } })).toBe(true);
+    expect(copied).toBe('OBS URL');
+  });
+
+  it('loads a saved configuration and falls back safely for blocked or malformed storage', () => {
+    expect(persistence.readSavedOverlayConfig({ getItem: () => '{"channel":"saved_channel"}' }).channel).toBe('saved_channel');
+    expect(persistence.readSavedOverlayConfig({ getItem: () => '{bad' })).toEqual(DEFAULT_CONFIG);
+    expect(persistence.readSavedOverlayConfig({ getItem: () => { throw new Error('blocked'); } })).toEqual(DEFAULT_CONFIG);
+  });
+
+  it('keeps the current edits when browser storage refuses a write', () => {
+    const config = { ...DEFAULT_CONFIG, channel: 'unsaved_channel' };
+    expect(persistence.saveOverlayConfig({ setItem: () => { throw new Error('quota exceeded'); } }, config)).toBe(false);
+    expect(config.channel).toBe('unsaved_channel');
+    let stored = '';
+    expect(persistence.saveOverlayConfig({ setItem: (_key, value) => { stored = value; } }, config)).toBe(true);
+    expect(JSON.parse(stored).config.channel).toBe('unsaved_channel');
+  });
+
+  it('handles a throwing localStorage getter on local file pages', () => {
+    const host = { get localStorage(): Storage { throw new Error('SecurityError'); } };
+    expect(persistence.getBrowserStorage(host)).toBeUndefined();
+  });
+
+  it('restores the pre-Kiku assets after saving, reloading, and leaving Kiku', () => {
+    const config = {
+      ...DEFAULT_CONFIG,
+      visualAssetPack: 'auroraLoft' as const,
+      bubbleSkinPreset: 'custom' as const,
+      bubbleSkinCustomUrl: 'saved-bubble.png',
+    };
+    const entered = configuratorConfigReducer({ config, savedBeforeKiku: null }, { type: 'theme', theme: 'kiku' });
+    let stored = '';
+    const storage = { getItem: () => stored, setItem: (_key: string, value: string) => { stored = value; } };
+    persistence.saveOverlayConfig(storage, entered.config, entered.savedBeforeKiku);
+    const reloaded = persistence.readSavedConfiguratorState(storage);
+    const exited = configuratorConfigReducer(reloaded, { type: 'theme', theme: 'dark' });
+
+    expect(exited.config).toMatchObject({ visualAssetPack: 'auroraLoft', bubbleSkinPreset: 'custom', bubbleSkinCustomUrl: 'saved-bubble.png' });
+    expect(exited.savedBeforeKiku).toBeNull();
+  });
+
+  it('supports the legacy plain config without inventing a Kiku snapshot', () => {
+    const state = persistence.readSavedConfiguratorState({ getItem: () => '{"channel":"legacy"}' });
+    expect(state.config.channel).toBe('legacy');
+    expect(state.savedBeforeKiku).toBeNull();
+  });
+
+  it.each([null, [], 'bad', { theme: 'unknown' }, { theme: 'kiku' }].map(savedBeforeKiku => ({ savedBeforeKiku })))('ignores an invalid pre-Kiku snapshot: $savedBeforeKiku', ({ savedBeforeKiku }) => {
+    const storage = { getItem: () => JSON.stringify({ config: { ...DEFAULT_CONFIG, theme: 'kiku' }, savedBeforeKiku }) };
+    const state = persistence.readSavedConfiguratorState(storage);
+    expect(state.config.theme).toBe('kiku');
+    expect(state.savedBeforeKiku).toBeNull();
+  });
+});

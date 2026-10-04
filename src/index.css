@@ -140,10 +140,31 @@ body {
 }
 
 @media (max-width: 640px) {
+  html:has(.configurator-app),
+  body:has(.configurator-app) {
+    height: auto;
+    min-height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  #root:has(.configurator-app) {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
   .configurator-workspace {
     grid-template-columns: 1fr;
-    grid-template-rows: minmax(360px, 60vh) minmax(320px, 1fr);
-    overflow-y: auto;
+    grid-template-rows: auto auto;
+    overflow: visible;
+    flex: none;
+  }
+
+  .configurator-preview {
+    min-height: 360px;
+    height: max(360px, 55dvh);
+    flex: none;
   }
 
   .configurator-inspector {

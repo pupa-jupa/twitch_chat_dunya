@@ -39,6 +39,7 @@ export interface Badge {
 
 export interface EmoteData {
   id: string;
+  /** Inclusive positions in Unicode code points, after stripping the ACTION prefix. */
   positions: Array<{ start: number; end: number }>;
 }
 

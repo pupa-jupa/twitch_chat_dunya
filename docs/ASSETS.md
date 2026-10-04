@@ -1,0 +1,79 @@
+# Ассеты и подготовка графики
+
+Приложение использует готовые WebP/SVG и CSS-декорации. Vite встраивает импортированные ресурсы в production HTML. Художественные исходники и файлы для ручной композиции в OBS хранятся рядом, но не все входят в приложение.
+
+## Карта ресурсов
+
+| Путь | Назначение | Использование |
+| --- | --- | --- |
+| `src/assets/chat-skins/*.webp` | Четыре декорации окна и пять декораций сообщения | Runtime imports в `chatSkinAssets.ts` |
+| `src/assets/chat-skins/source/*.png` | Сохранённые исходные изображения | Не импортируются |
+| `src/assets/chat-skins/asset-contact-sheet.png` | Обзор декораций | Не импортируется |
+| `src/assets/chat-skins/generated/*` | Шесть наборов с sheets и экспортированными slots | По три WebP из каждого pack |
+| `src/assets/chat-skins/generated/manifest.json` | Имена файлов и размеры экспортов | Документирует assets; не управляет imports |
+| `src/assets/kiku/kiku-room.webp` | Готовый фон комнаты | `KikuStage.tsx` |
+| `src/assets/kiku/kiku-overlay-vectors.svg` | Рамка и украшения | `KikuFrame.tsx` |
+| `src/assets/kiku/kiku-message-vectors.svg` | Source для производных SVG | Генератор и asset tests |
+| `src/assets/kiku/kiku-message-base.svg` | Основная графика карточек | `KikuMessage.tsx` |
+| `src/assets/kiku/kiku-message-paws.svg` | Графика лапок | `KikuMessage.tsx` |
+
+Обычные bubble presets `cozyMug`, `neutralLinen`, `vibeWave`, `botanicalLeaf` рисуются CSS. `BunnyEars.tsx` рисует декорацию inline SVG без отдельного raster asset.
+
+Встроенные наборы импортируются статически. Выбор одного pack или Kiku `bubbles` скрывает ненужную графику при рендере, но не исключает её bytes из единого HTML. Добавление pack увеличивает сборку.
+
+## Generated packs
+
+| Папка | Значение `visualAssetPack` | Название |
+| --- | --- | --- |
+| `porcelain-tea` | `porcelainTea` | Porcelain Tea |
+| `moonlit-linen` | `moonlitLinen` | Moonlit Linen |
+| `sage-glass` | `sageGlass` | Sage Glass |
+| `velvet-pearl` | `velvetPearl` | Velvet Pearl |
+| `aurora-loft` | `auroraLoft` | Aurora Loft |
+| `sterile-broadcast` | `sterileBroadcast` | Sterile Broadcast |
+
+У каждого pack сохранены `source-sheet.png`, `source-sheet-alpha.png` и шесть slots в PNG и WebP: `chat-frame`, `bubble-skin`, `message-ornament`, `nameplate`, `divider`, `corner-cluster`.
+
+В приложение подключены `bubble-skin.webp`, `message-ornament.webp`, `corner-cluster.webp`. Pack задаёт их как custom URLs. Другие slots, PNG counterparts и sheets — материалы ручной OBS-композиции или будущей обработки. `obs-pack-contact-sheet.png` — обзор наборов.
+
+Manifest описывает размеры каждого slot. При инвентаризации все указанные PNG/WebP присутствовали; размеры PNG соответствовали manifest. При замене проверьте обе версии и обновите manifest. Сам manifest не доказывает корректность альфы или WebP-размеров.
+
+Полного скрипта генерации, chroma-key удаления и crop этих packs в `scripts` нет. Sheets помогают ручной переработке, но не гарантируют повторение художественного результата.
+
+## Пользовательские ассеты
+
+Custom decorations принимают URL либо загруженное изображение, сохранённое как data URL. Большие data URLs увеличивают JSON и OBS URL. Внешний URL требует доступности сервера для OBS.
+
+Custom bubble skin использует `background-size: 100% 100%` и растягивается под карточку. Message/frame decorations отображаются с `object-fit: contain`. Проверяйте длинный текст, разные размеры сообщений, прозрачный центр и скругления. Для растягиваемого skin подходят простые контуры.
+
+## Kiku SVG pipeline
+
+Текущий Node pipeline не требует Python или дополнительных packages:
+
+```powershell
+npm run generate:kiku-assets
+npm test -- src/utils/kikuSvgExtraction.test.ts src/utils/kikuAssets.test.ts
+npm run build
+```
+
+`scripts/generate-kiku-assets.mjs` читает message source SVG, находит слой `inkscape:label="ЧАТ"` и перезаписывает base/paws SVG. Clip/mask IDs и signatures Illustrator transforms зафиксированы в скрипте; новый source export может потребовать изменения селекторов.
+
+`scripts/kiku-svg-extractor.mjs` сохраняет выбранные blend-группы и необходимые defs, проходя зависимости `url(#id)` и `href="#id"` транзитивно. Геометрия retained artwork не упрощается. Base скрывает исходные nameplates, лапки и часть контуров CSS-селекторами; paws сохраняет исходную группу и делает видимой графику лапок.
+
+Компоненты используют внешние SVG `<image>` ресурсы. React добавляет динамический текст, роли, маски и сегменты плашки поверх artwork. Width плашки меняет композицию частей; длинный текст может разбиваться на карточки. Большой source SVG не переписывается в браузере.
+
+При инвентаризации генерация в памяти точно совпала с сохранёнными SVG: source 286 465 байт, base 208 444, paws 74 289, сумма outputs 282 733. Это размеры проверенного набора, не ограничение для будущего. Asset tests проверяют структуру и наличие; визуальную совместимость нового экспорта подтверждайте браузерной pixel-diff матрицей.
+
+## Исторические операции с исходниками
+
+`scripts/clean-kiku-message-vectors.mjs` удаляет шесть image IDs с baked text из source SVG. Это одноразовая операция: повторный запуск на очищенном source упадёт, поскольку каждый ID должен встретиться ровно один раз. Обычная сборка и генератор её не вызывают.
+
+`scripts/extract-kiku-overlay-vectors.py` — exporter для исторического PDF, не этап обычной установки. Он импортирует PyMuPDF (`fitz`), добавляет `.tools/pymupdf` в Python search path и читает `output/artist-mockup/layer-105.pdf`. Скрипт ищет конкретные Illustrator PDF instructions, удаляет блоки `Im3`/`Im4`, пишет `output/artist-mockup/kiku-overlay-isolated.pdf` и перезаписывает overlay SVG с namespace IDs.
+
+В npm manifest нет PyMuPDF; Python/PyMuPDF versions не зафиксированы requirements-файлом. Source PDF, его структура и `fitz` нужны для re-export, готовой Node сборке они не нужны. Экспорт room WebP и первоначальное получение message source SVG не описаны полноценным воспроизводимым скриптом в текущем `scripts`.
+
+Перед re-export сохраните исходник, проверьте требуемые материалы, изучите скрипт и сравните результат с эталоном. Не очищайте `output` автоматически: там могут лежать входы exporter наряду с QA captures.
+
+## Происхождение и права
+
+Файлы, названия слоёв и исторические планы описывают техническую обработку. Они не подтверждают автора, права на рисунки или лицензию каждого asset. Перед распространением отдельно установите допустимые условия использования. Эта документация не присваивает художественным материалам лицензию.

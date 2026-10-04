@@ -245,13 +245,20 @@ export function resolveMessageStyle(
 }
 
 export function hexToRgba(hex: string, alpha: number): string {
-  if (hex.startsWith('rgba') || hex.startsWith('rgb')) return hex;
-  const clean = hex.replace('#', '');
+  const opacity = Number.isFinite(alpha) ? Math.min(1, Math.max(0, alpha)) : 1;
+  if (!hex.startsWith('#')) {
+    return opacity === 1 ? hex : `color-mix(in srgb, ${hex} ${opacity * 100}%, transparent)`;
+  }
+  const short = hex.slice(1);
+  const clean = short.length === 3 || short.length === 4
+    ? [...short].map(character => character + character).join('')
+    : short;
   const r = parseInt(clean.substring(0, 2), 16);
   const g = parseInt(clean.substring(2, 4), 16);
   const b = parseInt(clean.substring(4, 6), 16);
-  if (isNaN(r) || isNaN(g) || isNaN(b)) return `rgba(0,0,0,${alpha})`;
-  return `rgba(${r},${g},${b},${alpha})`;
+  if (isNaN(r) || isNaN(g) || isNaN(b)) return `rgba(0,0,0,${opacity})`;
+  const sourceAlpha = clean.length === 8 ? parseInt(clean.slice(6, 8), 16) / 255 : 1;
+  return `rgba(${r},${g},${b},${opacity * sourceAlpha})`;
 }
 
 export function resolveBackgroundImageLayer(background: CSSProperties['background']): string {

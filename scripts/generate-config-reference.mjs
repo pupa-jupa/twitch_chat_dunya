@@ -1,0 +1,73 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+
+const sourcePath = fileURLToPath(new URL('../src/types/chat.ts', import.meta.url));
+const targetPath = fileURLToPath(new URL('../docs/CONFIG_REFERENCE.md', import.meta.url));
+const sourceText = readFileSync(sourcePath, 'utf8');
+const source = ts.createSourceFile(sourcePath, sourceText, ts.ScriptTarget.Latest, true);
+const model = source.statements.find(statement => ts.isInterfaceDeclaration(statement) && statement.name.text === 'OverlayConfig');
+const declaration = source.statements.flatMap(statement => ts.isVariableStatement(statement) ? [...statement.declarationList.declarations] : [])
+  .find(statement => statement.name.getText(source) === 'DEFAULT_CONFIG');
+if (!model || !declaration?.initializer || !ts.isObjectLiteralExpression(declaration.initializer)) {
+  throw new Error('Expected OverlayConfig interface and literal DEFAULT_CONFIG in src/types/chat.ts');
+}
+const defaults = new Map(declaration.initializer.properties.map(property => {
+  if (!ts.isPropertyAssignment(property)) throw new Error('DEFAULT_CONFIG must use explicit property assignments');
+  return [property.name.getText(source), property.initializer.getText(source)];
+}));
+const escapeCell = text => text.replaceAll('|', '\\|').replace(/\s+/gu, ' ').trim();
+const rows = model.members.map(member => {
+  if (!ts.isPropertySignature(member) || !member.type) throw new Error('Expected typed OverlayConfig properties');
+  const name = member.name.getText(source);
+  if (!defaults.has(name)) throw new Error(`Missing default for ${name}`);
+  return `| \`${name}\` | \`${escapeCell(member.type.getText(source))}\` | \`${escapeCell(defaults.get(name))}\` |`;
+});
+if (rows.length !== defaults.size) throw new Error('DEFAULT_CONFIG contains fields outside OverlayConfig');
+
+const markdown = `# Справочник конфигурации оверлея
+
+Полный контракт настроек: ${rows.length} полей из \`OverlayConfig\` и их значения из \`DEFAULT_CONFIG\`. Таблица автоматически строится из [src/types/chat.ts](../src/types/chat.ts); актуализация: \`npm run docs:config\`, проверка: \`npm run docs:config -- --check\`. Меняйте источник, затем пересоздавайте этот файл.
+
+## Передача и приоритет
+
+Редактор экспортирует JSON с этими полями и URL с теми же именами параметров. \`mode=overlay\` выбирает окно оверлея; этот параметр не входит в \`OverlayConfig\`. Отсутствие режима открывает редактор.
+
+URL разбирается в порядке: значения по умолчанию → тема → профиль сцены → стилевой пакет → пакет ассетов → пресет сообщения → явно переданные поля → ограничения Kiku. Некорректный селектор пресета не применяется. Булевы значения URL: \`true\`/\`false\` или \`1\`/\`0\`.
+
+JSON импортируется как частичное обновление текущей конфигурации: пропущенные и некорректные поля сохраняют прежние значения. Пресеты при JSON-импорте не разворачиваются повторно: для точного переноса экспортируйте полный объект. Корень JSON должен быть объектом; массивы и скаляры редактор отклоняет.
+
+Редактор при загрузке выбирает настройки из URL, если есть хотя бы один известный параметр; иначе берёт сохранённое рабочее состояние браузера, затем значения по умолчанию. Оверлей использует только свой URL. Хранилище редактора включает также снимок оформления до входа в Kiku; обычный JSON экспорт переносит текущую конфигурацию, без этого снимка.
+
+## Проверка значений
+
+Общий барьер входных данных — [normalizeOverlayConfig.ts](../src/utils/normalizeOverlayConfig.ts). Неизвестные поля, неверные типы, \`null\`, прототипные ключи и бесконечные числа игнорируются. \`configVersion\` приводится к текущей версии. Канал и имя стримера приводятся к нижнему регистру, без ведущего \`#\` или \`@\`; допустимы латинские буквы, цифры и подчёркивание, до 25 символов.
+
+Числовые границы: \`maxMessageWidth\` 1–100%, \`maxMessages\` 1–200, \`hideAfter\` 0–86400 секунд (0 отключает исчезновение), ширина/высота холста 16–7680 / 16–4320 px; размеры шрифта 1–256 px, имя 0–256 px (0 наследует размер текста); интерлиньяж 0.5–5; межбуквенные интервалы −20–100; скорость анимации 0–10000 ms; угол градиента −360–360, цикл 2–300 секунд; максимальные строки 0–100 (0 без ограничения); множители эмоутов/событий 0.1–10; сила свечения 0–10; ширина имени Kiku 60–180. Количество сообщений, размер холста и число строк округляются до целого. Все поля \`*Opacity\` ограничены 0–100; \`*OffsetX/Y\` — −10000–10000; остальные числовые поля — 0–1000. Ограничения интерфейса и режима Kiku могут быть уже.
+
+Цвета: hex 3/4/6/8 знаков, именованные CSS цвета, числовые \`rgb(a)\` и \`hsl(a)\` с comma или space/slash синтаксисом. Короткий hex расширяется; hex с alpha переводится в rgba. Произвольные CSS выражения, переменные и \`url()\` не принимаются. Общая прозрачность умножается на alpha исходного цвета.
+
+Пользовательские изображения допускают относительные пути, \`http:\`, \`https:\`, \`file:\` и \`data:image/…\`. Протоколы вроде \`javascript:\`, управляющие символы, двойные кавычки и обратные слеши отклоняются. Доступ к файлам и внешним адресам зависит от браузера/OBS; конфиг не гарантирует существование ресурса.
+
+## Поля
+
+| Поле | Тип и допустимые варианты | По умолчанию |
+| --- | --- | --- |
+${rows.join('\n')}
+
+## Связанные контракты
+
+- [Карта проекта](PROJECT_MAP.md): владельцы конфигурации и пути данных.
+- [Разработка](DEVELOPMENT.md): добавление полей, пресетов и тестов.
+- [Словарь](../GLOSSARY.md): различия между темой, сценой, рецептом и пакетами.
+
+Kiku — специальное оформление с фиксированной геометрией. \`transparent\`: 950×790, \`room\`: 1920×1080, \`bubbles\`: 500×790. Рабочие параметры (канал, фильтры, лимит/время сообщений) остаются редактируемыми; несовместимые визуальные эффекты отключаются эффективной конфигурацией. Настройки конкретного режима задаёт [kikuPreset.ts](../src/utils/kikuPreset.ts).
+`;
+
+if (process.argv.includes('--check')) {
+  if (readFileSync(targetPath, 'utf8') !== markdown) throw new Error('CONFIG_REFERENCE.md is stale; run npm run docs:config');
+  console.log(`Configuration reference matches ${rows.length} fields.`);
+} else {
+  writeFileSync(targetPath, markdown, 'utf8');
+  console.log(`Wrote ${rows.length} configuration fields to docs/CONFIG_REFERENCE.md`);
+}

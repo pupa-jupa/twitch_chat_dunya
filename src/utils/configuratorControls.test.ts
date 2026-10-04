@@ -26,7 +26,6 @@ describe('configurator high-frequency controls', () => {
 
     expect(colorSource).toContain('useFrameCoalescer');
     expect(colorSource).toMatch(/onInput=\{event =>[\s\S]*schedule/u);
-    expect(colorSource).toMatch(/isValidHexColor\(next\)[\s\S]*schedule\(next\)/u);
     expect(colorSource).toContain('flush();');
     expect(colorSource).not.toContain("addEventListener('change'");
   });

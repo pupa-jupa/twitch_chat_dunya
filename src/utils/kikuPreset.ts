@@ -1,4 +1,5 @@
 import type { OverlayConfig } from '../types/chat';
+import { normalizeCssColor } from './cssColor';
 
 export const KIKU_THEME_VALUES: Partial<OverlayConfig> = {
   direction: 'top-to-bottom',
@@ -108,7 +109,7 @@ function clampKikuNumber(value: number, min: number, max: number, fallback: numb
 }
 
 function resolveKikuColor(value: string, fallback: string): string {
-  return /^#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/iu.test(value) ? value : fallback;
+  return typeof value === 'string' ? normalizeCssColor(value) ?? fallback : fallback;
 }
 
 const KIKU_CHAT_ANCHORS: ReadonlyArray<OverlayConfig['chatAnchor']> = [

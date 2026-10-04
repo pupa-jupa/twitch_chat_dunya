@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 // The extractor is a build-time ESM script shared with the asset generator.
-// @ts-expect-error JavaScript build utility intentionally has no runtime types.
 import {
   createTargetLayeredSvg,
   extractSvgDocument,

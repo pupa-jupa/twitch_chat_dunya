@@ -230,7 +230,10 @@ describe('Kiku live chat rendering', () => {
     expect(html).toContain('Цвет имени');
     expect(html).toContain('Ширина плашки имени');
     expect(html).toContain('Только баблы');
-    expect(html).toMatch(/<input type="range" min="6" max="18" step="0\.25"[^>]*value="7\.75"/u);
+    const nameSizeInput = html.match(/<input\b[^>]*type="range"[^>]*min="6"[^>]*max="18"[^>]*step="0\.25"[^>]*>/u)?.[0];
+    expect(nameSizeInput).toBeDefined();
+    expect(nameSizeInput).toContain('value="7.75"');
+    expect(nameSizeInput).toContain('aria-labelledby=');
     expect(html).toContain('min="60"');
     expect(html).toContain('max="180"');
     expect(html).toContain('950×790');

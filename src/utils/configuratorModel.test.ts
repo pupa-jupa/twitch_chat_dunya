@@ -8,8 +8,90 @@ import {
   STARTER_RECIPES,
   transitionConfiguratorTheme,
 } from './configuratorModel';
+import * as configuratorModel from './configuratorModel';
+import { applySceneProfile, resolveEffectiveOverlayConfig } from './overlayConfigTools';
 
 describe('configurator model', () => {
+  it('keeps the pre-Kiku workspace when importing operational fields without an explicit theme', () => {
+    const before = {
+      ...DEFAULT_CONFIG,
+      visualAssetPack: 'auroraLoft' as const,
+      bubbleSkinPreset: 'custom' as const,
+      bubbleSkinCustomUrl: 'saved-bubble.png',
+    };
+    const entered = configuratorModel.configuratorConfigReducer({ config: before, savedBeforeKiku: null }, { type: 'theme', theme: 'kiku' });
+    const imported = configuratorModel.configuratorConfigReducer(entered, { type: 'import', input: { channel: 'newchannel' } });
+
+    expect(imported.config).toMatchObject({ theme: 'kiku', channel: 'newchannel' });
+    expect(imported.savedBeforeKiku).toEqual(before);
+    const exited = configuratorModel.configuratorConfigReducer(imported, { type: 'theme', theme: 'dark' });
+    expect(exited.config).toMatchObject({
+      channel: 'newchannel', visualAssetPack: 'auroraLoft', bubbleSkinPreset: 'custom', bubbleSkinCustomUrl: 'saved-bubble.png',
+    });
+  });
+
+  it('clears the pre-Kiku snapshot when the imported configuration explicitly supplies a theme', () => {
+    const entered = configuratorModel.configuratorConfigReducer({ config: DEFAULT_CONFIG, savedBeforeKiku: null }, { type: 'theme', theme: 'kiku' });
+    const imported = configuratorModel.configuratorConfigReducer(entered, { type: 'import', input: { ...entered.config, channel: 'imported', theme: 'kiku' } });
+
+    expect(imported.savedBeforeKiku).toBeNull();
+    expect(imported.config).toMatchObject({ channel: 'imported', theme: 'kiku' });
+  });
+
+  it('keeps the snapshot if a partial import supplies an invalid theme that normalization rejects', () => {
+    const before = { ...DEFAULT_CONFIG, visualAssetPack: 'auroraLoft' as const, bubbleSkinCustomUrl: 'saved-bubble.png' };
+    const entered = configuratorModel.configuratorConfigReducer({ config: before, savedBeforeKiku: null }, { type: 'theme', theme: 'kiku' });
+    const imported = configuratorModel.configuratorConfigReducer(entered, { type: 'import', input: { theme: null, channel: 'newchannel' } });
+
+    expect(imported.config).toMatchObject({ theme: 'kiku', channel: 'newchannel' });
+    expect(imported.savedBeforeKiku).toEqual(before);
+  });
+
+  it('replays a theme change without losing the saved settings in StrictMode', () => {
+    const config = { ...DEFAULT_CONFIG, visualAssetPack: 'auroraLoft' as const, bubbleSkinCustomUrl: 'saved.png' };
+    const state = { config, savedBeforeKiku: null };
+    const entered = configuratorModel.configuratorConfigReducer(state, { type: 'theme', theme: 'kiku' });
+    const first = configuratorModel.configuratorConfigReducer(entered, { type: 'theme', theme: 'dark' });
+    const replayed = configuratorModel.configuratorConfigReducer(entered, { type: 'theme', theme: 'dark' });
+
+    expect(first.config.visualAssetPack).toBe('auroraLoft');
+    expect(first.config.bubbleSkinCustomUrl).toBe('saved.png');
+    expect(replayed).toEqual(first);
+    expect(entered.savedBeforeKiku).toEqual(config);
+  });
+
+  it.each(['clean', 'cozy', 'minimal', 'broadcast', 'ticker'] as const)('leaves Kiku when applying %s', recipe => {
+    const entered = transitionConfiguratorTheme({ ...DEFAULT_CONFIG, channel: 'streamer' }, 'kiku', null);
+    const next = applyStarterRecipeConfig(entered.config, recipe);
+    const effective = resolveEffectiveOverlayConfig(next);
+
+    expect(effective.theme).not.toBe('kiku');
+    expect(effective.layoutTemplate).not.toBe('kikuChat');
+    expect(effective.channel).toBe('streamer');
+    expect(effective.stylePack).not.toBe('none');
+  });
+
+  it.each(['clean', 'cozy', 'minimal', 'broadcast'] as const)('restores vertical layout after Ticker → %s', recipe => {
+    const ticker = applyStarterRecipeConfig(DEFAULT_CONFIG, 'ticker');
+    expect(applyStarterRecipeConfig(ticker, recipe).layoutStyle).toBe('vertical');
+  });
+
+  it.each(['gameplay', 'chatting', 'brb'] as const)('restores vertical layout after horizontal → %s scene', scene => {
+    const ticker = applySceneProfile(DEFAULT_CONFIG, 'horizontal');
+    expect(applySceneProfile(ticker, scene).layoutStyle).toBe('vertical');
+  });
+
+  it('keeps Kiku operational edits when a recipe restores the previous configuration', () => {
+    const entered = configuratorModel.configuratorConfigReducer(
+      { config: DEFAULT_CONFIG, savedBeforeKiku: null }, { type: 'theme', theme: 'kiku' },
+    );
+    const edited = { ...entered, config: { ...entered.config, channel: 'new_channel', hideCommands: false } };
+    const next = configuratorModel.configuratorConfigReducer(edited, { type: 'recipe', recipeId: 'cozy' });
+
+    expect(next.config).toMatchObject({ theme: 'custom', channel: 'new_channel', hideCommands: false, layoutTemplate: 'smsBubble' });
+    expect(next.savedBeforeKiku).toBeNull();
+  });
+
   it('restores hidden non-Kiku settings after leaving the isolated preset', () => {
     const beforeKiku = {
       ...DEFAULT_CONFIG,

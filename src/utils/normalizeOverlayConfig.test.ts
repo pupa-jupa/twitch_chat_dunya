@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_CONFIG } from '../types/chat';
+import { normalizeCssColor, normalizeOverlayConfig } from './normalizeOverlayConfig';
+
+describe('imported and stored overlay config', () => {
+  it.each([null, [], 12, 'wrong', true])('recovers a non-object root: %j', input => {
+    expect(normalizeOverlayConfig(input)).toEqual(DEFAULT_CONFIG);
+  });
+
+  it('rejects null, wrong types, non-finite numbers, unknown fields and prototype keys', () => {
+    const config = normalizeOverlayConfig(JSON.parse('{"chatAnchor":null,"messageBg":null,"hideBots":"false","maxMessages":null,"unknown":12,"__proto__":{"polluted":true}}'));
+    expect(config.chatAnchor).toBe('bottom-left');
+    expect(config.messageBg).toBe('#1a1a2e');
+    expect(config.hideBots).toBe(true);
+    expect(config.maxMessages).toBe(15);
+    expect(config).not.toHaveProperty('unknown');
+    expect(config).not.toHaveProperty('polluted');
+    expect(normalizeOverlayConfig({ fontSize: Infinity }).fontSize).toBe(16);
+  });
+
+  it('merges a partial import into a valid base and preserves fractional values', () => {
+    const config = normalizeOverlayConfig({ fontSize: 14.5 }, { ...DEFAULT_CONFIG, channel: 'twitchdev', usernameFontSize: 7.75 });
+    expect(config.channel).toBe('twitchdev');
+    expect(config.fontSize).toBe(14.5);
+    expect(config.usernameFontSize).toBe(7.75);
+  });
+
+  it('keeps a stored generated data image and rejects unsupported asset URLs', () => {
+    const url = 'data:image/webp;base64,UklGRg==';
+    expect(normalizeOverlayConfig({ bubbleSkinCustomUrl: url }).bubbleSkinCustomUrl).toBe(url);
+    expect(normalizeOverlayConfig({ bubbleSkinCustomUrl: 'javascript:alert(1)' }).bubbleSkinCustomUrl).toBe('');
+    expect(normalizeOverlayConfig({ bubbleSkinCustomUrl: 'https://example.com/a.webp"' }).bubbleSkinCustomUrl).toBe('');
+  });
+
+  it('bounds stored offsets and reports the current configuration version', () => {
+    const config = normalizeOverlayConfig({ bubbleSkinOffsetX: -1e20, configVersion: 1, messageGap: -30 });
+    expect(config.bubbleSkinOffsetX).toBe(-10000);
+    expect(config.messageGap).toBe(0);
+    expect(config.configVersion).toBe(3);
+  });
+});
+
+describe('CSS colors at the configuration boundary', () => {
+  it.each([
+    ['#abc', '#aabbcc'], ['#112233', '#112233'],
+    ['rgba(255,255,255,0.16)', 'rgba(255,255,255,0.16)'],
+    ['hsl(120 50% 40% / 0.8)', 'hsl(120 50% 40% / 0.8)'],
+    ['transparent', 'transparent'], ['not-a-color', null], ['rgb(2)', null],
+    ['url(https://example.com)', null],
+    ['rgb(1deg 2 3)', null], ['hsl(120 50 40)', 'hsl(120 50 40)'],
+    ['hsl(120, 50, 40)', null],
+    ['rgb(1 2 3 0.5)', null], ['rgb(1,2,3 / 0.5)', null],
+  ])('normalizes %s', (input, expected) => {
+    expect(normalizeCssColor(input)).toBe(expected);
+  });
+});

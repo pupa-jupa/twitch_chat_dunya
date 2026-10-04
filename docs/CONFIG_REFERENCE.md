@@ -1,0 +1,186 @@
+# Справочник конфигурации оверлея
+
+Полный контракт настроек: 150 полей из `OverlayConfig` и их значения из `DEFAULT_CONFIG`. Таблица автоматически строится из [src/types/chat.ts](../src/types/chat.ts); актуализация: `npm run docs:config`, проверка: `npm run docs:config -- --check`. Меняйте источник, затем пересоздавайте этот файл.
+
+## Передача и приоритет
+
+Редактор экспортирует JSON с этими полями и URL с теми же именами параметров. `mode=overlay` выбирает окно оверлея; этот параметр не входит в `OverlayConfig`. Отсутствие режима открывает редактор.
+
+URL разбирается в порядке: значения по умолчанию → тема → профиль сцены → стилевой пакет → пакет ассетов → пресет сообщения → явно переданные поля → ограничения Kiku. Некорректный селектор пресета не применяется. Булевы значения URL: `true`/`false` или `1`/`0`.
+
+JSON импортируется как частичное обновление текущей конфигурации: пропущенные и некорректные поля сохраняют прежние значения. Пресеты при JSON-импорте не разворачиваются повторно: для точного переноса экспортируйте полный объект. Корень JSON должен быть объектом; массивы и скаляры редактор отклоняет.
+
+Редактор при загрузке выбирает настройки из URL, если есть хотя бы один известный параметр; иначе берёт сохранённое рабочее состояние браузера, затем значения по умолчанию. Оверлей использует только свой URL. Хранилище редактора включает также снимок оформления до входа в Kiku; обычный JSON экспорт переносит текущую конфигурацию, без этого снимка.
+
+## Проверка значений
+
+Общий барьер входных данных — [normalizeOverlayConfig.ts](../src/utils/normalizeOverlayConfig.ts). Неизвестные поля, неверные типы, `null`, прототипные ключи и бесконечные числа игнорируются. `configVersion` приводится к текущей версии. Канал и имя стримера приводятся к нижнему регистру, без ведущего `#` или `@`; допустимы латинские буквы, цифры и подчёркивание, до 25 символов.
+
+Числовые границы: `maxMessageWidth` 1–100%, `maxMessages` 1–200, `hideAfter` 0–86400 секунд (0 отключает исчезновение), ширина/высота холста 16–7680 / 16–4320 px; размеры шрифта 1–256 px, имя 0–256 px (0 наследует размер текста); интерлиньяж 0.5–5; межбуквенные интервалы −20–100; скорость анимации 0–10000 ms; угол градиента −360–360, цикл 2–300 секунд; максимальные строки 0–100 (0 без ограничения); множители эмоутов/событий 0.1–10; сила свечения 0–10; ширина имени Kiku 60–180. Количество сообщений, размер холста и число строк округляются до целого. Все поля `*Opacity` ограничены 0–100; `*OffsetX/Y` — −10000–10000; остальные числовые поля — 0–1000. Ограничения интерфейса и режима Kiku могут быть уже.
+
+Цвета: hex 3/4/6/8 знаков, именованные CSS цвета, числовые `rgb(a)` и `hsl(a)` с comma или space/slash синтаксисом. Короткий hex расширяется; hex с alpha переводится в rgba. Произвольные CSS выражения, переменные и `url()` не принимаются. Общая прозрачность умножается на alpha исходного цвета.
+
+Пользовательские изображения допускают относительные пути, `http:`, `https:`, `file:` и `data:image/…`. Протоколы вроде `javascript:`, управляющие символы, двойные кавычки и обратные слеши отклоняются. Доступ к файлам и внешним адресам зависит от браузера/OBS; конфиг не гарантирует существование ресурса.
+
+## Поля
+
+| Поле | Тип и допустимые варианты | По умолчанию |
+| --- | --- | --- |
+| `channel` | `string` | `''` |
+| `direction` | `'bottom-to-top' \| 'top-to-bottom'` | `'bottom-to-top'` |
+| `maxMessages` | `number` | `15` |
+| `hideAfter` | `number` | `30` |
+| `maxMessageWidth` | `number` | `100` |
+| `layoutTemplate` | `'classicBubble' \| 'streamerCard' \| 'compactLine' \| 'eventFirst' \| 'bentoPriority' \| 'smsBubble' \| 'kikuChat'` | `'classicBubble'` |
+| `density` | `'compact' \| 'normal' \| 'relaxed'` | `'normal'` |
+| `sceneProfile` | `'custom' \| 'gameplay' \| 'chatting' \| 'brb' \| 'horizontal'` | `'custom'` |
+| `stylePack` | `'none' \| 'softStudio' \| 'cozyCafe' \| 'lofiDusk' \| 'botanicalGlass' \| 'editorialInk' \| 'pastelCloud' \| 'sterileBroadcast'` | `'none'` |
+| `visualAssetPack` | `'none' \| 'cozy' \| 'neutral' \| 'vibe' \| 'botanical' \| 'porcelainTea' \| 'moonlitLinen' \| 'sageGlass' \| 'velvetPearl' \| 'auroraLoft' \| 'sterileBroadcast'` | `'none'` |
+| `chatAnchor` | `'bottom-left' \| 'bottom-right' \| 'top-left' \| 'top-right' \| 'center-left' \| 'center-right'` | `'bottom-left'` |
+| `safeAreaX` | `number` | `4` |
+| `safeAreaY` | `number` | `4` |
+| `chatFrameStyle` | `'none' \| 'subtle' \| 'glass' \| 'solid'` | `'none'` |
+| `chatFrameBg` | `string` | `'#000000'` |
+| `chatFrameOpacity` | `number` | `0` |
+| `chatFrameBorderColor` | `string` | `'rgba(255,255,255,0.16)'` |
+| `chatFrameRadius` | `number` | `12` |
+| `chatFramePadding` | `number` | `4` |
+| `previewCanvasWidth` | `number` | `400` |
+| `previewCanvasHeight` | `number` | `600` |
+| `kikuSceneMode` | `'transparent' \| 'room' \| 'bubbles'` | `'transparent'` |
+| `kikuFrameOpacity` | `number` | `100` |
+| `kikuDecorationOpacity` | `number` | `100` |
+| `kikuNameplateWidth` | `number` | `78` |
+| `fontSize` | `number` | `16` |
+| `fontFamily` | `string` | `'Inter'` |
+| `fontWeight` | `string` | `'500'` |
+| `lineHeight` | `number` | `1.4` |
+| `letterSpacing` | `number` | `0` |
+| `textAlign` | `'left' \| 'center' \| 'right'` | `'left'` |
+| `usernameOnSeparateLine` | `boolean` | `false` |
+| `usernameFontSize` | `number` | `0` |
+| `usernameFontWeight` | `string` | `'700'` |
+| `usernameTextTransform` | `'none' \| 'uppercase' \| 'lowercase' \| 'capitalize'` | `'none'` |
+| `usernameLetterSpacing` | `number` | `0` |
+| `usernamePill` | `boolean` | `false` |
+| `usernamePillBg` | `string` | `'#000000'` |
+| `usernamePillOpacity` | `number` | `28` |
+| `usernameColorCorrection` | `'none' \| 'boost' \| 'soften'` | `'none'` |
+| `usernameGradientEnd` | `string` | `'#ff007f'` |
+| `textColor` | `string` | `'#ffffff'` |
+| `usernameColor` | `'twitch' \| 'custom'` | `'twitch'` |
+| `customUsernameColor` | `string` | `'#9146ff'` |
+| `timestampColor` | `string` | `'#888888'` |
+| `showTimestamp` | `boolean` | `false` |
+| `messageStylePreset` | `'custom' \| 'classic' \| 'glassRibbon' \| 'neonFrame' \| 'softPill' \| 'minimalInk' \| 'terminal'` | `'classic'` |
+| `bubbleBackgroundMode` | `'solid' \| 'gradient' \| 'glass' \| 'none'` | `'solid'` |
+| `messageBg` | `string` | `'#1a1a2e'` |
+| `messageBgOpacity` | `number` | `80` |
+| `messageGradientStart` | `string` | `'#1a1a2e'` |
+| `messageGradientEnd` | `string` | `'#0e0e10'` |
+| `messageGradientAngle` | `number` | `135` |
+| `messageGradientSpeed` | `number` | `12` |
+| `messageBackgroundNoise` | `boolean` | `false` |
+| `messagePattern` | `'none' \| 'dots' \| 'scanlines' \| 'diagonal'` | `'none'` |
+| `animatedGradient` | `boolean` | `false` |
+| `messageShadow` | `'none' \| 'soft' \| 'deep' \| 'glow' \| 'whiteGlow'` | `'none'` |
+| `messagePadding` | `number` | `10` |
+| `messageBorderRadius` | `number` | `8` |
+| `messageGap` | `number` | `6` |
+| `messageBorderColor` | `string` | `'#9146ff'` |
+| `messageBorderWidth` | `number` | `0` |
+| `messageBorderLeft` | `boolean` | `false` |
+| `accentVariant` | `'solid' \| 'gradient' \| 'animated' \| 'corner' \| 'underline'` | `'solid'` |
+| `accentColorSource` | `'custom' \| 'username' \| 'role'` | `'custom'` |
+| `cornerAccent` | `boolean` | `false` |
+| `underlineUsername` | `boolean` | `false` |
+| `backdropBlur` | `number` | `0` |
+| `messageDecorationPreset` | `'none' \| 'cozyMug' \| 'neutralTape' \| 'vibeWave' \| 'botanicalSprig' \| 'paperFlower' \| 'bunnyEars' \| 'custom'` | `'none'` |
+| `messageDecorationCustomUrl` | `string` | `''` |
+| `messageDecorationPosition` | `'left' \| 'right' \| 'top-left' \| 'top-right' \| 'bottom-left' \| 'bottom-right'` | `'left'` |
+| `messageDecorationSize` | `number` | `56` |
+| `messageDecorationOpacity` | `number` | `86` |
+| `messageDecorationOffsetX` | `number` | `0` |
+| `messageDecorationOffsetY` | `number` | `0` |
+| `bubbleSkinPreset` | `'none' \| 'cozyMug' \| 'neutralLinen' \| 'vibeWave' \| 'botanicalLeaf' \| 'custom'` | `'none'` |
+| `bubbleSkinCustomUrl` | `string` | `''` |
+| `bubbleSkinOpacity` | `number` | `82` |
+| `bubbleSkinOutset` | `number` | `7` |
+| `bubbleSkinOffsetX` | `number` | `0` |
+| `bubbleSkinOffsetY` | `number` | `0` |
+| `chatFrameDecorationPreset` | `'none' \| 'botanicalVine' \| 'neutralArch' \| 'pearlDots' \| 'vibeRibbon' \| 'custom'` | `'none'` |
+| `chatFrameDecorationCustomUrl` | `string` | `''` |
+| `chatFrameDecorationPosition` | `'top-left' \| 'top-right' \| 'bottom-left' \| 'bottom-right' \| 'center-left' \| 'center-right'` | `'top-left'` |
+| `chatFrameDecorationSize` | `number` | `150` |
+| `chatFrameDecorationOpacity` | `number` | `62` |
+| `chatFrameDecorationOffsetX` | `number` | `0` |
+| `chatFrameDecorationOffsetY` | `number` | `0` |
+| `textShadow` | `'none' \| 'dark' \| 'glow'` | `'dark'` |
+| `glowColor` | `string` | `'#9146ff'` |
+| `messageTextStrokeWidth` | `number` | `0` |
+| `messageTextStrokeColor` | `string` | `'#000000'` |
+| `messageMaxLines` | `number` | `0` |
+| `messageTextOpacity` | `number` | `100` |
+| `bodyEmphasis` | `'none' \| 'firstWord' \| 'mentions'` | `'none'` |
+| `readabilityMode` | `'off' \| 'safe' \| 'highContrast'` | `'off'` |
+| `contrastGuard` | `boolean` | `true` |
+| `minReadableFontSize` | `number` | `14` |
+| `longWordMode` | `'wrap' \| 'break' \| 'truncate'` | `'break'` |
+| `highlightSubs` | `boolean` | `false` |
+| `subHighlightColor` | `string` | `'#1a0a3a'` |
+| `highlightMods` | `boolean` | `false` |
+| `modHighlightColor` | `string` | `'#001f0d'` |
+| `highlightVips` | `boolean` | `false` |
+| `vipHighlightColor` | `string` | `'#1a0a1a'` |
+| `roleStyleIntensity` | `'off' \| 'low' \| 'medium' \| 'high'` | `'medium'` |
+| `showBadges` | `boolean` | `true` |
+| `badgeSize` | `number` | `18` |
+| `badgeStyle` | `'native' \| 'mono' \| 'hidden' \| 'grouped'` | `'native'` |
+| `badgePosition` | `'beforeName' \| 'aboveName' \| 'right'` | `'beforeName'` |
+| `badgeOpacity` | `number` | `100` |
+| `animationIn` | `'none' \| 'fadeIn' \| 'slideLeft' \| 'slideRight' \| 'slideUp' \| 'popIn' \| 'bounceIn'` | `'slideLeft'` |
+| `animationOut` | `'none' \| 'fadeOut' \| 'slideOutLeft' \| 'slideOutRight' \| 'shrinkOut'` | `'fadeOut'` |
+| `animationSpeed` | `number` | `300` |
+| `motionPreset` | `'soft' \| 'snap' \| 'arcade'` | `'soft'` |
+| `revealSequence` | `'whole' \| 'staggered'` | `'whole'` |
+| `reducedMotion` | `boolean` | `false` |
+| `particleMode` | `'off' \| 'roles' \| 'events' \| 'all'` | `'roles'` |
+| `showEmotes` | `boolean` | `true` |
+| `emoteSize` | `number` | `28` |
+| `emoteOnlyScale` | `number` | `1.4` |
+| `hideBots` | `boolean` | `true` |
+| `hideCommands` | `boolean` | `true` |
+| `linkHandling` | `'show' \| 'hide' \| 'replace'` | `'show'` |
+| `linkReplacement` | `string` | `'[link]'` |
+| `highlightMentions` | `boolean` | `false` |
+| `mentionColor` | `string` | `'#ffeb3b'` |
+| `streamerName` | `string` | `''` |
+| `collapseSameUser` | `boolean` | `false` |
+| `priorityMode` | `boolean` | `false` |
+| `theme` | `'custom' \| 'minimal' \| 'glass' \| 'neon' \| 'retro' \| 'dark' \| 'light' \| 'kawaii' \| 'kiku'` | `'dark'` |
+| `layoutStyle` | `'vertical' \| 'inline' \| 'bento'` | `'vertical'` |
+| `enableSpamCollapse` | `boolean` | `true` |
+| `enableRainbowBorder` | `boolean` | `false` |
+| `enableParticles` | `boolean` | `false` |
+| `nicknameGradient` | `boolean` | `false` |
+| `textGlowIntensity` | `number` | `1` |
+| `enableMessageTilt` | `boolean` | `false` |
+| `enableSubStyles` | `boolean` | `true` |
+| `enableModStyles` | `boolean` | `true` |
+| `enableBroadcasterStyle` | `boolean` | `true` |
+| `enableBitsStyles` | `boolean` | `true` |
+| `enableShimmer` | `boolean` | `true` |
+| `eventCardTemplate` | `'compact' \| 'banner' \| 'hero'` | `'compact'` |
+| `heroEvents` | `boolean` | `true` |
+| `eventLabelMode` | `'iconText' \| 'text' \| 'icon'` | `'iconText'` |
+| `eventDurationMultiplier` | `number` | `1.5` |
+| `showDiagnostics` | `boolean` | `false` |
+| `configVersion` | `number` | `3` |
+
+## Связанные контракты
+
+- [Карта проекта](PROJECT_MAP.md): владельцы конфигурации и пути данных.
+- [Разработка](DEVELOPMENT.md): добавление полей, пресетов и тестов.
+- [Словарь](../GLOSSARY.md): различия между темой, сценой, рецептом и пакетами.
+
+Kiku — специальное оформление с фиксированной геометрией. `transparent`: 950×790, `room`: 1920×1080, `bubbles`: 500×790. Рабочие параметры (канал, фильтры, лимит/время сообщений) остаются редактируемыми; несовместимые визуальные эффекты отключаются эффективной конфигурацией. Настройки конкретного режима задаёт [kikuPreset.ts](../src/utils/kikuPreset.ts).

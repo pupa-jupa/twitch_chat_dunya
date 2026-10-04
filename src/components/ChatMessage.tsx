@@ -5,7 +5,7 @@ import { resolveBackgroundImageLayer, resolveMessageStyle } from '../utils/messa
 import { getMessageDisplayFlags, getRoleAccentColor, sanitizeMessageText } from '../utils/overlayConfigTools';
 import { BunnyEarsSvg } from './BunnyEars';
 import { KikuMessage, splitKikuMessageText } from './KikuMessage';
-import { startPointerDragSession, type PointerListenerTarget } from '../utils/resourceLifecycle';
+import { getPreviewDragDelta, startPointerDragSession, type PointerListenerTarget } from '../utils/resourceLifecycle';
 
 interface Props {
   message: IChatMessage & { spamCount?: number };
@@ -15,6 +15,7 @@ interface Props {
   onUpdateConfig?: (patch: Partial<OverlayConfig>) => void;
   /** Signals that a local visibility change altered the surrounding message layout. */
   onFlowLayoutChange?: (durationMs: number) => void;
+  previewScale?: number;
 }
 
 // Badge image URLs from Twitch CDN
@@ -233,6 +234,7 @@ function MessageFlowShell({
   className = '',
   style,
   innerClassName = '',
+  interactive = false,
   onFlowLayoutChange,
 }: {
   children: React.ReactNode;
@@ -244,6 +246,7 @@ function MessageFlowShell({
   className?: string;
   style?: React.CSSProperties;
   innerClassName?: string;
+  interactive?: boolean;
   onFlowLayoutChange?: (durationMs: number) => void;
 }) {
   const shellRef = useRef<HTMLDivElement>(null);
@@ -273,6 +276,7 @@ function MessageFlowShell({
       data-message-flow-state={state}
       style={{
         ...style,
+        pointerEvents: interactive ? 'auto' : undefined,
         '--chat-flow-duration': `${flowDurationMs}ms`,
         ...exitGeometry,
       } as React.CSSProperties}
@@ -284,7 +288,7 @@ function MessageFlowShell({
   );
 }
 
-function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayoutChange }: Props) {
+function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayoutChange, previewScale = 1 }: Props) {
   const [visible, setVisible] = useState(true);
   const [hiding, setHiding] = useState(false);
   const [entered, setEntered] = useState(false);
@@ -322,14 +326,14 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
       const startY = e.clientY;
       const baseX = config.messageDecorationOffsetX ?? 0;
       const baseY = config.messageDecorationOffsetY ?? 0;
-      const xSign = isSmsRight ? -1 : 1;
 
       (e.target as HTMLElement).setPointerCapture(e.pointerId);
 
       const onMove = (ev: PointerEvent) => {
+        const delta = getPreviewDragDelta(ev.clientX - startX, ev.clientY - startY, previewScale, isSmsRight);
         onUpdateConfig({
-          messageDecorationOffsetX: Math.round(baseX + xSign * (ev.clientX - startX)),
-          messageDecorationOffsetY: Math.round(baseY + (ev.clientY - startY)),
+          messageDecorationOffsetX: Math.round(baseX + delta.x),
+          messageDecorationOffsetY: Math.round(baseY + delta.y),
         });
       };
       stopDragSession();
@@ -338,7 +342,7 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
         onMove,
       );
     },
-    [onUpdateConfig, config.messageDecorationOffsetX, config.messageDecorationOffsetY, isSmsRight, stopDragSession],
+    [onUpdateConfig, config.messageDecorationOffsetX, config.messageDecorationOffsetY, isSmsRight, previewScale, stopDragSession],
   );
 
   const handleBubbleSkinPointerDown = React.useCallback(
@@ -351,14 +355,14 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
       const startY = e.clientY;
       const baseX = config.bubbleSkinOffsetX ?? 0;
       const baseY = config.bubbleSkinOffsetY ?? 0;
-      const xSign = isSmsRight ? -1 : 1;
 
       (e.target as HTMLElement).setPointerCapture(e.pointerId);
 
       const onMove = (ev: PointerEvent) => {
+        const delta = getPreviewDragDelta(ev.clientX - startX, ev.clientY - startY, previewScale, isSmsRight);
         onUpdateConfig({
-          bubbleSkinOffsetX: Math.round(baseX + xSign * (ev.clientX - startX)),
-          bubbleSkinOffsetY: Math.round(baseY + (ev.clientY - startY)),
+          bubbleSkinOffsetX: Math.round(baseX + delta.x),
+          bubbleSkinOffsetY: Math.round(baseY + delta.y),
         });
       };
       stopDragSession();
@@ -367,7 +371,7 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
         onMove,
       );
     },
-    [onUpdateConfig, config.bubbleSkinOffsetX, config.bubbleSkinOffsetY, isSmsRight, stopDragSession],
+    [onUpdateConfig, config.bubbleSkinOffsetX, config.bubbleSkinOffsetY, isSmsRight, previewScale, stopDragSession],
   );
 
   useEffect(() => stopDragSession, [stopDragSession]);
@@ -683,6 +687,7 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
         exitDurationMs={exitDurationMs}
         messageId={message.id}
         className="chat-message-flow--kiku"
+        interactive={Boolean(onUpdateConfig)}
         innerClassName={`chat-message-flow-inner--kiku chat-message-flow-inner--kiku-${config.direction}`}
         onFlowLayoutChange={onFlowLayoutChange}
       >
@@ -692,10 +697,10 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
             id: `${message.id}-kiku-part-${index + 1}`,
             message: chunk,
             emotes: displayText === message.message
-              ? sliceMessageEmotes(message.emotes, chunkStart, chunk.length)
+              ? sliceMessageEmotes(message.emotes, chunkStart, [...chunk].length)
               : [],
           };
-          chunkStart += chunk.length;
+          chunkStart += [...chunk].length;
           const chunkFlags = getMessageDisplayFlags(chunkMessage, config);
           const isFirst = index === 0;
           const isLast = index === chunks.length - 1;
@@ -776,6 +781,7 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
         exitDurationMs={exitDurationMs}
         messageId={message.id}
         className="chat-message-flow--sms"
+        interactive={Boolean(onUpdateConfig)}
         onFlowLayoutChange={onFlowLayoutChange}
       >
         <div className={`sms-msg-wrapper ${alignClass}`} style={smsWrapperStyle}>
@@ -852,6 +858,7 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
       exitDurationMs={exitDurationMs}
       messageId={message.id}
       style={flowStyle}
+      interactive={Boolean(onUpdateConfig)}
       className={isBento ? 'chat-message-flow--bento' : undefined}
       onFlowLayoutChange={onFlowLayoutChange}
     >

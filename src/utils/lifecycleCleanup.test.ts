@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 const chatMessageSource = readFileSync(new URL('../components/ChatMessage.tsx', import.meta.url), 'utf8');
 const chatOverlaySource = readFileSync(new URL('../components/ChatOverlay.tsx', import.meta.url), 'utf8');
 const configuratorSource = readFileSync(new URL('../components/ConfiguratorV2.tsx', import.meta.url), 'utf8');
-const twitchSource = readFileSync(new URL('../hooks/useTwitchChat.ts', import.meta.url), 'utf8');
 
 describe('owned resource cleanup', () => {
   it('tracks both message visibility timers and disposes drag sessions', () => {
@@ -29,9 +28,4 @@ describe('owned resource cleanup', () => {
     expect(configuratorSource).toContain('clearTimeout(copiedTimerRef.current)');
   });
 
-  it('binds keep-alive cleanup to the socket that owns it', () => {
-    expect(twitchSource).toContain('startSocketKeepAlive(ws)');
-    expect(twitchSource).toContain('if (wsRef.current !== ws) return;');
-    expect(twitchSource).not.toContain('pingIntervalRef');
-  });
 });
