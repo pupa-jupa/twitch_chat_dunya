@@ -13,6 +13,6 @@
 - [x] Composition: numeric defaults/normalization/URL; shared target metadata and cleanup; frame/chat/card transforms; supported effects actually rendered.
 - [x] Root UI: failing workspace tests → shared controls, switch geometry, единая Kiku page, numeric/edit/reset и исправленные ограничения; одинаковые demo/live filters.
 - [x] Root integration: forward editor API; regenerate reference; browser every switch/effect, failed CDN, zoomed drag, scenes, JSON/URL, responsive; review and full verification.
-- [ ] Documentation/integration: обновить актуальные контракты и предыдущий отчёт; commit/push и remote CI.
+- [x] Documentation/integration: обновить актуальные контракты и предыдущий отчёт; commit/push и remote CI. Реализация `9089a9e`, CI run `37553980147` success; 33 suites / 289 tests, typecheck, reference и single HTML build проходят.
 
 Root owns ConfiguratorV2/controls/panel/index.css/ChatOverlay wiring/package files. Renderer owns emote portion ChatMessage + tests. Composition owns Kiku components/model/types/normalizer + tests. Shared ChatMessage forwarding добавляет root после уведомления renderer. Subagents gpt-6.1-sol high: reconciliation, SVG transforms и независимое cross-layer review; документация medium после реализации.
