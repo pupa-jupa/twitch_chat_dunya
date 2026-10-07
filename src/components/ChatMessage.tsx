@@ -6,6 +6,7 @@ import { getMessageDisplayFlags, getRoleAccentColor, sanitizeMessageText } from 
 import { BunnyEarsSvg } from './BunnyEars';
 import { KikuMessage, splitKikuMessageText } from './KikuMessage';
 import { getPreviewDragDelta, startPointerDragSession, type PointerListenerTarget } from '../utils/resourceLifecycle';
+import type { KikuCompositionEditor } from '../utils/kikuComposition';
 
 interface Props {
   message: IChatMessage & { spamCount?: number };
@@ -16,6 +17,7 @@ interface Props {
   /** Signals that a local visibility change altered the surrounding message layout. */
   onFlowLayoutChange?: (durationMs: number) => void;
   previewScale?: number;
+  kikuEditor?: KikuCompositionEditor;
 }
 
 // Badge image URLs from Twitch CDN
@@ -49,14 +51,33 @@ function BadgeIcon({ type, size = 18 }: { type: string; version?: string; size?:
   );
 }
 
-// Render message with emotes — memoized per text+emotes combination
+function EmoteImage({ id, text, size }: { id: string; text: string; size: number }) {
+  const [failed, setFailed] = useState(false);
+
+  // Keep the fallback in React's tree so later toggles and removal reconcile
+  // against the same DOM that React rendered.
+  if (failed) return <span>{text}</span>;
+
+  return (
+    <img
+      src={`https://static-cdn.jtvnw.net/emoticons/v2/${id}/default/dark/1.0`}
+      alt={text}
+      title={text}
+      style={{ height: size, width: 'auto', verticalAlign: 'middle', display: 'inline', margin: '0 1px' }}
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+// Render message with emotes and React-owned text fallbacks.
 function renderMessageWithEmotes(
   text: string,
   emotes: IChatMessage['emotes'],
   emoteSize: number,
+  renderText: (text: string, offset: number) => React.ReactNode,
 ): React.ReactNode {
   if (!emotes || emotes.length === 0) {
-    return <span>{text}</span>;
+    return renderText(text, 0);
   }
 
   // Build a map of char positions → emote replacement
@@ -76,26 +97,17 @@ function renderMessageWithEmotes(
       const { end, id } = replacements.get(i)!;
       const emoteText = chars.slice(i, end + 1).join('');
       parts.push(
-        <img
-          key={`emote_${i}`}
-          src={`https://static-cdn.jtvnw.net/emoticons/v2/${id}/default/dark/1.0`}
-          alt={emoteText}
-          title={emoteText}
-          style={{ height: emoteSize, width: 'auto', verticalAlign: 'middle', display: 'inline', margin: '0 1px' }}
-          onError={(e) => {
-            const img = e.target as HTMLImageElement;
-            img.replaceWith(Object.assign(document.createTextNode(emoteText)));
-          }}
-        />
+        <EmoteImage key={`emote_${i}_${id}`} id={id} text={emoteText} size={emoteSize} />
       );
       i = end + 1;
     } else {
+      const start = i;
       let textChunk = '';
       while (i < chars.length && !replacements.has(i)) {
         textChunk += chars[i];
         i++;
       }
-      if (textChunk) parts.push(<span key={`text_${i}`}>{textChunk}</span>);
+      if (textChunk) parts.push(<React.Fragment key={`text_${start}`}>{renderText(textChunk, start)}</React.Fragment>);
     }
   }
 
@@ -112,30 +124,35 @@ function renderBodyContent(
     ? Math.round(config.emoteSize * config.emoteOnlyScale)
     : config.emoteSize;
 
-  if (config.showEmotes && displayText === message.message && message.emotes.length > 0) {
-    return renderMessageWithEmotes(displayText, message.emotes, emoteSize);
-  }
-
   const streamer = config.streamerName.trim().toLowerCase();
-  const parts = displayText.split(/(\s+)/);
+  const firstWordOffset = [...displayText].findIndex(character => /\S/u.test(character));
+  const renderText = (text: string, startOffset: number) => {
+    let offset = startOffset;
+    return text.split(/(\s+)/).map((part, index) => {
+      const partOffset = offset;
+      offset += [...part].length;
+      const isFirstWord = config.bodyEmphasis === 'firstWord' && partOffset === firstWordOffset && part.trim().length > 0;
+      const isMention = flags.hasMention && streamer && part.toLowerCase().includes(`@${streamer}`);
+      if (!isFirstWord && !isMention) return <React.Fragment key={index}>{part}</React.Fragment>;
+      return (
+        <span
+          key={index}
+          className={isMention ? 'message-mention-token' : undefined}
+          style={{
+            color: isMention ? config.mentionColor : undefined,
+            fontWeight: isFirstWord || isMention ? 800 : undefined,
+          }}
+        >
+          {part}
+        </span>
+      );
+    });
+  };
 
-  return parts.map((part, index) => {
-    const isFirstWord = config.bodyEmphasis === 'firstWord' && index === 0 && part.trim().length > 0;
-    const isMention = flags.hasMention && streamer && part.toLowerCase().includes(`@${streamer}`);
-    if (!isFirstWord && !isMention) return <React.Fragment key={index}>{part}</React.Fragment>;
-    return (
-      <span
-        key={index}
-        className={isMention ? 'message-mention-token' : undefined}
-        style={{
-          color: isMention ? config.mentionColor : undefined,
-          fontWeight: isFirstWord || isMention ? 800 : undefined,
-        }}
-      >
-        {part}
-      </span>
-    );
-  });
+  if (config.showEmotes && displayText === message.message && message.emotes.length > 0) {
+    return renderMessageWithEmotes(displayText, message.emotes, emoteSize, renderText);
+  }
+  return renderText(displayText, 0);
 }
 
 function sliceMessageEmotes(
@@ -288,7 +305,7 @@ function MessageFlowShell({
   );
 }
 
-function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayoutChange, previewScale = 1 }: Props) {
+function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayoutChange, previewScale = 1, kikuEditor }: Props) {
   const [visible, setVisible] = useState(true);
   const [hiding, setHiding] = useState(false);
   const [entered, setEntered] = useState(false);
@@ -660,7 +677,7 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
   );
 
   const spamBadgeNode = message.spamCount && message.spamCount > 1 && (
-    <span style={{ marginLeft: 6, padding: '1px 6px', fontSize: '10px', fontWeight: '800', backgroundColor: '#9146ff', color: '#ffffff', borderRadius: '10px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', verticalAlign: 'middle', boxShadow: '0 0 6px rgba(145, 70, 255, 0.6)', animation: 'chatPopIn 0.3s ease-out' }}>
+    <span style={{ marginLeft: 6, padding: '1px 6px', fontSize: '10px', fontWeight: '800', backgroundColor: '#9146ff', color: '#ffffff', borderRadius: '10px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', verticalAlign: 'middle', boxShadow: '0 0 6px rgba(145, 70, 255, 0.6)', animation: config.reducedMotion ? 'none' : 'chatPopIn 0.3s ease-out' }}>
       x{message.spamCount}
     </span>
   );
@@ -711,6 +728,10 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
               message={chunkMessage}
               config={config}
               style={kikuStyle}
+              onUpdateConfig={onUpdateConfig}
+              previewScale={previewScale}
+              kikuEditor={kikuEditor}
+              isEmoteOnly={chunkFlags.isEmoteOnly}
               event={isFirst && (subEventLabel || giftLabel || bitsLabel) ? <>{subEventLabel}{giftLabel}{bitsLabel}</> : undefined}
               timestamp={isLast ? timestampNode : undefined}
               spamBadge={isLast ? spamBadgeNode : undefined}

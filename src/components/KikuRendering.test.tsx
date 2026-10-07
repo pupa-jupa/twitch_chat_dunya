@@ -225,7 +225,7 @@ describe('Kiku live chat rendering', () => {
 
     expect(html).toContain('Размер текста');
     expect(html).toContain('Размер имени');
-    expect(html).toContain('Размер эмодзи');
+    expect(html.includes('Размер эмоутов')).toBe(true);
     expect(html).toContain('Цвет текста');
     expect(html).toContain('Цвет имени');
     expect(html).toContain('Ширина плашки имени');
@@ -236,7 +236,7 @@ describe('Kiku live chat rendering', () => {
     expect(nameSizeInput).toContain('aria-labelledby=');
     expect(html).toContain('min="60"');
     expect(html).toContain('max="180"');
-    expect(html).toContain('950×790');
+    expect(html.includes('950 × 790')).toBe(true);
     expect(html).not.toContain('Размер бейджей');
   });
 

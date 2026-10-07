@@ -1,5 +1,6 @@
 import type { OverlayConfig } from '../types/chat';
 import { normalizeCssColor } from './cssColor';
+import { KIKU_EDIT_TARGETS, getKikuTargetOffsets, getKikuTargetPatch } from './kikuComposition';
 
 export const KIKU_THEME_VALUES: Partial<OverlayConfig> = {
   direction: 'top-to-bottom',
@@ -39,6 +40,9 @@ export const KIKU_THEME_VALUES: Partial<OverlayConfig> = {
   maxMessageWidth: 100,
   messageShadow: 'whiteGlow',
   textShadow: 'none',
+  textGlowIntensity: 1,
+  messageTextOpacity: 100,
+  messageTextStrokeWidth: 0,
   animationIn: 'slideUp',
   animationOut: 'fadeOut',
   animationSpeed: 320,
@@ -94,6 +98,14 @@ const KIKU_LOCKED_VISUALS: Partial<OverlayConfig> = {
   reducedMotion: undefined,
   safeAreaX: undefined,
   safeAreaY: undefined,
+  textGlowIntensity: undefined,
+  messageTextOpacity: undefined,
+  messageTextStrokeWidth: undefined,
+  textAlign: undefined,
+  nicknameGradient: undefined,
+  enableShimmer: undefined,
+  enableSubStyles: undefined,
+  enableBitsStyles: undefined,
   messageDecorationPreset: 'none',
   messageDecorationCustomUrl: '',
   bubbleSkinPreset: 'none',
@@ -147,8 +159,18 @@ export function resolveEffectiveOverlayConfig(config: OverlayConfig): OverlayCon
     fontSize: clampKikuNumber(config.fontSize, 10, 18, 14.5),
     usernameFontSize: clampKikuNumber(config.usernameFontSize, 6, 18, 7.75),
     emoteSize: clampKikuNumber(config.emoteSize, 14, 24, 18),
+    emoteOnlyScale: clampKikuNumber(config.emoteOnlyScale, 1, 42 / clampKikuNumber(config.emoteSize, 14, 24, 18), 1.4),
     textColor: resolveKikuColor(config.textColor, '#ffffff'),
     customUsernameColor: resolveKikuColor(config.customUsernameColor, '#ffffff'),
+    usernameGradientEnd: resolveKikuColor(config.usernameGradientEnd, '#ff007f'),
+    messageTextStrokeColor: resolveKikuColor(config.messageTextStrokeColor, '#000000'),
+    textGlowIntensity: clampKikuNumber(config.textGlowIntensity, 0, 3, 1),
+    messageTextOpacity: clampKikuNumber(config.messageTextOpacity, 20, 100, 100),
+    messageTextStrokeWidth: clampKikuNumber(config.messageTextStrokeWidth, 0, 2, 0),
+    ...Object.assign({}, ...KIKU_EDIT_TARGETS.map(target => {
+      const { x, y } = getKikuTargetOffsets(config, target.id);
+      return getKikuTargetPatch(config, target.id, x, y);
+    })),
   } as OverlayConfig;
 }
 

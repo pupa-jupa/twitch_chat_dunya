@@ -1,6 +1,6 @@
 # Карта проекта TwitchChatOverlay
 
-Проект — клиентское приложение для чтения Twitch чата и настройки его представления в OBS. Один исходный код обслуживает редактор и прозрачное окно оверлея; сборка объединяет приложение и runtime-графику в `dist/index.html`. Backend, база данных и OAuth отсутствуют. Карта отражает состояние после аудита 4 октября 2026 года.
+Проект — клиентское приложение для чтения Twitch чата и настройки его представления в OBS. Один исходный код обслуживает редактор и прозрачное окно оверлея; сборка объединяет приложение и runtime-графику в `dist/index.html`. Backend, база данных и OAuth отсутствуют. Карта включает доработку Kiku от 7 октября 2026 года.
 
 ## Модель приложения
 
@@ -44,10 +44,10 @@ flowchart TD
 | Модель продукта | `src/types/chat.ts` | `ChatMessage`, `OverlayConfig`, defaults, темы, список ботов |
 | Входные настройки | `normalizeOverlayConfig.ts`, `cssColor.ts`, `OverlayPage.tsx` | Проверку типов, границ, цветов, URL и приоритет пресетов |
 | Состояние редактора | `configuratorModel.ts`, `configuratorPersistence.ts` | Атомарные переходы, снимок Kiku, рецепты, localStorage и autosave |
-| Интерфейс | `ConfiguratorV2.tsx`, `index.css` | Вкладки, доступные контролы, адаптивность, превью, диалоги JSON/clipboard |
+| Интерфейс | `ConfiguratorV2.tsx`, `ConfiguratorControls.tsx`, `KikuSettingsPanel.tsx`, `index.css` | Общие вкладки, единая Kiku-страница, контролы, превью, диалоги JSON/clipboard |
 | Композиция и стиль | `overlayConfigTools.ts`, `messageStyleEngine.ts` | Профили сцен, стилевые пакеты, якорь, рамку, читаемость, оформление карточки |
 | Графика | `chatSkinAssets.ts`, `BunnyEars.tsx` | Пакеты картинок, URL декораций, стили размещения и зеркальность |
-| Kiku | `kikuPreset.ts`, `KikuStage.tsx`, `KikuFrame.tsx`, `KikuMessage.tsx` | Совместимые настройки, три сцены, геометрию и продолжение длинного сообщения |
+| Kiku | `kikuPreset.ts`, `kikuComposition.ts`, `KikuEditHandle.tsx`, `KikuStage.tsx`, `KikuFrame.tsx`, `KikuMessage.tsx`, `kikuEditor.css` | Совместимые настройки, три сцены, 12 координат, контуры редактирования и продолжение длинного сообщения |
 | Twitch | `twitchIrc.ts`, `twitchChatClient.ts`, `useTwitchChat.ts` | Разбор команд/тегов, события, соединение, модерацию, retry и адаптер React |
 | Поток сообщений | `ChatOverlay.tsx` | Сворачивание, приоритет, направление, рамку и передачу карточкам |
 | Одна карточка | `ChatMessage.tsx` | Текст/эмоуты, роли, события, время жизни, анимацию и частицы |
@@ -60,7 +60,7 @@ flowchart TD
 
 ## Путь конфигурации
 
-`OverlayConfig` содержит 150 полей. Общий контракт и defaults перечислены в [CONFIG_REFERENCE.md](CONFIG_REFERENCE.md), автоматически получаемом из типов. Словарь в [GLOSSARY.md](../GLOSSARY.md) отделяет тему, сцену, стилевой пакет, ассеты и готовое сочетание.
+`OverlayConfig` содержит 162 поля. Общий контракт и defaults перечислены в [CONFIG_REFERENCE.md](CONFIG_REFERENCE.md), автоматически получаемом из типов. Словарь в [GLOSSARY.md](../GLOSSARY.md) отделяет тему, сцену, стилевой пакет, ассеты и готовое сочетание.
 
 В оверлее `parseConfigFromSearch` сначала проверяет селекторы и разворачивает пресеты: defaults → theme → sceneProfile → stylePack → visualAssetPack → messageStylePreset. Затем применяются явные поля URL через нормализатор. Последним `resolveEffectiveOverlayConfig` фиксирует совместимое оформление Kiku.
 
@@ -118,10 +118,16 @@ Vite + `vite-plugin-singlefile` включают код, стили, импор�
 | Художественные контракты | `chatSkinAssets.test.ts`, `kikuPreset.test.ts`, `kikuAssets.test.ts`, `kikuSvgExtraction.test.ts`, `KikuRendering.test.tsx` |
 | Поток и отображение | `MessageContent.test.tsx`, `MessageMotion.test.tsx`, `DemoMessages.test.ts`, `messageStyleEngine.test.ts`, `colorOpacity.test.ts`, `overlayConfigTools.test.ts` |
 | Движение, drag, cleanup | `messageFlowMotion.test.ts`, `previewDrag.test.ts`, `resourceLifecycle.test.ts`, `frameCoalescer.test.ts`, `lifecycleCleanup.test.ts`, `animationPerformance.test.ts` |
-| Структура редактора | `configuratorControls.test.ts`, `configuratorLayout.test.ts` |
+| Структура редактора | `ConfiguratorControls.test.tsx`, `KikuWorkspace.test.tsx`, `configuratorLayout.test.ts` |
 
-Некоторые исторические тесты читают исходный код и проверяют форму реализации; ключевые новые контракты проверяются через поведение клиента, reducer, таймеров и SSR. Vitest работает без настоящего DOM и не доказывает исправность OBS/CEF или сети. Фактический браузерный прогон и анонимное подключение описаны в [отчёте аудита](AUDIT_2026-10-04.md).
+Некоторые исторические тесты читают исходный код и проверяют форму реализации; ключевые новые контракты проверяются через поведение клиента, reducer, таймеров и SSR. Большинство тестов выполняется в Node/SSR; регрессия failed-emote использует jsdom и настоящий React root. Ни один из этих режимов не доказывает исправность OBS/CEF или сети. Фактический браузерный прогон и анонимное подключение описаны в [отчёте аудита](AUDIT_2026-10-04.md).
 
 Новые поля добавляйте в тип/defaults/нормализатор и контролы, после чего генерируйте справочник. Транспорт проверяйте на управляемом socket/timer, рендер — на конкретных сообщениях, интерфейс — в браузере при desktop/mobile и `file:`. Команды: [DEVELOPMENT.md](DEVELOPMENT.md).
 
 Исторические `docs/superpowers/specs/` и `plans/` описывают предыдущие итерации. Неотмеченный пункт старого плана сам по себе не является открытым дефектом: актуальный статус определяется кодом, текущими проверками и отчётом аудита. Продуктовые границы — authenticated EventSub/alerts, каталог бейджей канала, сторонние эмоуты и воспроизведение истории — отражены в README.
+
+## Доработка Kiku 7 октября
+
+`KikuSettingsPanel` собирает поддерживаемые настройки на одной странице, а `ConfiguratorControls` содержит общие элементы ввода. `kikuComposition` владеет шестью целями и двенадцатью offset-полями, их ограничениями и преобразованием screen delta через обратную матрицу. `KikuEditHandle` управляет pointer capture, клавиатурным шагом и cleanup. Frame target существует только в transparent; room frame остаётся частью WebP.
+
+Редактор передаёт временный `hideAfter=0` только в preview при редактировании композиции; exported effective config сохраняет выбранное время жизни. `ChatOverlay` фильтрует demo и live поток до агрегации. `EmoteImage` в `ChatMessage.tsx` хранит отказ CDN в React state и выводит fallback текст, не заменяя DOM узел вручную. Подробности: [KIKU_WORKSPACE_2026-10-07.md](KIKU_WORKSPACE_2026-10-07.md).

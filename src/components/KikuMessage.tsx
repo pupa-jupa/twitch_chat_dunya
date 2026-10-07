@@ -1,7 +1,9 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useRef, type CSSProperties, type ReactNode } from 'react';
 import messageBaseUrl from '../assets/kiku/kiku-message-base.svg';
 import messagePawsUrl from '../assets/kiku/kiku-message-paws.svg';
 import type { ChatMessage, OverlayConfig } from '../types/chat';
+import type { KikuEditingProps } from '../utils/kikuComposition';
+import { KikuEditHandle } from './KikuEditHandle';
 
 type KikuTemplateLines = 1 | 2 | 3;
 type KikuRoleMarker = 'viewer' | 'moderator' | 'vip';
@@ -134,7 +136,7 @@ function roleClass(message: ChatMessage): string {
   return 'viewer';
 }
 
-interface Props {
+interface Props extends KikuEditingProps {
   message: ChatMessage & { spamCount?: number };
   config: OverlayConfig;
   style?: CSSProperties;
@@ -142,13 +144,16 @@ interface Props {
   timestamp?: ReactNode;
   spamBadge?: ReactNode;
   children: ReactNode;
+  isEmoteOnly?: boolean;
 }
 
-export function KikuMessage({ message, config, style, event, timestamp, spamBadge, children }: Props) {
+export function KikuMessage({ message, config, style, event, timestamp, spamBadge, children, isEmoteOnly = false, ...editing }: Props) {
+  const svgRef = useRef<SVGSVGElement>(null);
   const role = roleClass(message);
   const roleMarker = selectKikuRoleMarker(message);
   const roleMarkerCrop = KIKU_ROLE_MARKER_CROPS[roleMarker];
-  const lines = event ? 3 : selectKikuMessageTemplate(message.message, config.fontSize);
+  const renderedEmoteSize = isEmoteOnly ? Math.min(42, config.emoteSize * config.emoteOnlyScale) : config.emoteSize;
+  const lines = event ? 3 : isEmoteOnly && renderedEmoteSize > 34 ? 2 : selectKikuMessageTemplate(message.message, config.fontSize);
   const template = KIKU_TEMPLATES[lines];
   const baseArtworkUrl = buildKikuSvgViewUrl(messageBaseUrl, template.artwork);
   const artworkMaskId = `kiku-card-dynamic-parts-${message.id.replace(/[^a-z0-9_-]/giu, '-')}`;
@@ -159,6 +164,15 @@ export function KikuMessage({ message, config, style, event, timestamp, spamBadg
   const nameplateSurfaceX = template.nameplate.x + KIKU_NAMEPLATE_SURFACE_INSET;
   const nameplateSurfaceY = template.nameplate.y + 2;
   const nameplateSurfaceWidth = nameplateWidth - KIKU_NAMEPLATE_SURFACE_WIDTH_TRIM;
+  const nameplate = { ...template.nameplate, x: template.nameplate.x + config.kikuNameplateOffsetX, y: template.nameplate.y + config.kikuNameplateOffsetY, width: nameplateWidth };
+  const body = { ...template.body, x: template.body.x + config.kikuBodyOffsetX, y: template.body.y + config.kikuBodyOffsetY };
+  const marker = { ...template.marker, x: template.marker.x + config.kikuRoleMarkerOffsetX, y: template.marker.y + config.kikuRoleMarkerOffsetY };
+  const paw = { ...template.paw, x: template.paw.x + nameplateDecorationShift + config.kikuNameplateOffsetX + config.kikuPawOffsetX, y: template.paw.y + config.kikuNameplateOffsetY + config.kikuPawOffsetY };
+  const glow = config.textGlowIntensity;
+  const textShadow = glow === 0 ? 'none' : `0 0 ${3 * glow}px currentColor, 0 0 ${7 * glow}px currentColor, 0 1px 2px rgba(137,132,184,.52)`;
+  const nameShadow = glow === 0 ? 'none' : `0 0 ${3 * glow}px currentColor, 0 0 ${6 * glow}px currentColor`;
+  const shimmerFillId = `${artworkMaskId}-shimmer`;
+  const shimmerClipId = `${artworkMaskId}-shimmer-clip`;
 
   return (
     <div
@@ -169,20 +183,25 @@ export function KikuMessage({ message, config, style, event, timestamp, spamBadg
         '--kiku-art-opacity': config.kikuDecorationOpacity / 100,
         '--kiku-text-size': `${config.fontSize}px`,
         '--kiku-name-size': `${config.usernameFontSize}px`,
-        '--kiku-emote-size': `${config.emoteSize}px`,
+        '--kiku-emote-size': `${renderedEmoteSize}px`,
         '--kiku-nameplate-width': `${nameplateWidth}px`,
         '--kiku-text-color': config.textColor,
         '--kiku-name-color': config.customUsernameColor,
       } as CSSProperties}
     >
       <svg
+        ref={svgRef}
         className="kiku-message-vector"
         viewBox={template.viewBox}
         preserveAspectRatio="xMidYMid meet"
-        role="img"
+        role={editing.kikuEditor?.enabled ? 'group' : 'img'}
         aria-label={`Kiku ${lines}-line message card`}
       >
         <defs>
+          {config.enableShimmer && !config.reducedMotion && <>
+            <linearGradient id={shimmerFillId}><stop offset="0" stopColor="#fff" stopOpacity="0" /><stop offset=".5" stopColor="#fff" stopOpacity=".3" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></linearGradient>
+            <clipPath id={shimmerClipId}><rect {...template.artwork} rx="20" /></clipPath>
+          </>}
           <mask
             id={artworkMaskId}
             x="0"
@@ -223,6 +242,7 @@ export function KikuMessage({ message, config, style, event, timestamp, spamBadg
 
         <g
           className="kiku-nameplate-artwork"
+          transform={`translate(${config.kikuNameplateOffsetX} ${config.kikuNameplateOffsetY})`}
           data-kiku-nameplate-width={nameplateWidth}
           data-kiku-nameplate-rendering="single-surface"
           aria-hidden="true"
@@ -262,14 +282,15 @@ export function KikuMessage({ message, config, style, event, timestamp, spamBadg
           className="kiku-nameplate-paw"
           data-kiku-nameplate-decoration-shift={nameplateDecorationShift}
           data-kiku-nameplate-extra-outlines="removed"
-          x={template.paw.x + nameplateDecorationShift}
-          y={template.paw.y}
+          x={paw.x}
+          y={paw.y}
           width={template.paw.width}
           height={template.paw.height}
           viewBox={`${template.paw.x} ${template.paw.y} ${template.paw.width} ${template.paw.height}`}
           preserveAspectRatio="none"
           overflow="visible"
           aria-hidden="true"
+          style={{ opacity: config.kikuDecorationOpacity / 100 }}
         >
           <image href={messagePawsUrl} width="1920" height="1080" />
         </svg>
@@ -277,8 +298,8 @@ export function KikuMessage({ message, config, style, event, timestamp, spamBadg
         <svg
           className="kiku-role-marker"
           data-kiku-role-marker={roleMarker}
-          x={template.marker.x}
-          y={template.marker.y}
+          x={marker.x}
+          y={marker.y}
           width={template.marker.width}
           height={template.marker.height}
           viewBox={`${roleMarkerCrop.x} ${roleMarkerCrop.y} ${roleMarkerCrop.width} ${roleMarkerCrop.height}`}
@@ -289,18 +310,26 @@ export function KikuMessage({ message, config, style, event, timestamp, spamBadg
           <image href={messageBaseUrl} width="1920" height="1080" />
         </svg>
 
-        <foreignObject {...template.nameplate} width={nameplateWidth}>
+        {config.enableShimmer && !config.reducedMotion && <g data-kiku-shimmer="true" clipPath={`url(#${shimmerClipId})`} aria-hidden="true">
+          <rect className="kiku-shimmer-band" x={template.artwork.x} y={template.artwork.y} width="100" height={template.artwork.height} fill={`url(#${shimmerFillId})`} />
+        </g>}
+
+        <foreignObject {...nameplate}>
           <div className="kiku-nameplate">
-            <span className="kiku-nameplate-text">{message.displayName}</span>
+            <span className="kiku-nameplate-text" style={{ textShadow: config.nicknameGradient ? 'none' : nameShadow, ...(config.nicknameGradient ? { background: `linear-gradient(135deg, ${config.customUsernameColor}, ${config.usernameGradientEnd})`, WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' } : {}) }}>{message.displayName}</span>
           </div>
         </foreignObject>
 
-        <foreignObject {...template.body}>
-          <div className="kiku-message-body" data-kiku-max-lines={lines}>
+        <foreignObject {...body}>
+          <div className="kiku-message-body" data-kiku-max-lines={lines} style={{ textShadow, textAlign: config.textAlign, alignItems: config.textAlign === 'left' ? 'flex-start' : config.textAlign === 'right' ? 'flex-end' : 'center' }}>
             {event && <span className="kiku-event-label">{event}</span>}
-            <span className="kiku-message-copy">{children}{spamBadge}{timestamp}</span>
+            <span className="kiku-message-copy" style={{ opacity: config.messageTextOpacity / 100, ...(config.messageTextStrokeWidth > 0 ? { WebkitTextStroke: `${config.messageTextStrokeWidth}px ${config.messageTextStrokeColor}`, paintOrder: 'stroke fill' } : {}) }}>{children}{spamBadge}{timestamp}</span>
           </div>
         </foreignObject>
+        <KikuEditHandle {...editing} config={config} target="body" coordinateRef={svgRef} bounds={body} />
+        <KikuEditHandle {...editing} config={config} target="nameplate" coordinateRef={svgRef} bounds={nameplate} />
+        <KikuEditHandle {...editing} config={config} target="roleMarker" coordinateRef={svgRef} bounds={marker} />
+        <KikuEditHandle {...editing} config={config} target="paw" coordinateRef={svgRef} bounds={paw} />
       </svg>
     </div>
   );

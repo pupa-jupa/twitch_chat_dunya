@@ -72,6 +72,19 @@ export interface OverlayConfig {
   kikuFrameOpacity: number;
   kikuDecorationOpacity: number;
   kikuNameplateWidth: number;
+  // Composition coordinates: frame/chat source canvas units, card parts SVG units.
+  kikuFrameOffsetX: number;
+  kikuFrameOffsetY: number;
+  kikuChatOffsetX: number;
+  kikuChatOffsetY: number;
+  kikuNameplateOffsetX: number;
+  kikuNameplateOffsetY: number;
+  kikuBodyOffsetX: number;
+  kikuBodyOffsetY: number;
+  kikuRoleMarkerOffsetX: number;
+  kikuRoleMarkerOffsetY: number;
+  kikuPawOffsetX: number;
+  kikuPawOffsetY: number;
 
   // Typography
   fontSize: number;
@@ -255,6 +268,18 @@ export const DEFAULT_CONFIG: OverlayConfig = {
   kikuFrameOpacity: 100,
   kikuDecorationOpacity: 100,
   kikuNameplateWidth: 78,
+  kikuFrameOffsetX: 0,
+  kikuFrameOffsetY: 0,
+  kikuChatOffsetX: 0,
+  kikuChatOffsetY: 0,
+  kikuNameplateOffsetX: 0,
+  kikuNameplateOffsetY: 0,
+  kikuBodyOffsetX: 0,
+  kikuBodyOffsetY: 0,
+  kikuRoleMarkerOffsetX: 0,
+  kikuRoleMarkerOffsetY: 0,
+  kikuPawOffsetX: 0,
+  kikuPawOffsetY: 0,
 
   fontSize: 16,
   fontFamily: 'Inter',

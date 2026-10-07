@@ -3,6 +3,10 @@ import { DEFAULT_CONFIG, type OverlayConfig } from '../types/chat';
 import * as kikuPreset from './kikuPreset';
 
 describe('Kiku configurator controls', () => {
+  it('keeps the emote-only multiplier inside the actual card capacity', () => {
+    expect(kikuPreset.resolveEffectiveOverlayConfig({ ...DEFAULT_CONFIG, theme: 'kiku', emoteSize: 24, emoteOnlyScale: 3 }).emoteOnlyScale).toBe(1.75);
+    expect(kikuPreset.resolveEffectiveOverlayConfig({ ...DEFAULT_CONFIG, theme: 'kiku', emoteSize: 14, emoteOnlyScale: 3 }).emoteOnlyScale).toBe(3);
+  });
   it('switches scene mode with matching preview dimensions', () => {
     const applySceneMode = (kikuPreset as unknown as {
       applyKikuSceneMode?: (config: OverlayConfig, mode: 'transparent' | 'room' | 'bubbles') => OverlayConfig;

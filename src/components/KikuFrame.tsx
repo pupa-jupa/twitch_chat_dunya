@@ -1,6 +1,8 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import overlayVectorUrl from '../assets/kiku/kiku-overlay-vectors.svg';
 import type { OverlayConfig } from '../types/chat';
+import type { KikuEditingProps } from '../utils/kikuComposition';
+import { KikuEditHandle } from './KikuEditHandle';
 
 function kikuPreserveAspectRatio(anchor: OverlayConfig['chatAnchor']): string {
   const x = anchor.endsWith('right') ? 'xMax' : anchor.endsWith('left') ? 'xMin' : 'xMid';
@@ -8,45 +10,57 @@ function kikuPreserveAspectRatio(anchor: OverlayConfig['chatAnchor']): string {
   return `${x}${y} meet`;
 }
 
-function KikuOverlayVector({ config, children }: { config: OverlayConfig; children: ReactNode }) {
+function KikuOverlayVector({ config, children, ...editing }: Props) {
+  const svgRef = useRef<SVGSVGElement>(null);
   return (
     <svg
+      ref={svgRef}
       className="kiku-overlay-vector"
       viewBox="110 160 950 790"
       preserveAspectRatio={kikuPreserveAspectRatio(config.chatAnchor)}
-      role="img"
+      role={editing.kikuEditor?.enabled ? 'group' : 'img'}
       aria-label="Original Kiku chat overlay"
     >
+      <g data-kiku-composition="frame" transform={`translate(${config.kikuFrameOffsetX} ${config.kikuFrameOffsetY})`}>
       <image
         className="kiku-overlay-vector-artwork"
         href={overlayVectorUrl}
         width="1920"
         height="1080"
-        opacity={config.kikuFrameOpacity / 100}
+        style={{ opacity: config.kikuFrameOpacity / 100 }}
         aria-hidden="true"
       />
-      <foreignObject x="270" y="323" width="430" height="454" overflow="hidden">
+      <foreignObject x={270 + config.kikuChatOffsetX} y={323 + config.kikuChatOffsetY} width="430" height="454" overflow="hidden">
         <div className="kiku-frame-message-list">{children}</div>
       </foreignObject>
+      <KikuEditHandle {...editing} config={config} target="frame" coordinateRef={svgRef} bounds={{ x: 110, y: 160, width: 950, height: 790 }} />
+      <KikuEditHandle {...editing} config={config} target="chat" coordinateRef={svgRef} bounds={{ x: 270 + config.kikuChatOffsetX, y: 323 + config.kikuChatOffsetY, width: 430, height: 454 }} />
+      </g>
     </svg>
   );
 }
 
-interface Props {
+interface Props extends KikuEditingProps {
   config: OverlayConfig;
   children: ReactNode;
 }
 
-export function KikuFrame({ config, children }: Props) {
+export function KikuFrame({ config, children, ...editing }: Props) {
+  const frameRef = useRef<HTMLDivElement>(null);
   const mode = config.kikuSceneMode === 'room' || config.kikuSceneMode === 'bubbles'
     ? config.kikuSceneMode
     : 'transparent';
 
   return (
-    <div className={`kiku-chat-frame kiku-chat-frame--${mode}`} data-kiku-frame={mode}>
+    <div ref={frameRef} className={`kiku-chat-frame kiku-chat-frame--${mode}`} data-kiku-frame={mode}>
       {mode === 'transparent'
-        ? <KikuOverlayVector config={config}>{children}</KikuOverlayVector>
-        : <div className={`kiku-frame-message-list kiku-frame-message-list--${mode}`}>{children}</div>}
+        ? <KikuOverlayVector config={config} {...editing}>{children}</KikuOverlayVector>
+        : mode === 'bubbles'
+          ? <div style={{ width: '100%', height: '100%', display: 'flex', justifyContent: config.chatAnchor.endsWith('right') ? 'flex-end' : 'flex-start', transform: `translate(${config.kikuChatOffsetX / 500 * 100}%, ${config.kikuChatOffsetY / 790 * 100}%)`, position: 'relative' }}>
+              <div className="kiku-frame-message-list kiku-frame-message-list--bubbles">{children}</div>
+              <KikuEditHandle {...editing} config={config} target="chat" coordinateRef={frameRef} sourceSize={{ width: 500, height: 790 }} bounds={{ x: 0, y: 0, width: 500, height: 790 }} />
+            </div>
+          : <div className="kiku-frame-message-list kiku-frame-message-list--room">{children}</div>}
     </div>
   );
 }

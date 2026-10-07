@@ -12,8 +12,9 @@ describe('configurator rendered accessibility', () => {
     expect(inputs.length).toBeGreaterThan(5);
     for (const input of inputs) {
       const labelledBy = input.match(/aria-labelledby="([^"]+)"/u)?.[1];
-      expect(labelledBy, input).toBeTruthy();
-      expect(html).toContain(`id="${labelledBy}"`);
+      const directLabel = input.match(/aria-label="([^"]+)"/u)?.[1];
+      expect(labelledBy || directLabel, input).toBeTruthy();
+      if (labelledBy) expect(html.includes(`id="${labelledBy}"`)).toBe(true);
     }
   });
 

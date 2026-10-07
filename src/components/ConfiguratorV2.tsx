@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useReducer, useRef, useState, type SetStateAction } from 'react';
+import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type SetStateAction } from 'react';
 import { ChatMessage, DEFAULT_CONFIG, OverlayConfig } from '../types/chat';
 import { ChatOverlay } from './ChatOverlay';
 import { applyDemoMessageOverrides, DEMO_MESSAGES, getRandomDemoMessage, makeSpecialEvent, parseDemoEmotes } from './DemoMessages';
@@ -22,9 +22,11 @@ import { applyMessageStylePreset } from '../utils/messageStyleEngine';
 import { applySceneProfile, applyStylePack, buildConfigDiagnostics } from '../utils/overlayConfigTools';
 import { applyKikuSceneMode, resolveEffectiveOverlayConfig } from '../utils/kikuPreset';
 import { KikuStage } from './KikuStage';
-import { useFrameCoalescer } from '../hooks/useFrameCoalescer';
+import { Section, Field, InputText, InputRange, InputColor, Select, RowToggle, ButtonGrid, AssetFileInput, OffsetReset } from './ConfiguratorControls';
+import { KikuSettingsPanel } from './KikuSettingsPanel';
+export { KikuSettingsPanel as KikuSettings } from './KikuSettingsPanel';
+import { type KikuCompositionEditor, type KikuEditTarget } from '../utils/kikuComposition';
 import { buildOverlayUrl } from '../utils/overlayUrl';
-import { normalizeCssColor } from '../utils/normalizeOverlayConfig';
 import { getBrowserStorage, readSavedConfiguratorState, saveOverlayConfig, startConfiguratorAutosave, tryCopyText } from '../utils/configuratorPersistence';
 import { parseConfigFromSearch } from './OverlayPage';
 
@@ -33,7 +35,6 @@ interface Props {
 }
 
 type PreviewBg = 'checker' | 'dark' | 'bright' | 'chroma' | 'game' | 'noise';
-const FieldLabelContext = createContext<string | undefined>(undefined);
 
 export const CONFIGURATOR_THEME_OPTIONS: Array<{ value: OverlayConfig['theme']; label: string }> = [
   { value: 'dark', label: 'Dark' },
@@ -58,312 +59,6 @@ const PREVIEW_BG_STYLES: Record<PreviewBg, React.CSSProperties> = {
     backgroundSize: '9px 9px, 14px 14px',
   },
 };
-
-function Section({ title, children, defaultOpen = true }: { title: string; children: React.ReactNode; defaultOpen?: boolean }) {
-  const [open, setOpen] = useState(defaultOpen);
-  const titleId = useId();
-  const contentId = useId();
-
-  return (
-    <div className="border-b border-white/10 last:border-b-0">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={contentId}
-        onClick={() => setOpen(value => !value)}
-        className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-semibold text-white/90 hover:bg-white/[0.04]"
-      >
-        <span id={titleId}>{title}</span>
-        <span aria-hidden="true" className="text-white/35">{open ? '▲' : '▼'}</span>
-      </button>
-      {open && <FieldLabelContext.Provider value={titleId}><div id={contentId} className="space-y-3 px-4 pb-4">{children}</div></FieldLabelContext.Provider>}
-    </div>
-  );
-}
-
-function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
-  const labelId = useId();
-  return (
-    <FieldLabelContext.Provider value={labelId}><div>
-      <span id={labelId} className="mb-1.5 block text-[11px] font-medium text-white/58">
-        {label}
-        {hint && <span className="ml-1 text-white/32">({hint})</span>}
-      </span>
-      {children}
-    </div></FieldLabelContext.Provider>
-  );
-}
-
-function InputText({ value, onChange, placeholder }: { value: string; onChange: (value: string) => void; placeholder?: string }) {
-  const labelId = useContext(FieldLabelContext);
-  return (
-    <input
-      type="text"
-      aria-labelledby={labelId}
-      value={value}
-      onChange={event => onChange(event.target.value)}
-      placeholder={placeholder}
-      className="w-full rounded-md border border-white/12 bg-white/[0.06] px-2.5 py-2 text-xs text-white placeholder-white/25 outline-none transition-colors focus:border-violet-400"
-    />
-  );
-}
-
-function InputRange({
-  value,
-  onChange,
-  min,
-  max,
-  step = 1,
-  unit = '',
-}: {
-  value: number;
-  onChange: (value: number) => void;
-  min: number;
-  max: number;
-  step?: number;
-  unit?: string;
-}) {
-  const labelId = useContext(FieldLabelContext);
-  const [draft, setDraft] = useState(value);
-  const isInteractingRef = useRef(false);
-  const { schedule, flush } = useFrameCoalescer(onChange);
-
-  useEffect(() => {
-    if (!isInteractingRef.current) setDraft(value);
-  }, [value]);
-
-  const flushValue = (next: number) => {
-    setDraft(next);
-    schedule(next);
-    flush();
-    isInteractingRef.current = false;
-  };
-
-  return (
-    <div className="flex items-center gap-2">
-      <input
-        type="range"
-        aria-labelledby={labelId}
-        min={min}
-        max={max}
-        step={step}
-        value={draft}
-        onPointerDown={() => { isInteractingRef.current = true; }}
-        onChange={event => {
-          const next = Number(event.target.value);
-          setDraft(next);
-          schedule(next);
-        }}
-        onPointerUp={event => flushValue(Number(event.currentTarget.value))}
-        onPointerCancel={event => flushValue(Number(event.currentTarget.value))}
-        onKeyUp={event => flushValue(Number(event.currentTarget.value))}
-        onBlur={event => flushValue(Number(event.currentTarget.value))}
-        className="min-w-0 flex-1 accent-violet-500"
-      />
-      <span className="w-14 shrink-0 text-right text-[11px] text-white/60">{draft}{unit}</span>
-    </div>
-  );
-}
-
-function isValidHexColor(value: string): boolean {
-  return /^#[\da-f]{6}$/iu.test(value);
-}
-
-function InputColor({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  const labelId = useContext(FieldLabelContext);
-  const [draft, setDraft] = useState(value);
-  const isEditingRef = useRef(false);
-  const { schedule, flush } = useFrameCoalescer(onChange);
-
-  useEffect(() => {
-    if (!isEditingRef.current) setDraft(value);
-  }, [value]);
-
-  const scheduleTextValue = (next: string) => {
-    setDraft(next);
-    const color = normalizeCssColor(next);
-    if (color) schedule(color);
-  };
-  const flushTextValue = (next: string) => {
-    const color = normalizeCssColor(next);
-    if (color) { schedule(color); setDraft(color); }
-    else setDraft(value);
-    flush();
-    isEditingRef.current = false;
-  };
-  const pickerValue = isValidHexColor(draft)
-    ? draft
-    : isValidHexColor(value) ? value : '#000000';
-
-  return (
-    <div className="flex items-center gap-2">
-      <input
-        type="color"
-        aria-labelledby={labelId}
-        value={pickerValue}
-        onFocus={() => { isEditingRef.current = true; }}
-        onInput={event => {
-          const next = event.currentTarget.value;
-          setDraft(next);
-          schedule(next);
-        }}
-        onChange={event => {
-          const next = event.currentTarget.value;
-          setDraft(next);
-          schedule(next);
-        }}
-        onPointerUp={() => flush()}
-        onBlur={() => { flush(); isEditingRef.current = false; }}
-        className="h-8 w-8 shrink-0 cursor-pointer rounded-md border border-white/15 bg-transparent"
-      />
-      <input
-        type="text"
-        aria-labelledby={labelId}
-        value={draft}
-        onFocus={() => { isEditingRef.current = true; }}
-        onChange={event => scheduleTextValue(event.target.value)}
-        onBlur={event => flushTextValue(event.currentTarget.value)}
-        onKeyDown={event => {
-          if (event.key === 'Enter') {
-            flushTextValue(event.currentTarget.value);
-            event.currentTarget.blur();
-          }
-        }}
-        className="min-w-0 flex-1 rounded-md border border-white/12 bg-white/[0.06] px-2 py-1.5 font-mono text-[11px] text-white outline-none focus:border-violet-400"
-      />
-    </div>
-  );
-}
-
-function Select<T extends string>({
-  value,
-  onChange,
-  options,
-}: {
-  value: T;
-  onChange: (value: T) => void;
-  options: Array<{ value: T; label: string }>;
-}) {
-  const labelId = useContext(FieldLabelContext);
-  return (
-    <select
-      aria-labelledby={labelId}
-      value={value}
-      onChange={event => onChange(event.target.value as T)}
-      className="w-full rounded-md border border-white/12 bg-white/[0.06] px-2.5 py-2 text-xs text-white outline-none focus:border-violet-400"
-    >
-      {options.map(option => (
-        <option key={option.value} value={option.value} className="bg-slate-950">
-          {option.label}
-        </option>
-      ))}
-    </select>
-  );
-}
-
-function Toggle({ value, onChange, label }: { value: boolean; onChange: (value: boolean) => void; label: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-label={label}
-      aria-checked={value}
-      onClick={() => onChange(!value)}
-      className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${value ? 'bg-violet-500' : 'bg-white/18'}`}
-    >
-      <span
-        className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${value ? 'translate-x-4' : 'translate-x-0.5'}`}
-      />
-    </button>
-  );
-}
-
-function RowToggle({ label, value, onChange }: { label: string; value: boolean; onChange: (value: boolean) => void }) {
-  return (
-    <div className="flex items-center justify-between gap-3 rounded-md border border-white/[0.06] bg-white/[0.03] px-2.5 py-2">
-      <span className="text-[11px] text-white/72">{label}</span>
-      <Toggle value={value} onChange={onChange} label={label} />
-    </div>
-  );
-}
-
-function ButtonGrid<T extends string>({
-  value,
-  options,
-  onChange,
-  columns = 2,
-}: {
-  value: T | null;
-  options: Array<{ value: T; label: string }>;
-  onChange: (value: T) => void;
-  columns?: 2 | 3;
-}) {
-  const labelId = useContext(FieldLabelContext);
-  return (
-    <div role="group" aria-labelledby={labelId} className={`grid gap-1.5 ${columns === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
-      {options.map(option => (
-        <button
-          key={option.value}
-          type="button"
-          aria-pressed={value === option.value}
-          onClick={() => onChange(option.value)}
-          className={`min-h-8 rounded-md border px-2 text-[11px] font-medium transition-colors ${
-            value === option.value
-              ? 'border-violet-300 bg-violet-500/25 text-white'
-              : 'border-white/10 bg-white/[0.03] text-white/62 hover:border-white/25 hover:text-white'
-          }`}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function AssetFileInput({ onLoad }: { onLoad: (dataUrl: string) => void }) {
-  const labelId = useContext(FieldLabelContext);
-  return (
-    <input
-      type="file"
-      aria-labelledby={labelId}
-      accept="image/png,image/webp,image/jpeg,image/gif"
-      onChange={event => {
-        const file = event.target.files?.[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          if (typeof reader.result === 'string') onLoad(reader.result);
-        };
-        reader.readAsDataURL(file);
-        event.target.value = '';
-      }}
-      className="block w-full text-[10px] text-white/50 file:mr-2 file:rounded-md file:border-0 file:bg-white/10 file:px-2 file:py-1.5 file:text-[10px] file:text-white/75 hover:file:bg-white/15"
-    />
-  );
-}
-
-function OffsetReset({
-  x,
-  y,
-  onReset,
-}: {
-  x: number;
-  y: number;
-  onReset: () => void;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-2 rounded-md border border-white/[0.06] bg-white/[0.03] px-2.5 py-2">
-      <span className="text-[11px] text-white/55">X: {x}px, Y: {y}px</span>
-      <button
-        type="button"
-        onClick={onReset}
-        className="rounded-md border border-white/12 px-2 py-1 text-[10px] text-white/66 hover:border-white/28 hover:text-white"
-      >
-        Reset
-      </button>
-    </div>
-  );
-}
 
 function usePreviewScale(containerRef: React.RefObject<HTMLDivElement | null>, width: number, height: number) {
   const [scale, setScale] = useState(1);
@@ -423,63 +118,6 @@ function ConfiguratorDialog({ title, onClose, children }: { title: string; onClo
   );
 }
 
-interface KikuSettingsProps {
-  config: OverlayConfig;
-  onUpdate: (key: keyof OverlayConfig, value: OverlayConfig[keyof OverlayConfig]) => void;
-  onSceneModeChange: (mode: OverlayConfig['kikuSceneMode']) => void;
-}
-
-export function KikuSettings({ config, onUpdate, onSceneModeChange }: KikuSettingsProps) {
-  return (
-    <Section title="Настройки Kiku">
-      <Field label="Режим сцены">
-        <ButtonGrid
-          value={config.kikuSceneMode}
-          columns={2}
-          onChange={onSceneModeChange}
-          options={[
-            { value: 'transparent', label: 'Прозрачный чат' },
-            { value: 'room', label: 'Комната 1920×1080' },
-            { value: 'bubbles', label: 'Только баблы' },
-          ]}
-        />
-      </Field>
-      <div className="rounded-md border border-white/10 bg-black/10 px-3 py-2 text-[10px] text-white/55">
-        Предпросмотр: {config.previewCanvasWidth}×{config.previewCanvasHeight}
-      </div>
-      {config.kikuSceneMode === 'transparent' && (
-        <Field label="Прозрачность рамки">
-          <InputRange value={config.kikuFrameOpacity} onChange={value => onUpdate('kikuFrameOpacity', value)} min={20} max={100} unit="%" />
-        </Field>
-      )}
-      <Field label="Прозрачность карточек">
-        <InputRange value={config.kikuDecorationOpacity} onChange={value => onUpdate('kikuDecorationOpacity', value)} min={20} max={100} unit="%" />
-      </Field>
-      <Field label="Размер текста">
-        <InputRange value={config.fontSize} onChange={value => onUpdate('fontSize', value)} min={10} max={18} step={0.5} unit="px" />
-      </Field>
-      <Field label="Размер имени">
-        <InputRange value={config.usernameFontSize} onChange={value => onUpdate('usernameFontSize', value)} min={6} max={18} step={0.25} unit="px" />
-      </Field>
-      <Field label="Ширина плашки имени">
-        <InputRange value={config.kikuNameplateWidth} onChange={value => onUpdate('kikuNameplateWidth', value)} min={60} max={180} unit="px" />
-      </Field>
-      <Field label="Размер эмодзи">
-        <InputRange value={config.emoteSize} onChange={value => onUpdate('emoteSize', value)} min={14} max={24} unit="px" />
-      </Field>
-      <Field label="Цвет текста">
-        <InputColor value={config.textColor} onChange={value => onUpdate('textColor', value)} />
-      </Field>
-      <Field label="Цвет имени">
-        <InputColor value={config.customUsernameColor} onChange={value => onUpdate('customUsernameColor', value)} />
-      </Field>
-      <p className="rounded-md border border-white/10 bg-black/10 px-3 py-2 text-[10px] leading-relaxed text-white/48">
-        Рамка и карточки сохраняют исходную геометрию Illustrator. Размеры текста ограничены безопасным диапазоном, чтобы содержимое не пересекало CHAT, лапы и хвост.
-      </p>
-    </Section>
-  );
-}
-
 export function ConfiguratorV2({ onLaunchOverlay }: Props) {
   const [configState, dispatchConfig] = useReducer(configuratorConfigReducer, undefined, () => {
     const params = new URLSearchParams(window.location.search);
@@ -494,6 +132,8 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
   const [previewMode, setPreviewMode] = useState<'live' | 'demo'>('demo');
   const [previewBg, setPreviewBg] = useState<PreviewBg>('checker');
   const [previewZoom, setPreviewZoom] = useState(100);
+  const [kikuEditing, setKikuEditing] = useState(false);
+  const [kikuEditTarget, setKikuEditTarget] = useState<KikuEditTarget>('chat');
   const [demoMessages, setDemoMessages] = useState<ChatMessage[]>(DEMO_MESSAGES);
   const [simRunning, setSimRunning] = useState(true);
   const [chatInput, setChatInput] = useState('');
@@ -568,6 +208,12 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
 
   const effectiveConfig = useMemo(() => resolveEffectiveOverlayConfig(config), [config]);
   const isKiku = config.theme === 'kiku';
+  const kikuEditor = useMemo<KikuCompositionEditor>(() => ({
+    enabled: isKiku && kikuEditing,
+    selectedTarget: kikuEditTarget,
+    onSelectTarget: setKikuEditTarget,
+  }), [isKiku, kikuEditing, kikuEditTarget]);
+  const previewConfig = kikuEditor.enabled ? { ...effectiveConfig, hideAfter: 0 } : effectiveConfig;
   const scale = usePreviewScale(previewContainerRef, effectiveConfig.previewCanvasWidth, effectiveConfig.previewCanvasHeight);
   const previewDisplay = getPreviewDisplayDimensions(
     effectiveConfig.previewCanvasWidth,
@@ -580,7 +226,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
   const focusedTabs = getVisibleConfiguratorTabs('focused');
   const activeTabMeta = allTabs.find(tab => tab.id === activeTab) ?? getDefaultConfiguratorTab();
   const activeSections = new Set(activeTabMeta.sectionIds);
-  const has = (sectionId: string) => activeSections.has(sectionId);
+  const has = (sectionId: string) => !isKiku && activeSections.has(sectionId);
 
   const applyTheme = useCallback((theme: OverlayConfig['theme']) => {
     setActiveRecipe(null);
@@ -719,7 +365,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
         </div>
       </header>
 
-      <div className="configurator-workspace configurator-scroll-area min-h-0 flex-1 overflow-hidden">
+      <div className={`configurator-workspace configurator-scroll-area min-h-0 flex-1 overflow-hidden${isKiku ? ' configurator-workspace--kiku' : ''}`}>
         <main className="flex min-w-0 flex-col overflow-hidden">
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-black/18 px-3 py-2">
             <div className="flex items-center gap-1.5">
@@ -803,6 +449,8 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
               <button
                 type="button"
                 onClick={() => setSimRunning(value => !value)}
+                disabled={kikuEditor.enabled}
+                title={kikuEditor.enabled ? 'Демо приостановлено для редактирования композиции' : undefined}
                 aria-pressed={simRunning}
                 className={`rounded-md border px-2 py-1 text-[11px] ${simRunning ? 'border-amber-400/35 bg-amber-400/12 text-amber-300' : 'border-emerald-400/35 bg-emerald-400/12 text-emerald-300'}`}
               >
@@ -882,11 +530,13 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                     <div style={{ position: 'absolute', inset: 0, zIndex: 0, ...PREVIEW_BG_STYLES[previewBg] }} />
                   )}
                   <div style={{ position: 'absolute', inset: 0, zIndex: 1 }}>
-                    <KikuStage config={effectiveConfig}>
+                    <KikuStage config={effectiveConfig} onUpdateConfig={handlePreviewConfigUpdate} previewScale={previewDisplay.scale} kikuEditor={kikuEditor}>
                       <ChatOverlay
-                        config={effectiveConfig}
+                        key={isKiku ? `kiku-preview-${kikuEditor.enabled ? 'edit' : 'view'}` : 'preview'}
+                        config={previewConfig}
                         isPreview
                         previewScale={previewDisplay.scale}
+                        kikuEditor={kikuEditor}
                         externalMessages={previewMode === 'live' ? liveMessages : demoMessages}
                         onUpdateConfig={handlePreviewConfigUpdate}
                       />
@@ -943,7 +593,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
         </main>
 
         <aside className="configurator-inspector flex min-h-0 flex-col border-l border-white/10 bg-slate-900/72">
-          <div className="shrink-0 border-b border-white/10 p-3">
+          {!isKiku && <div className="shrink-0 border-b border-white/10 p-3">
             <div className="mb-2 grid grid-cols-5 gap-1">
               {focusedTabs.map(tab => (
                 <button
@@ -965,28 +615,32 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
             >
               Точная настройка и диагностика
             </button>
-          </div>
+          </div>}
 
           <div className="configurator-scroll-area min-h-0 flex-1 overflow-y-auto">
-            <div className="border-b border-white/10 px-4 py-3">
+            {!isKiku && <div className="border-b border-white/10 px-4 py-3">
               <p className="text-xs font-semibold text-white">{activeTabMeta.label}</p>
               <p className="mt-1 text-[10px] text-white/36">{activeTabMeta.sectionIds.length} блока</p>
-            </div>
+            </div>}
 
             {isKiku && (
-              <div className="border-b border-rose-200/15 bg-rose-200/[0.05] px-4 py-3">
-                <p className="text-[11px] font-semibold text-rose-100">Kiku защищает авторский стиль</p>
-                <p className="mt-1 text-[10px] leading-relaxed text-rose-100/55">
-                  Несовместимые скины и эффекты отключены. Ниже доступны только параметры, которые корректно работают с этим пресетом.
-                </p>
-              </div>
-            )}
-
-            {isKiku && (
-              <KikuSettings
+              <KikuSettingsPanel
                 config={effectiveConfig}
-                onUpdate={(key, value) => setConfig(prev => ({ ...prev, [key]: value }))}
-                onSceneModeChange={mode => setConfig(prev => applyKikuSceneMode(prev, mode))}
+                onUpdate={update}
+                onSceneModeChange={mode => {
+                  if (mode !== 'transparent' && kikuEditTarget === 'frame') setKikuEditTarget('chat');
+                  setConfig(prev => applyKikuSceneMode(prev, mode));
+                }}
+                onPatch={handlePreviewConfigUpdate}
+                editing={kikuEditing}
+                onEditingChange={value => { setKikuEditing(value); if (value) setSimRunning(false); }}
+                selectedTarget={kikuEditTarget}
+                onSelectTarget={setKikuEditTarget}
+                onExit={() => { setKikuEditing(false); applyTheme(configState.savedBeforeKiku?.theme ?? 'dark'); }}
+                onCopyUrl={copyUrl}
+                onOpen={() => onLaunchOverlay(effectiveConfig)}
+                onExportJson={exportJson}
+                onImportJson={importJson}
               />
             )}
 

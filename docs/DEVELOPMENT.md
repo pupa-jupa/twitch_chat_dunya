@@ -82,3 +82,13 @@ Workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) запуск�
 `src`, npm manifests, Vite/TypeScript config, `scripts` и готовые production assets — входы обычной сборки. `node_modules`, `dist`, временные файлы, Vite logs, `.playwright-cli` и QA captures не являются исходниками приложения.
 
 Папка `output` исторически содержит также входной PDF для отдельного художественного экспорта: перед очисткой отличайте QA результаты от исходных материалов. Ограничения exporter и карта ассетов описаны в [ASSETS.md](ASSETS.md).
+
+## Проверка доработки Kiku
+
+С 7 октября 2026 года `ChatMessageEmotes.test.tsx` запускается в jsdom 26.1.0 через file-level environment directive. Он использует React root и image error для регрессии fallback, переключения эмоутов, удаления и повторного появления сообщения. Остальные Node/SSR tests не становятся DOM tests автоматически. jsdom добавлен только как devDependency.
+
+```sh
+npm test -- src/components/ChatMessageEmotes.test.tsx src/components/KikuWorkspace.test.tsx src/components/KikuCompositionRendering.test.tsx src/utils/kikuComposition.test.ts
+```
+
+После focused tests выполните справочник и общий check. Проверяйте отдельно drag на разных масштабах, клавиатуру, reset и все сцены; SVG screen matrix и реальный CDN требуют браузера. Контролы имеют одну реализацию в `ConfiguratorControls.tsx`, Kiku workspace — в `KikuSettingsPanel.tsx`. Новые 12 offset-полей входят в контракт из 162 настроек. Детали и ограничения: [KIKU_WORKSPACE_2026-10-07.md](KIKU_WORKSPACE_2026-10-07.md).

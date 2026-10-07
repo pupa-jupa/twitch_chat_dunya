@@ -240,15 +240,15 @@ describe('overlay config tools', () => {
       messageBackgroundNoise: false,
       messagePattern: 'none',
       animatedGradient: false,
-      nicknameGradient: false,
+      nicknameGradient: true,
       enableMessageTilt: false,
       enableParticles: false,
       enableRainbowBorder: false,
-      enableShimmer: false,
-      enableSubStyles: false,
+      enableShimmer: true,
+      enableSubStyles: true,
       enableModStyles: false,
       enableBroadcasterStyle: false,
-      enableBitsStyles: false,
+      enableBitsStyles: true,
       heroEvents: false,
       fontFamily: 'Comfortaa',
       fontSize: 18,
@@ -368,7 +368,7 @@ describe('expanded URL parsing', () => {
       messageDecorationPreset: 'none',
       chatFrameDecorationPreset: 'none',
       enableParticles: false,
-      enableShimmer: false,
+      enableShimmer: true,
     });
   });
 

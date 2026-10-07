@@ -457,7 +457,7 @@ export function getMessageDisplayFlags(message: ChatMessage, config: OverlayConf
 
   return {
     hasMention: Boolean(
-      config.highlightMentions &&
+      (config.highlightMentions || config.bodyEmphasis === 'mentions') &&
       streamer &&
       sanitized.toLowerCase().includes(`@${streamer}`),
     ),

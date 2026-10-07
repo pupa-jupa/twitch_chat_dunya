@@ -57,6 +57,12 @@ const NUMBER_LIMITS: Partial<Record<NumberKey, readonly [number, number, boolean
   animationSpeed: [0, 10000], messageGradientAngle: [-360, 360], messageGradientSpeed: [2, 300],
   messageMaxLines: [0, 100, true], emoteOnlyScale: [0.1, 10], eventDurationMultiplier: [0.1, 10],
   textGlowIntensity: [0, 10], kikuNameplateWidth: [60, 180],
+  kikuFrameOffsetX: [-2000, 2000], kikuFrameOffsetY: [-2000, 2000],
+  kikuChatOffsetX: [-1000, 1000], kikuChatOffsetY: [-1000, 1000],
+  kikuNameplateOffsetX: [-200, 200], kikuNameplateOffsetY: [-200, 200],
+  kikuBodyOffsetX: [-200, 200], kikuBodyOffsetY: [-200, 200],
+  kikuRoleMarkerOffsetX: [-200, 200], kikuRoleMarkerOffsetY: [-200, 200],
+  kikuPawOffsetX: [-200, 200], kikuPawOffsetY: [-200, 200],
 };
 
 const COLOR_KEYS = new Set<StringKey>([

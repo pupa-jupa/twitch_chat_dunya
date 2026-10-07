@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChatMessage, OverlayConfig } from '../types/chat';
+import { BOTS, ChatMessage, OverlayConfig } from '../types/chat';
 import { useTwitchChat } from '../hooks/useTwitchChat';
 import { ChatMessageItem, getMessageAnimationDurationMs } from './ChatMessage';
 import { getChatFrameDecorationStyle, getChatFrameDecorationUrl } from '../utils/chatSkinAssets';
@@ -7,6 +7,7 @@ import { getAnchorStyle, getFrameStyle } from '../utils/overlayConfigTools';
 import { KikuFrame } from './KikuFrame';
 import { getPreviewDragDelta, startPointerDragSession, type PointerListenerTarget } from '../utils/resourceLifecycle';
 import { useMessageFlowMotion } from '../hooks/useMessageFlowMotion';
+import type { KikuCompositionEditor } from '../utils/kikuComposition';
 
 interface Props {
   config: OverlayConfig;
@@ -17,6 +18,7 @@ interface Props {
   onUpdateConfig?: (patch: Partial<OverlayConfig>) => void;
   /** Converts preview screen pixels to the original OBS canvas coordinates. */
   previewScale?: number;
+  kikuEditor?: KikuCompositionEditor;
 }
 
 export function collapseSpamMessages(msgs: ChatMessage[], enable: boolean): Array<ChatMessage & { spamCount?: number }> {
@@ -102,7 +104,7 @@ export function shouldAutoScrollChat(config: OverlayConfig): boolean {
   return config.direction === 'bottom-to-top' || config.layoutTemplate === 'kikuChat';
 }
 
-export function ChatOverlay({ config, isPreview = false, externalMessages, onUpdateConfig, previewScale = 1 }: Props) {
+export function ChatOverlay({ config, isPreview = false, externalMessages, onUpdateConfig, previewScale = 1, kikuEditor }: Props) {
   // Only connect when NOT in preview mode (preview parent manages the connection)
   const { messages: ownMessages, status } = useTwitchChat({
     channel: isPreview ? '' : config.channel,
@@ -111,7 +113,10 @@ export function ChatOverlay({ config, isPreview = false, externalMessages, onUpd
     hideCommands: config.hideCommands,
   });
 
-  const rawMessages = externalMessages ?? ownMessages;
+  const rawMessages = (externalMessages ?? ownMessages).filter(message =>
+    !(config.hideBots && BOTS.includes(message.username.toLowerCase())) &&
+    !(config.hideCommands && message.message.startsWith('!')),
+  ).slice(-config.maxMessages);
   const spamCollapsed = collapseSpamMessages(rawMessages, config.enableSpamCollapse);
   const userCollapsed = collapseSameUserMessages(spamCollapsed, config.collapseSameUser);
   const messages = config.priorityMode
@@ -212,7 +217,7 @@ export function ChatOverlay({ config, isPreview = false, externalMessages, onUpd
 
   if (config.layoutTemplate === 'kikuChat') {
     return (
-      <KikuFrame config={config}>
+      <KikuFrame config={config} onUpdateConfig={onUpdateConfig} previewScale={previewScale} kikuEditor={kikuEditor}>
         <div
           ref={containerRef}
           className="kiku-message-list"
@@ -220,6 +225,10 @@ export function ChatOverlay({ config, isPreview = false, externalMessages, onUpd
           style={{
             display: 'flex',
             flexDirection: isBottomToTop ? 'column-reverse' : 'column',
+            justifyContent: config.kikuSceneMode === 'bubbles'
+              ? config.chatAnchor.startsWith('top') ? isBottomToTop ? 'flex-end' : 'flex-start'
+                : config.chatAnchor.startsWith('bottom') ? isBottomToTop ? 'flex-start' : 'flex-end' : 'center'
+              : undefined,
             gap: `${config.messageGap}px`,
             width: '100%',
             height: '100%',
@@ -235,6 +244,7 @@ export function ChatOverlay({ config, isPreview = false, externalMessages, onUpd
               isPreview={isPreview}
               onUpdateConfig={onUpdateConfig}
               previewScale={previewScale}
+              kikuEditor={kikuEditor}
               onFlowLayoutChange={onFlowLayoutChange}
             />
           ))}

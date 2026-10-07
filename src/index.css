@@ -139,6 +139,62 @@ body {
   max-width: 100%;
 }
 
+.configurator-switch {
+  position: relative;
+  display: inline-block;
+  width: 40px;
+  height: 24px;
+  min-width: 40px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, .25);
+  border-radius: 14px;
+  background: #41455b;
+  cursor: pointer;
+}
+
+.configurator-switch[aria-checked='true'] { background: #8b5cf6; border-color: #c4b5fd; }
+.configurator-switch-thumb {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .25);
+  transform: translateX(0);
+}
+.configurator-switch[aria-checked='true'] .configurator-switch-thumb { transform: translateX(16px); }
+.configurator-switch:focus-visible { outline: 2px solid #f9bccf; outline-offset: 3px; }
+
+.configurator-workspace--kiku { grid-template-columns: minmax(0, 1fr) clamp(360px, 30vw, 440px); }
+.configurator-workspace--kiku .configurator-inspector { background: #1b1725; border-left-color: #514153; }
+.kiku-settings-panel { color: #f5edf5; font-size: 13px; }
+.kiku-workspace-intro { display: flex; align-items: flex-start; gap: 12px; padding: 20px 18px; background: #2c2235; border-bottom: 1px solid #514153; }
+.kiku-workspace-intro h2 { margin: 0 0 8px; font: 700 20px/1.2 Comfortaa, sans-serif; color: #f4bbce; }
+.kiku-workspace-intro p { margin: 0; color: #c0b6c7; font-size: 12px; line-height: 1.5; }
+.kiku-text-action { flex-shrink: 0; padding: 5px 0; color: #f4bbce; font-size: 11px; text-decoration: underline; text-underline-offset: 3px; }
+.kiku-settings-panel .font-medium, .kiku-settings-panel .font-semibold { font-size: 12px; }
+.kiku-settings-panel input:not([type='range']), .kiku-settings-panel select { font-size: 12px; }
+.kiku-settings-panel button:focus-visible, .kiku-settings-panel input:focus-visible, .kiku-settings-panel select:focus-visible { outline: 2px solid #f4bbce; outline-offset: 2px; }
+.kiku-settings-panel [type='range'] { accent-color: #efa8c1; }
+.kiku-settings-panel .configurator-switch[aria-checked='true'] { background: #c6799b; border-color: #f5c2d3; }
+.kiku-settings-panel [aria-pressed='true'] { background-color: #67455d; border-color: #e4a9c0; color: #fff2f6; }
+.kiku-canvas-readout { display: flex; justify-content: space-between; gap: 8px; margin: 0; padding: 8px 10px; color: #c0b6c7; background: #30263a; border-radius: 5px; }
+.kiku-canvas-readout strong { color: #f4bbce; font-weight: 600; }
+.kiku-control-hint { margin: 0; color: #b6adbf; font-size: 11px; line-height: 1.55; }
+.kiku-section-nav { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: wrap; gap: 5px; padding: 9px 12px; background: #241c2f; border-bottom: 1px solid #514153; }
+.kiku-section-nav button { padding: 5px 7px; border-radius: 4px; color: #e4cad8; font-size: 11px; }
+.kiku-section-nav button:hover, .kiku-section-nav button:focus-visible { background: #49384f; color: #fff; }
+.kiku-settings-panel [id^='kiku-section-'] { scroll-margin-top: 85px; }
+.kiku-coordinate-row, .kiku-paired-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.kiku-coordinate { display: flex; align-items: center; gap: 6px; padding: 7px 9px; background: #30263a; border-radius: 5px; color: #c0b6c7; }
+.kiku-coordinate input { min-width: 0; width: 100%; border: 0; outline: none; background: transparent; color: #fff; }
+.kiku-actions-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.kiku-actions-row button { padding: 7px 10px; border: 1px solid #65526c; border-radius: 5px; color: #f5e3ed; font-size: 11px; background: #32283d; }
+.kiku-actions-row button:hover { background: #49384f; }
+
 @media (max-width: 640px) {
   html:has(.configurator-app),
   body:has(.configurator-app) {
@@ -160,6 +216,8 @@ body {
     overflow: visible;
     flex: none;
   }
+
+  .configurator-workspace--kiku { grid-template-columns: 1fr; }
 
   .configurator-preview {
     min-height: 360px;
