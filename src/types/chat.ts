@@ -1,4 +1,5 @@
 import { KIKU_THEME_VALUES } from '../utils/kikuPreset';
+import { DEFAULT_KIKU_CARD_LAYER_ORDER, DEFAULT_KIKU_SCENE_LAYER_ORDER } from '../utils/kikuLayers';
 
 /** Специальный тип системного события чата */
 export type SystemEventType =
@@ -72,6 +73,9 @@ export interface OverlayConfig {
   kikuFrameOpacity: number;
   kikuDecorationOpacity: number;
   kikuNameplateWidth: number;
+  // Comma-separated layer IDs, foreground first within each scope.
+  kikuCardLayerOrder: string;
+  kikuSceneLayerOrder: string;
   // Composition coordinates: frame/chat source canvas units, card parts SVG units.
   kikuFrameOffsetX: number;
   kikuFrameOffsetY: number;
@@ -111,6 +115,12 @@ export interface OverlayConfig {
   usernameColor: 'twitch' | 'custom';
   customUsernameColor: string;
   timestampColor: string;
+  timestampFontSize: number;
+  timestampOpacity: number;
+  repeatBadgeFontSize: number;
+  repeatBadgeColor: string;
+  repeatBadgeBg: string;
+  repeatBadgeBgOpacity: number;
   showTimestamp: boolean;
 
   // Background / bubble
@@ -235,6 +245,21 @@ export interface OverlayConfig {
   eventCardTemplate: 'compact' | 'banner' | 'hero';
   heroEvents: boolean;
   eventLabelMode: 'iconText' | 'text' | 'icon';
+  eventLabelFontSize: number;
+  eventLabelFontWeight: number;
+  eventLabelColor: string;
+  eventLabelOpacity: number;
+  eventLabelBg: string;
+  eventLabelBgOpacity: number;
+  eventLabelBorderColor: string;
+  eventLabelBorderWidth: number;
+  eventLabelTextStrokeWidth: number;
+  eventLabelTextStrokeColor: string;
+  eventLabelGlowIntensity: number;
+  eventLabelGlowColor: string;
+  eventLabelPaddingX: number;
+  eventLabelPaddingY: number;
+  eventLabelRadius: number;
   eventDurationMultiplier: number;
 
   // Power-user / diagnostics
@@ -268,6 +293,8 @@ export const DEFAULT_CONFIG: OverlayConfig = {
   kikuFrameOpacity: 100,
   kikuDecorationOpacity: 100,
   kikuNameplateWidth: 78,
+  kikuCardLayerOrder: DEFAULT_KIKU_CARD_LAYER_ORDER,
+  kikuSceneLayerOrder: DEFAULT_KIKU_SCENE_LAYER_ORDER,
   kikuFrameOffsetX: 0,
   kikuFrameOffsetY: 0,
   kikuChatOffsetX: 0,
@@ -303,6 +330,12 @@ export const DEFAULT_CONFIG: OverlayConfig = {
   usernameColor: 'twitch',
   customUsernameColor: '#9146ff',
   timestampColor: '#888888',
+  timestampFontSize: 10,
+  timestampOpacity: 85,
+  repeatBadgeFontSize: 10,
+  repeatBadgeColor: '#ffffff',
+  repeatBadgeBg: '#9146ff',
+  repeatBadgeBgOpacity: 100,
   showTimestamp: false,
 
   messageStylePreset: 'classic',
@@ -418,6 +451,21 @@ export const DEFAULT_CONFIG: OverlayConfig = {
   eventCardTemplate: 'compact',
   heroEvents: true,
   eventLabelMode: 'iconText',
+  eventLabelFontSize: 12,
+  eventLabelFontWeight: 800,
+  eventLabelColor: '#ffffff',
+  eventLabelOpacity: 100,
+  eventLabelBg: '#21182b',
+  eventLabelBgOpacity: 90,
+  eventLabelBorderColor: '#b794d6',
+  eventLabelBorderWidth: 1,
+  eventLabelTextStrokeWidth: 0,
+  eventLabelTextStrokeColor: '#000000',
+  eventLabelGlowIntensity: 0,
+  eventLabelGlowColor: '#ffd166',
+  eventLabelPaddingX: 6,
+  eventLabelPaddingY: 2,
+  eventLabelRadius: 6,
   eventDurationMultiplier: 1.5,
 
   showDiagnostics: false,

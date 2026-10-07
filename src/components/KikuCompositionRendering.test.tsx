@@ -33,7 +33,15 @@ describe('Kiku composition rendering', () => {
     expect(html).toContain('<foreignObject x="332" y="339"');
     expect(html).toContain('<foreignObject x="302" y="382"');
     expect(html).toMatch(/class="kiku-role-marker"[^>]*x="275"/u);
-    expect(html).toMatch(/class="kiku-nameplate-paw"[^>]*x="382" y="339"/u);
+    expect(html).toMatch(/class="kiku-nameplate-paw"[^>]*x="362" y="329"/u);
+  });
+
+  it('moves and resets the nameplate without translating the independently positioned paw', () => {
+    for (const nameplateOffset of [0, 20, -20]) {
+      const config = { ...DEFAULT_CONFIG, kikuNameplateOffsetX: nameplateOffset, kikuNameplateOffsetY: nameplateOffset, kikuPawOffsetX: 7, kikuPawOffsetY: 3 };
+      const html = markup(<KikuMessage message={message} config={config}>Hi</KikuMessage>);
+      expect(html).toMatch(/class="kiku-nameplate-paw"[^>]*x="362" y="332"/u);
+    }
   });
 
   it('renders named composition handles only in the editing preview', () => {
@@ -41,7 +49,7 @@ describe('Kiku composition rendering', () => {
     const editor = { enabled: true, selectedTarget: 'body' as const, onSelectTarget: () => {} };
     const html = markup(<KikuMessage message={message} config={config} kikuEditor={editor} onUpdateConfig={() => {}}>Hi</KikuMessage>);
     expect(html).toContain('data-kiku-edit-target="body"');
-    expect(html).toContain('aria-label="Текст сообщения"');
+    expect(html).toContain('aria-label="Плашка сообщения"');
     expect(html).toContain('aria-pressed="true"');
     expect(markup(<KikuMessage message={message} config={config}>Hi</KikuMessage>)).not.toContain('data-kiku-edit-target');
   });

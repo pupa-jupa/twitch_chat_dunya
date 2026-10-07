@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage } from '../types/chat';
-import { applyDemoMessageOverrides, parseDemoEmotes } from './DemoMessages';
+import { applyDemoMessageOverrides, makeSpecialEvent, parseDemoEmotes } from './DemoMessages';
 
 const BASE_MESSAGE: ChatMessage = {
   id: 'base',
@@ -19,6 +19,12 @@ const BASE_MESSAGE: ChatMessage = {
 };
 
 describe('demo message overrides', () => {
+  it('creates a real raid preview instead of an unrelated random chat message', () => {
+    const raid = makeSpecialEvent('raid');
+    expect(raid.systemEvent).toBe('raid');
+    expect(raid.message).toContain('25');
+    expect(raid.displayName).toBe('FriendlyRaider');
+  });
   it('rebuilds emote ranges when an injected preview message replaces the text', () => {
     const message = 'Следите за правилами чата! HeyGuys';
     const result = applyDemoMessageOverrides(BASE_MESSAGE, { message, isMod: true });

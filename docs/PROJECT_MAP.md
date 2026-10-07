@@ -60,7 +60,7 @@ flowchart TD
 
 ## Путь конфигурации
 
-`OverlayConfig` содержит 162 поля. Общий контракт и defaults перечислены в [CONFIG_REFERENCE.md](CONFIG_REFERENCE.md), автоматически получаемом из типов. Словарь в [GLOSSARY.md](../GLOSSARY.md) отделяет тему, сцену, стилевой пакет, ассеты и готовое сочетание.
+`OverlayConfig` содержит 185 полей. Общий контракт и defaults перечислены в [CONFIG_REFERENCE.md](CONFIG_REFERENCE.md), автоматически получаемом из типов. Словарь в [GLOSSARY.md](../GLOSSARY.md) отделяет тему, сцену, стилевой пакет, ассеты и готовое сочетание.
 
 В оверлее `parseConfigFromSearch` сначала проверяет селекторы и разворачивает пресеты: defaults → theme → sceneProfile → stylePack → visualAssetPack → messageStylePreset. Затем применяются явные поля URL через нормализатор. Последним `resolveEffectiveOverlayConfig` фиксирует совместимое оформление Kiku.
 
@@ -129,5 +129,9 @@ Vite + `vite-plugin-singlefile` включают код, стили, импор�
 ## Доработка Kiku 7 октября
 
 `KikuSettingsPanel` собирает поддерживаемые настройки на одной странице, а `ConfiguratorControls` содержит общие элементы ввода. `kikuComposition` владеет шестью целями и двенадцатью offset-полями, их ограничениями и преобразованием screen delta через обратную матрицу. `KikuEditHandle` управляет pointer capture, клавиатурным шагом и cleanup. Frame target существует только в transparent; room frame остаётся частью WebP.
+
+`kikuLayers` нормализует две перестановки: четыре слоя карточки и два слоя прозрачной сцены. `KikuLayerPanel` показывает передний план первым, связывает выбор с контуром и меняет только порядок. SVG renderer разворачивает копию порядка для painter order; каждый слой содержит свои изображение и текст. Редакторские контуры всегда рисуются после artwork, выбранный контур — последним.
+
+`messageMetaStyle` владеет независимым оформлением подписи события, времени и счётчика повторов. `MessageMetaControls` предоставляет одинаковые controls в Kiku и общих вкладках; `ChatMessage` формирует семантические подписи событий. `messageAnimation` задаёт timing выбранного motion preset. `KikuMessage` измеряет естественную высоту содержимого, расширяет body и нижнюю часть artwork и сохраняет расположение имени и декораций. ResizeObserver следит за шрифтом, эмоутами и обновлениями содержимого; footer находится вне прозрачности основного текста. Детали: [LAYERS_AND_METADATA_2026-10-07.md](LAYERS_AND_METADATA_2026-10-07.md).
 
 Редактор передаёт временный `hideAfter=0` только в preview при редактировании композиции; exported effective config сохраняет выбранное время жизни. `ChatOverlay` фильтрует demo и live поток до агрегации. `EmoteImage` в `ChatMessage.tsx` хранит отказ CDN в React state и выводит fallback текст, не заменяя DOM узел вручную. Подробности: [KIKU_WORKSPACE_2026-10-07.md](KIKU_WORKSPACE_2026-10-07.md).

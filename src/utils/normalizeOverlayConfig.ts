@@ -1,6 +1,7 @@
 import { normalizeCssColor } from './cssColor';
 export { normalizeCssColor } from './cssColor';
 import { DEFAULT_CONFIG, type OverlayConfig } from '../types/chat';
+import { KIKU_LAYER_FIELDS, normalizeKikuLayerOrder } from './kikuLayers';
 
 type StringKey = { [K in keyof OverlayConfig]: OverlayConfig[K] extends string ? K : never }[keyof OverlayConfig];
 type NumberKey = { [K in keyof OverlayConfig]: OverlayConfig[K] extends number ? K : never }[keyof OverlayConfig];
@@ -57,6 +58,12 @@ const NUMBER_LIMITS: Partial<Record<NumberKey, readonly [number, number, boolean
   animationSpeed: [0, 10000], messageGradientAngle: [-360, 360], messageGradientSpeed: [2, 300],
   messageMaxLines: [0, 100, true], emoteOnlyScale: [0.1, 10], eventDurationMultiplier: [0.1, 10],
   textGlowIntensity: [0, 10], kikuNameplateWidth: [60, 180],
+  eventLabelFontSize: [8, 24], eventLabelFontWeight: [400, 900, true],
+  eventLabelOpacity: [0, 100], eventLabelBgOpacity: [0, 100], eventLabelBorderWidth: [0, 3],
+  eventLabelTextStrokeWidth: [0, 2], eventLabelGlowIntensity: [0, 3],
+  eventLabelPaddingX: [0, 20], eventLabelPaddingY: [0, 12], eventLabelRadius: [0, 24],
+  timestampFontSize: [8, 20], timestampOpacity: [0, 100],
+  repeatBadgeFontSize: [8, 20], repeatBadgeBgOpacity: [0, 100],
   kikuFrameOffsetX: [-2000, 2000], kikuFrameOffsetY: [-2000, 2000],
   kikuChatOffsetX: [-1000, 1000], kikuChatOffsetY: [-1000, 1000],
   kikuNameplateOffsetX: [-200, 200], kikuNameplateOffsetY: [-200, 200],
@@ -70,6 +77,8 @@ const COLOR_KEYS = new Set<StringKey>([
   'messageGradientEnd', 'messageBorderColor', 'usernamePillBg', 'usernameGradientEnd',
   'chatFrameBg', 'chatFrameBorderColor', 'glowColor', 'messageTextStrokeColor',
   'subHighlightColor', 'modHighlightColor', 'vipHighlightColor', 'mentionColor',
+  'eventLabelColor', 'eventLabelBg', 'eventLabelBorderColor', 'eventLabelTextStrokeColor', 'eventLabelGlowColor',
+  'repeatBadgeColor', 'repeatBadgeBg',
 ]);
 
 function normalizeAssetUrl(value: string): string | null {
@@ -96,6 +105,10 @@ function normalizeRecord(input: unknown, base: OverlayConfig): OverlayConfig {
     if (!Object.prototype.hasOwnProperty.call(record, key)) continue;
     const value = record[key];
     const defaultValue = DEFAULT_CONFIG[key];
+    if (key === KIKU_LAYER_FIELDS.card || key === KIKU_LAYER_FIELDS.scene) {
+      target[key] = normalizeKikuLayerOrder(key === KIKU_LAYER_FIELDS.card ? 'card' : 'scene', value);
+      continue;
+    }
     if (typeof value !== typeof defaultValue) continue;
     if (typeof value === 'boolean') {
       target[key] = value;

@@ -5,6 +5,8 @@ import {
   getKikuTargetPatch, type KikuEditTarget,
 } from '../utils/kikuComposition';
 import { ButtonGrid, Field, InputColor, InputRange, InputText, RowToggle, Section, Select } from './ConfiguratorControls';
+import { KikuLayerPanel } from './KikuLayerPanel';
+import { EventLabelControls, RepeatBadgeControls, TimestampControls } from './MessageMetaControls';
 
 interface Props {
   config: OverlayConfig;
@@ -67,8 +69,8 @@ export function KikuSettingsPanel({
       </div>
       <nav className="kiku-section-nav" aria-label="Разделы настроек Kiku">
         {[
-          ['scene', 'Сцена'], ['composition', 'Композиция'], ['text', 'Текст'],
-          ['flow', 'Сообщения'], ['effects', 'Эффекты'], ['export', 'OBS'],
+          ['scene', 'Сцена'], ['composition', 'Композиция'], ['layers', 'Слои'], ['text', 'Текст'],
+          ['flow', 'Сообщения'], ['effects', 'Эффекты'], ['events', 'События'], ['export', 'OBS'],
         ].map(([id, label]) => <button key={id} type="button" onClick={() => document.getElementById(`kiku-section-${id}`)?.scrollIntoView({ block: 'start' })}>{label}</button>)}
       </nav>
 
@@ -108,7 +110,7 @@ export function KikuSettingsPanel({
           <button type="button" onClick={() => patch(getKikuResetPatch(currentTarget.id))}>Сбросить элемент</button>
           <button type="button" onClick={() => patch(Object.assign({}, ...KIKU_EDIT_TARGETS.map(target => getKikuResetPatch(target.id))))}>Сбросить композицию</button>
         </div>
-        <p className="kiku-control-hint">Плашка, текст, значок и лапка меняются во всех карточках. {config.kikuSceneMode === 'room' ? 'Рамка комнаты встроена в фон; область чата можно двигать отдельно.' : 'Рисунок и пропорции исходных элементов сохраняются.'}</p>
+        <p className="kiku-control-hint">Плашки имени и сообщения, значок и лапка меняются во всех карточках. {config.kikuSceneMode === 'room' ? 'Рамка комнаты встроена в фон; область чата можно двигать отдельно.' : 'Рисунок и пропорции исходных элементов сохраняются.'}</p>
         {modeHasAnchor && <>
           <Field label="Якорь чата"><Select value={config.chatAnchor} onChange={value => onUpdate('chatAnchor', value)} options={[
             { value: 'top-left', label: 'Слева сверху' }, { value: 'top-right', label: 'Справа сверху' },
@@ -118,6 +120,13 @@ export function KikuSettingsPanel({
           <Field label="Отступ по горизонтали"><InputRange value={config.safeAreaX} onChange={value => onUpdate('safeAreaX', value)} min={0} max={80} unit="px" /></Field>
           <Field label="Отступ по вертикали"><InputRange value={config.safeAreaY} onChange={value => onUpdate('safeAreaY', value)} min={0} max={80} unit="px" /></Field>
         </>}
+      </Section>
+
+      <Section title="Порядок слоёв" id="kiku-section-layers">
+        <KikuLayerPanel scope="card" config={config} onUpdate={onUpdate} selectedTarget={currentTarget.id}
+          editing={editing} onSelectTarget={onSelectTarget} onEditingChange={onEditingChange} />
+        {config.kikuSceneMode === 'transparent' && <KikuLayerPanel scope="scene" config={config} onUpdate={onUpdate}
+          selectedTarget={currentTarget.id} editing={editing} onSelectTarget={onSelectTarget} onEditingChange={onEditingChange} />}
       </Section>
 
       <Section title="Текст и имя" id="kiku-section-text">
@@ -150,12 +159,14 @@ export function KikuSettingsPanel({
         <Field label="Макс. сообщений"><InputRange value={config.maxMessages} onChange={value => onUpdate('maxMessages', value)} min={3} max={50} /></Field>
         <Field label="Скрывать через" hint="0 = никогда"><InputRange value={config.hideAfter} onChange={value => onUpdate('hideAfter', value)} min={0} max={120} unit="с" /></Field>
         <RowToggle label="Показывать время" value={config.showTimestamp} onChange={value => onUpdate('showTimestamp', value)} />
+        {config.showTimestamp && <TimestampControls config={config} onUpdate={onUpdate} />}
         <RowToggle label="Сжатие повторов" value={config.enableSpamCollapse} onChange={value => onUpdate('enableSpamCollapse', value)} />
+        {config.enableSpamCollapse && <RepeatBadgeControls config={config} onUpdate={onUpdate} />}
         <RowToggle label="Объединять сообщения автора" value={config.collapseSameUser} onChange={value => onUpdate('collapseSameUser', value)} />
         <RowToggle label="Приоритет событий и ролей" value={config.priorityMode} onChange={value => onUpdate('priorityMode', value)} />
       </Section>
 
-      <Section title="Эффекты и события" id="kiku-section-effects">
+      <Section title="Эффекты текста и карточки" id="kiku-section-effects">
         <Field label="Сила свечения" hint="0 = выключено"><InputRange value={config.textGlowIntensity} onChange={value => onUpdate('textGlowIntensity', value)} min={0} max={3} step={0.1} /></Field>
         <Field label="Прозрачность текста"><InputRange value={config.messageTextOpacity} onChange={value => onUpdate('messageTextOpacity', value)} min={20} max={100} unit="%" /></Field>
         <Field label="Обводка текста"><InputRange value={config.messageTextStrokeWidth} onChange={value => onUpdate('messageTextStrokeWidth', value)} min={0} max={2} step={0.1} unit="px" /></Field>
@@ -163,11 +174,16 @@ export function KikuSettingsPanel({
         <RowToggle label="Градиент имени" value={config.nicknameGradient} onChange={value => onUpdate('nicknameGradient', value)} />
         <Field label="Второй цвет имени"><InputColor value={config.usernameGradientEnd} onChange={value => onUpdate('usernameGradientEnd', value)} /></Field>
         <RowToggle label="Блик на карточках" value={config.enableShimmer} onChange={value => onUpdate('enableShimmer', value)} />
+      </Section>
+
+      <Section title="Подписи событий" id="kiku-section-events">
+        <p className="kiku-control-hint">Оформление подписей Bits, подписок, подарков и рейдов. Цвет, размер и эффекты подписи задаются отдельно от текста сообщения.</p>
         <RowToggle label="Подписи подписок и подарков" value={config.enableSubStyles} onChange={value => onUpdate('enableSubStyles', value)} />
         <RowToggle label="Подписи Bits" value={config.enableBitsStyles} onChange={value => onUpdate('enableBitsStyles', value)} />
         <Field label="Вид подписи события"><Select value={config.eventLabelMode} onChange={value => onUpdate('eventLabelMode', value)} options={[
           { value: 'iconText', label: 'Значок и текст' }, { value: 'text', label: 'Только текст' }, { value: 'icon', label: 'Только значок' },
         ]} /></Field>
+        <EventLabelControls config={config} onUpdate={onUpdate} />
         <Field label="Время показа событий" hint="множитель"><InputRange value={config.eventDurationMultiplier} onChange={value => onUpdate('eventDurationMultiplier', value)} min={1} max={3} step={0.1} /></Field>
       </Section>
 

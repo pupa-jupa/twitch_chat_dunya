@@ -167,6 +167,9 @@ export function resolveEffectiveOverlayConfig(config: OverlayConfig): OverlayCon
     textGlowIntensity: clampKikuNumber(config.textGlowIntensity, 0, 3, 1),
     messageTextOpacity: clampKikuNumber(config.messageTextOpacity, 20, 100, 100),
     messageTextStrokeWidth: clampKikuNumber(config.messageTextStrokeWidth, 0, 2, 0),
+    eventLabelFontSize: clampKikuNumber(config.eventLabelFontSize, 8, 16, 12),
+    eventLabelPaddingX: clampKikuNumber(config.eventLabelPaddingX, 0, 8, 6),
+    eventLabelPaddingY: clampKikuNumber(config.eventLabelPaddingY, 0, 4, 2),
     ...Object.assign({}, ...KIKU_EDIT_TARGETS.map(target => {
       const { x, y } = getKikuTargetOffsets(config, target.id);
       return getKikuTargetPatch(config, target.id, x, y);

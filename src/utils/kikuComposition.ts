@@ -17,9 +17,9 @@ export const KIKU_EDIT_TARGETS: ReadonlyArray<{ id: KikuEditTarget; label: strin
   { id: 'frame', label: 'Рамка и чат', xKey: 'kikuFrameOffsetX', yKey: 'kikuFrameOffsetY', limit: 2000 },
   { id: 'chat', label: 'Область чата', xKey: 'kikuChatOffsetX', yKey: 'kikuChatOffsetY', limit: 1000 },
   { id: 'nameplate', label: 'Плашка имени', xKey: 'kikuNameplateOffsetX', yKey: 'kikuNameplateOffsetY', limit: 200 },
-  { id: 'body', label: 'Текст сообщения', xKey: 'kikuBodyOffsetX', yKey: 'kikuBodyOffsetY', limit: 200 },
+  { id: 'body', label: 'Плашка сообщения', xKey: 'kikuBodyOffsetX', yKey: 'kikuBodyOffsetY', limit: 200 },
   { id: 'roleMarker', label: 'Значок роли', xKey: 'kikuRoleMarkerOffsetX', yKey: 'kikuRoleMarkerOffsetY', limit: 200 },
-  { id: 'paw', label: 'Лапа', xKey: 'kikuPawOffsetX', yKey: 'kikuPawOffsetY', limit: 200 },
+  { id: 'paw', label: 'Лапка', xKey: 'kikuPawOffsetX', yKey: 'kikuPawOffsetY', limit: 200 },
 ];
 
 export function getKikuTargetOffsets(config: OverlayConfig, target: KikuEditTarget): { x: number; y: number } {

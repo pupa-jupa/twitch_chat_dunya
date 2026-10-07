@@ -7,6 +7,8 @@ import { BunnyEarsSvg } from './BunnyEars';
 import { KikuMessage, splitKikuMessageText } from './KikuMessage';
 import { getPreviewDragDelta, startPointerDragSession, type PointerListenerTarget } from '../utils/resourceLifecycle';
 import type { KikuCompositionEditor } from '../utils/kikuComposition';
+import { resolveEventLabelStyle, resolveTimestampStyle, resolveRepeatBadgeStyle } from '../utils/messageMetaStyle';
+import { getMessageAnimationTimingFunction } from '../utils/messageAnimation';
 
 interface Props {
   message: IChatMessage & { spamCount?: number };
@@ -119,6 +121,7 @@ function renderBodyContent(
   message: IChatMessage,
   config: OverlayConfig,
   flags: { hasMention: boolean; isEmoteOnly: boolean },
+  emphasizeFirstWord = true,
 ): React.ReactNode {
   const emoteSize = flags.isEmoteOnly
     ? Math.round(config.emoteSize * config.emoteOnlyScale)
@@ -131,7 +134,7 @@ function renderBodyContent(
     return text.split(/(\s+)/).map((part, index) => {
       const partOffset = offset;
       offset += [...part].length;
-      const isFirstWord = config.bodyEmphasis === 'firstWord' && partOffset === firstWordOffset && part.trim().length > 0;
+      const isFirstWord = emphasizeFirstWord && config.bodyEmphasis === 'firstWord' && partOffset === firstWordOffset && part.trim().length > 0;
       const isMention = flags.hasMention && streamer && part.toLowerCase().includes(`@${streamer}`);
       if (!isFirstWord && !isMention) return <React.Fragment key={index}>{part}</React.Fragment>;
       return (
@@ -141,6 +144,9 @@ function renderBodyContent(
           style={{
             color: isMention ? config.mentionColor : undefined,
             fontWeight: isFirstWord || isMention ? 800 : undefined,
+            textShadow: isMention
+              ? config.textGlowIntensity > 0 && !config.reducedMotion ? `0 0 ${8 * config.textGlowIntensity}px currentColor` : 'none'
+              : undefined,
           }}
         >
           {part}
@@ -531,6 +537,7 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
     config.reducedMotion,
   );
   const duration = `${hiding ? exitDurationMs : enterDurationMs}ms`;
+  const timing = getMessageAnimationTimingFunction(config.motionPreset, config.reducedMotion);
 
   const isInline = config.layoutStyle === 'inline';
   const isBento  = config.layoutStyle === 'bento' || config.layoutTemplate === 'bentoPriority';
@@ -547,8 +554,8 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
     position: 'relative',
     width: '100%',
     animation: hiding
-      ? (animOut ? `${animOut} ${duration} ease forwards` : 'none')
-      : entered && animIn ? `${animIn} ${duration} ease both` : 'none',
+      ? (animOut ? `${animOut} ${duration} ${timing} forwards` : 'none')
+      : entered && animIn ? `${animIn} ${duration} ${timing} both` : 'none',
     opacity: entered ? 1 : 0,
   };
 
@@ -595,33 +602,20 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
     return `${icon} ${text}`;
   };
 
-  const subEventLabel = isSub ? (
-    <span className="sub-event-label">
-      {ev === 'sub'
-        ? eventLabel('✨', `Новый спонсор${subMeta ? ` · ${subMeta.label}` : ''}`)
-        : eventLabel('🔄', `Продлил${message.subMonths ? ` · ${message.subMonths} мес.` : ''}${subMeta ? ` · ${subMeta.label}` : ''}`)}
-    </span>
-  ) : null;
-
-  // Gift label
-  const giftLabel = isGift ? (
-    <span
-      className="sub-event-label"
-      style={{ background: isLegendary ? 'rgba(255,185,0,0.2)' : 'rgba(255,105,180,0.2)', borderColor: isLegendary ? 'rgba(255,185,0,0.5)' : 'rgba(255,105,180,0.5)', color: isLegendary ? '#ffd060' : '#ff8fc4' }}
-    >
-      {isLegendary
+  const labelText = isSub
+    ? ev === 'sub'
+      ? eventLabel('✨', `Новый спонсор${subMeta ? ` · ${subMeta.label}` : ''}`)
+      : eventLabel('🔄', `Продлил${message.subMonths ? ` · ${message.subMonths} мес.` : ''}${subMeta ? ` · ${subMeta.label}` : ''}`)
+    : isGift
+      ? isLegendary
         ? eventLabel('🏆', `Легендарный меценат · ${message.giftCount} сабов`)
-        : eventLabel('🎁', `Подарил ${message.giftCount ?? 1} суб`)}
-    </span>
-  ) : null;
-
-  // Bits label
-  const bitsLabel = isBits && bitsTier ? (
-    <span
-      className="bits-amount-badge"
-      style={{ background: `${bitsTier.color}22`, border: `1px solid ${bitsTier.color}88`, color: bitsTier.color }}
-    >
-      {eventLabel(bitsTier.icon, bitsTier.label)}
+        : eventLabel('🎁', `Подарил ${message.giftCount ?? 1} суб`)
+      : isBits && bitsTier
+        ? eventLabel(bitsTier.icon, bitsTier.label)
+        : ev === 'raid' ? eventLabel('🚀', 'Рейд') : null;
+  const eventLabelNode = labelText ? (
+    <span data-message-event-label={ev} className={isBits ? 'bits-amount-badge' : 'sub-event-label'} style={resolveEventLabelStyle(config)}>
+      {labelText}
     </span>
   ) : null;
 
@@ -671,13 +665,13 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
   );
 
   const timestampNode = config.showTimestamp && (
-    <span style={styleResolution.timestampStyle}>
+    <span data-message-timestamp="true" style={resolveTimestampStyle(config)}>
       {new Date(message.timestamp).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}
     </span>
   );
 
   const spamBadgeNode = message.spamCount && message.spamCount > 1 && (
-    <span style={{ marginLeft: 6, padding: '1px 6px', fontSize: '10px', fontWeight: '800', backgroundColor: '#9146ff', color: '#ffffff', borderRadius: '10px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', verticalAlign: 'middle', boxShadow: '0 0 6px rgba(145, 70, 255, 0.6)', animation: config.reducedMotion ? 'none' : 'chatPopIn 0.3s ease-out' }}>
+    <span data-message-repeat-badge="true" style={resolveRepeatBadgeStyle(config)}>
       x{message.spamCount}
     </span>
   );
@@ -688,8 +682,8 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
       width: '100%',
       flexShrink: 0,
       animation: hiding
-        ? (animOut ? `${animOut} ${duration} ease forwards` : 'none')
-        : entered && animIn ? `${animIn} ${duration} ease both` : 'none',
+        ? (animOut ? `${animOut} ${duration} ${timing} forwards` : 'none')
+        : entered && animIn ? `${animIn} ${duration} ${timing} both` : 'none',
       opacity: entered ? 1 : 0,
     };
 
@@ -732,11 +726,11 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
               previewScale={previewScale}
               kikuEditor={kikuEditor}
               isEmoteOnly={chunkFlags.isEmoteOnly}
-              event={isFirst && (subEventLabel || giftLabel || bitsLabel) ? <>{subEventLabel}{giftLabel}{bitsLabel}</> : undefined}
+              event={isFirst ? eventLabelNode : undefined}
               timestamp={isLast ? timestampNode : undefined}
               spamBadge={isLast ? spamBadgeNode : undefined}
             >
-              {renderBodyContent(chunk, chunkMessage, config, chunkFlags)}
+              {renderBodyContent(chunk, chunkMessage, config, chunkFlags, isFirst)}
             </KikuMessage>
           );
         })}
@@ -752,9 +746,9 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
     // Wrapper animation (fade/slide in, fade out)
     const smsWrapperStyle: React.CSSProperties = {
       animation: hiding
-        ? (animOut ? `${animOut} ${duration} ease forwards` : 'none')
+        ? (animOut ? `${animOut} ${duration} ${timing} forwards` : 'none')
         : entered && animIn
-          ? `${animIn} ${duration} ease both`
+          ? `${animIn} ${duration} ${timing} both`
           : 'none',
       opacity: entered ? 1 : 0,
     };
@@ -770,6 +764,7 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
     // SMS bubble shape: pull background/padding/radius/border from config via resolvedMessageStyle,
     // then override with tilt transform and resolved shadow.
     const smsBubbleShapeStyle: React.CSSProperties = {
+      ...bubbleStyleWithVars,
       background: bubbleStyle.background ?? '#ffffff',
       padding: `${config.messagePadding * 0.6}px ${config.messagePadding}px`,
       borderRadius: config.messageBorderRadius,
@@ -783,14 +778,16 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
     const smsBadgeStyle: React.CSSProperties = config.messageShadow === 'whiteGlow'
       ? { boxShadow: '0 0 14px rgba(255,255,255,0.65), 0 2px 6px rgba(0,0,0,0.15)' }
       : {};
+    if (config.reducedMotion) smsBadgeStyle.animation = 'none';
 
     // Body text style — dark text on white bubble
     const smsBodyStyle: React.CSSProperties = {
-      color: '#1a1a1a',
+      ...styleResolution.bodyStyle,
+      color: config.textColor,
       fontWeight: config.fontWeight,
       fontSize: config.fontSize,
       lineHeight: config.lineHeight,
-      textShadow: 'none',
+      letterSpacing: `${config.letterSpacing}px`,
       wordBreak: 'break-word',
     };
 
@@ -805,7 +802,7 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
         interactive={Boolean(onUpdateConfig)}
         onFlowLayoutChange={onFlowLayoutChange}
       >
-        <div className={`sms-msg-wrapper ${alignClass}`} style={smsWrapperStyle}>
+        <div className={`sms-msg-wrapper ${alignClass}${config.reducedMotion ? ' message-reduced-motion' : ''}`} style={smsWrapperStyle}>
         {/* Particle Burst */}
         {particles.map(p => (
           <div
@@ -816,7 +813,7 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
         ))}
 
         {/* Bubble — shrinks to fit content, may be tilted */}
-        <div className="sms-bubble-shape" style={smsBubbleShapeStyle}>
+        <div className={`sms-bubble-shape ${bubbleClass}`} style={smsBubbleShapeStyle}>
           {bubbleSkinStyle && (
             <BubbleSkinLayer
               url={bubbleSkinUrl}
@@ -853,9 +850,9 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
 
           {/* Message text */}
           <div className="sms-text">
-            {(subEventLabel || giftLabel || bitsLabel) && (
+            {eventLabelNode && (
               <div style={{ marginBottom: 4 }}>
-                {subEventLabel}{giftLabel}{bitsLabel}
+                {eventLabelNode}
               </div>
             )}
             <span style={smsBodyStyle}>
@@ -922,11 +919,9 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
 
         <div className="message-content-layer">
           {/* Special event labels rendered on their own line above the message */}
-          {(subEventLabel || giftLabel || bitsLabel) && (
+          {eventLabelNode && (
             <div style={{ marginBottom: 2 }}>
-              {subEventLabel}
-              {giftLabel}
-              {bitsLabel}
+              {eventLabelNode}
             </div>
           )}
 

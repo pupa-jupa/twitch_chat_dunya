@@ -194,6 +194,19 @@ body {
 .kiku-actions-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .kiku-actions-row button { padding: 7px 10px; border: 1px solid #65526c; border-radius: 5px; color: #f5e3ed; font-size: 11px; background: #32283d; }
 .kiku-actions-row button:hover { background: #49384f; }
+.kiku-layer-panel { position: relative; display: flex; flex-direction: column; gap: 9px; }
+.kiku-layer-panel + .kiku-layer-panel { border-top: 1px solid #514153; padding-top: 16px; margin-top: 8px; }
+.kiku-layer-panel h3 { margin: 0; font-size: 12px; font-weight: 600; color: #f5e3ed; }
+.kiku-layer-depth { display: flex; justify-content: space-between; color: #b6adbf; font-size: 10px; }
+.kiku-layer-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.kiku-layer-list li { display: flex; gap: 3px; padding: 3px; background: #30263a; border: 1px solid #514153; border-radius: 6px; }
+.kiku-layer-list li[data-selected='true'] { background: #49334a; border-color: #e4a9c0; }
+.kiku-layer-select { flex: 1; min-width: 0; display: flex; gap: 9px; align-items: center; padding: 7px 5px; text-align: left; border-radius: 3px; font-size: 12px; }
+.kiku-layer-rank { color: #c9b8cd; font-variant-numeric: tabular-nums; font-size: 10px; width: 15px; text-align: center; }
+.kiku-layer-step { flex: 0 0 36px; min-height: 36px; border-radius: 4px; color: #f5e3ed; background: #3b2f44; font-size: 17px; }
+.kiku-layer-step:hover:not(:disabled) { background: #67455d; }
+.kiku-layer-step:disabled, .kiku-layer-actions button:disabled { opacity: .35; cursor: default; }
+.kiku-layer-announcement { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 @media (max-width: 640px) {
   html:has(.configurator-app),
@@ -469,7 +482,6 @@ select {
   border-left-width: 5px !important;
 }
 
-.event-card-hero,
 .event-card-hero-active {
   padding: 12px 14px !important;
   transform-origin: center;
@@ -1108,6 +1120,10 @@ select {
   -webkit-box-orient: vertical;
 }
 
+.kiku-message-content { display: flex; flex-direction: column; align-items: inherit; width: 100%; min-height: 0; gap: 2px; }
+.kiku-message-copy--natural { display: block; -webkit-line-clamp: unset !important; overflow: visible; flex-shrink: 0; }
+.kiku-message-footer { display: flex; align-items: center; justify-content: center; width: 100%; flex-shrink: 0; gap: 4px; }
+
 .kiku-message-body[data-kiku-max-lines='1'] .kiku-message-copy { -webkit-line-clamp: 1; }
 .kiku-message-body[data-kiku-max-lines='2'] .kiku-message-copy { -webkit-line-clamp: 2; }
 .kiku-message-body[data-kiku-max-lines='3'] .kiku-message-copy { -webkit-line-clamp: 3; }
@@ -1118,4 +1134,9 @@ select {
   margin-bottom: 2px;
   font-size: 8px;
   line-height: 1.1;
+  flex-shrink: 0;
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

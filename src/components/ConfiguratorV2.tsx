@@ -24,6 +24,7 @@ import { applyKikuSceneMode, resolveEffectiveOverlayConfig } from '../utils/kiku
 import { KikuStage } from './KikuStage';
 import { Section, Field, InputText, InputRange, InputColor, Select, RowToggle, ButtonGrid, AssetFileInput, OffsetReset } from './ConfiguratorControls';
 import { KikuSettingsPanel } from './KikuSettingsPanel';
+import { EventLabelControls, RepeatBadgeControls, TimestampControls } from './MessageMetaControls';
 export { KikuSettingsPanel as KikuSettings } from './KikuSettingsPanel';
 import { type KikuCompositionEditor, type KikuEditTarget } from '../utils/kikuComposition';
 import { buildOverlayUrl } from '../utils/overlayUrl';
@@ -463,8 +464,10 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
               {([
                 ['sub', 'Саб'],
                 ['resub', 'Ресаб'],
+                ['giftsub', 'Гифт'],
                 ['massgift', 'Гифт×10'],
                 ['bits', 'Bits'],
+                ['raid', 'Рейд'],
               ] as const).map(([event, label]) => (
                 <button
                   key={event}
@@ -1214,6 +1217,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                 <Field label="Event label">
                   <Select value={config.eventLabelMode} onChange={value => update('eventLabelMode', value)} options={[{ value: 'iconText', label: 'Icon + text' }, { value: 'text', label: 'Text only' }, { value: 'icon', label: 'Icon only' }]} />
                 </Field>
+                <EventLabelControls config={config} onUpdate={update} />
                 <Field label="Множитель времени">
                   <InputRange value={config.eventDurationMultiplier} onChange={value => update('eventDurationMultiplier', value)} min={1} max={4} step={0.25} />
                 </Field>
@@ -1261,11 +1265,13 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
             {has('filters') && (
               <Section title="Фильтры" defaultOpen={false}>
                 <RowToggle label="Сжатие спама эмоутов" value={config.enableSpamCollapse} onChange={value => update('enableSpamCollapse', value)} />
+                {config.enableSpamCollapse && <RepeatBadgeControls config={config} onUpdate={update} />}
                 <RowToggle label="Склеивать автора" value={config.collapseSameUser} onChange={value => update('collapseSameUser', value)} />
                 <RowToggle label="Приоритет событий/ролей" value={config.priorityMode} onChange={value => update('priorityMode', value)} />
                 <RowToggle label="Скрывать ботов" value={config.hideBots} onChange={value => update('hideBots', value)} />
                 <RowToggle label="Скрывать команды (!)" value={config.hideCommands} onChange={value => update('hideCommands', value)} />
                 <RowToggle label="Показывать время" value={config.showTimestamp} onChange={value => update('showTimestamp', value)} />
+                {config.showTimestamp && <TimestampControls config={config} onUpdate={update} />}
                 <Field label="Ссылки">
                   <Select value={config.linkHandling} onChange={value => update('linkHandling', value)} options={[{ value: 'show', label: 'Показывать' }, { value: 'hide', label: 'Скрывать' }, { value: 'replace', label: 'Заменять' }]} />
                 </Field>

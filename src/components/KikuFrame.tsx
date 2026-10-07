@@ -3,6 +3,7 @@ import overlayVectorUrl from '../assets/kiku/kiku-overlay-vectors.svg';
 import type { OverlayConfig } from '../types/chat';
 import type { KikuEditingProps } from '../utils/kikuComposition';
 import { KikuEditHandle } from './KikuEditHandle';
+import { getKikuLayerOrder, type KikuLayerId } from '../utils/kikuLayers';
 
 function kikuPreserveAspectRatio(anchor: OverlayConfig['chatAnchor']): string {
   const x = anchor.endsWith('right') ? 'xMax' : anchor.endsWith('left') ? 'xMin' : 'xMid';
@@ -12,6 +13,24 @@ function kikuPreserveAspectRatio(anchor: OverlayConfig['chatAnchor']): string {
 
 function KikuOverlayVector({ config, children, ...editing }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
+  const layers: Partial<Record<KikuLayerId, ReactNode>> = {
+    frame: <image
+      className="kiku-overlay-vector-artwork"
+      href={overlayVectorUrl}
+      width="1920"
+      height="1080"
+      style={{ opacity: config.kikuFrameOpacity / 100 }}
+      aria-hidden="true"
+    />,
+    chat: <foreignObject x={270 + config.kikuChatOffsetX} y={323 + config.kikuChatOffsetY} width="430" height="454" overflow="hidden">
+      <div className="kiku-frame-message-list">{children}</div>
+    </foreignObject>,
+  };
+  const layerOrder = [...getKikuLayerOrder('scene', config.kikuSceneLayerOrder)].reverse();
+  const handles = ([
+    { target: 'frame', bounds: { x: 110, y: 160, width: 950, height: 790 } },
+    { target: 'chat', bounds: { x: 270 + config.kikuChatOffsetX, y: 323 + config.kikuChatOffsetY, width: 430, height: 454 } },
+  ] as const).slice().sort((a, b) => Number(a.target === editing.kikuEditor?.selectedTarget) - Number(b.target === editing.kikuEditor?.selectedTarget));
   return (
     <svg
       ref={svgRef}
@@ -22,19 +41,8 @@ function KikuOverlayVector({ config, children, ...editing }: Props) {
       aria-label="Original Kiku chat overlay"
     >
       <g data-kiku-composition="frame" transform={`translate(${config.kikuFrameOffsetX} ${config.kikuFrameOffsetY})`}>
-      <image
-        className="kiku-overlay-vector-artwork"
-        href={overlayVectorUrl}
-        width="1920"
-        height="1080"
-        style={{ opacity: config.kikuFrameOpacity / 100 }}
-        aria-hidden="true"
-      />
-      <foreignObject x={270 + config.kikuChatOffsetX} y={323 + config.kikuChatOffsetY} width="430" height="454" overflow="hidden">
-        <div className="kiku-frame-message-list">{children}</div>
-      </foreignObject>
-      <KikuEditHandle {...editing} config={config} target="frame" coordinateRef={svgRef} bounds={{ x: 110, y: 160, width: 950, height: 790 }} />
-      <KikuEditHandle {...editing} config={config} target="chat" coordinateRef={svgRef} bounds={{ x: 270 + config.kikuChatOffsetX, y: 323 + config.kikuChatOffsetY, width: 430, height: 454 }} />
+        {layerOrder.map(layer => <g key={layer} data-kiku-layer-scope="scene" data-kiku-layer={layer}>{layers[layer]}</g>)}
+        {handles.map(handle => <KikuEditHandle key={handle.target} {...editing} config={config} target={handle.target} coordinateRef={svgRef} bounds={handle.bounds} />)}
       </g>
     </svg>
   );

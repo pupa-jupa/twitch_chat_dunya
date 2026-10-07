@@ -1,9 +1,10 @@
-import { useRef, type CSSProperties, type ReactNode } from 'react';
+import { isValidElement, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import messageBaseUrl from '../assets/kiku/kiku-message-base.svg';
 import messagePawsUrl from '../assets/kiku/kiku-message-paws.svg';
 import type { ChatMessage, OverlayConfig } from '../types/chat';
 import type { KikuEditingProps } from '../utils/kikuComposition';
 import { KikuEditHandle } from './KikuEditHandle';
+import { getKikuLayerOrder, type KikuLayerId } from '../utils/kikuLayers';
 
 type KikuTemplateLines = 1 | 2 | 3;
 type KikuRoleMarker = 'viewer' | 'moderator' | 'vip';
@@ -74,8 +75,8 @@ function estimatedCharacterWidth(character: string): number {
   return 1;
 }
 
-function estimateKikuMessageLines(text: string, fontSize = 14.5): number {
-  const lineCapacity = 30 * (14.5 / fontSize);
+function estimateKikuMessageLines(text: string, fontSize = 14.5, widthRatio = 1): number {
+  const lineCapacity = 30 * (14.5 / fontSize) * widthRatio;
   const explicitLines = text.split(/\r?\n/u);
   return explicitLines.reduce((total, line) => {
     const width = [...line].reduce((sum, character) => sum + estimatedCharacterWidth(character), 0);
@@ -121,6 +122,37 @@ export function splitKikuMessageText(text: string, fontSize = 14.5): string[] {
   return chunks;
 }
 
+interface KikuBodyContent {
+  hasEvent?: boolean;
+  eventText?: string;
+  hasTimestamp?: boolean;
+  hasRepeatBadge?: boolean;
+  isEmoteOnly?: boolean;
+  hasEmotes?: boolean;
+}
+
+function kikuHeadingHeight(config: OverlayConfig, content: KikuBodyContent): number {
+  if (!content.hasEvent) return 0;
+  const textWidthRatio = Math.max(.1, (326 - 2 * (config.eventLabelPaddingX + config.eventLabelBorderWidth)) / 326);
+  const lines = estimateKikuMessageLines(content.eventText ?? '', config.eventLabelFontSize, textWidthRatio);
+  return lines * config.eventLabelFontSize * 1.2 + 2 * (config.eventLabelPaddingY + config.eventLabelBorderWidth);
+}
+
+function kikuFooterHeight(config: OverlayConfig, content: KikuBodyContent): number {
+  return Math.max(content.hasTimestamp ? config.timestampFontSize * 1.2 : 0, content.hasRepeatBadge ? config.repeatBadgeFontSize * 1.2 + 2 : 0);
+}
+
+function kikuContentLineHeight(config: OverlayConfig, content: KikuBodyContent): number {
+  const emoteSize = content.isEmoteOnly ? Math.min(42, config.emoteSize * config.emoteOnlyScale) : config.emoteSize;
+  return Math.max(config.fontSize * 1.2 + config.messageTextStrokeWidth * 2, content.hasEmotes ? emoteSize * 1.2 : 0);
+}
+
+function textFromNode(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(textFromNode).join('');
+  return isValidElement<{ children?: ReactNode }>(node) ? textFromNode(node.props.children) : '';
+}
+
 /** Maps Twitch roles to the three role markers drawn in the Illustrator source. */
 export function selectKikuRoleMarker(message: ChatMessage): KikuRoleMarker {
   if (message.isBroadcaster || message.isMod) return 'moderator';
@@ -149,12 +181,39 @@ interface Props extends KikuEditingProps {
 
 export function KikuMessage({ message, config, style, event, timestamp, spamBadge, children, isEmoteOnly = false, ...editing }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const role = roleClass(message);
   const roleMarker = selectKikuRoleMarker(message);
   const roleMarkerCrop = KIKU_ROLE_MARKER_CROPS[roleMarker];
   const renderedEmoteSize = isEmoteOnly ? Math.min(42, config.emoteSize * config.emoteOnlyScale) : config.emoteSize;
   const lines = event ? 3 : isEmoteOnly && renderedEmoteSize > 34 ? 2 : selectKikuMessageTemplate(message.message, config.fontSize);
   const template = KIKU_TEMPLATES[lines];
+  const content: KikuBodyContent = {
+    hasEvent: Boolean(event), eventText: textFromNode(event), hasTimestamp: Boolean(timestamp), hasRepeatBadge: Boolean(spamBadge),
+    isEmoteOnly, hasEmotes: config.showEmotes && message.emotes.length > 0,
+  };
+  const footerHeight = kikuFooterHeight(config, content);
+  const estimate = 5 + estimateKikuMessageLines(message.message, config.fontSize) * kikuContentLineHeight(config, content)
+    + kikuHeadingHeight(config, content) + footerHeight + (event ? 2 : 0) + (footerHeight > 0 ? 2 : 0);
+  const [naturalBodyHeight, setNaturalBodyHeight] = useState(() => Math.ceil(estimate));
+  useLayoutEffect(() => {
+    const element = contentRef.current;
+    if (!element) return;
+    let active = true;
+    const measure = () => {
+      if (!active) return;
+      const measured = Math.max(element.offsetHeight, element.scrollHeight);
+      if (measured > 0 && Number.isFinite(measured)) setNaturalBodyHeight(Math.ceil(measured + 5 + 2 * config.messageTextStrokeWidth));
+    };
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(element);
+    return () => { active = false; observer?.disconnect(); };
+  }, [config, message.message, event, timestamp, spamBadge, renderedEmoteSize]);
+  const bodyHeight = Math.max(template.body.height, naturalBodyHeight);
+  const bodyScaleY = bodyHeight / template.body.height;
+  const extraHeight = Math.ceil((template.artwork.y + template.artwork.height - template.body.y) * (bodyScaleY - 1));
+  const artworkHeight = template.artwork.height + extraHeight;
   const baseArtworkUrl = buildKikuSvgViewUrl(messageBaseUrl, template.artwork);
   const artworkMaskId = `kiku-card-dynamic-parts-${message.id.replace(/[^a-z0-9_-]/giu, '-')}`;
   const nameplateFillId = `${artworkMaskId}-nameplate-fill`;
@@ -167,17 +226,136 @@ export function KikuMessage({ message, config, style, event, timestamp, spamBadg
   const nameplate = { ...template.nameplate, x: template.nameplate.x + config.kikuNameplateOffsetX, y: template.nameplate.y + config.kikuNameplateOffsetY, width: nameplateWidth };
   const body = { ...template.body, x: template.body.x + config.kikuBodyOffsetX, y: template.body.y + config.kikuBodyOffsetY };
   const marker = { ...template.marker, x: template.marker.x + config.kikuRoleMarkerOffsetX, y: template.marker.y + config.kikuRoleMarkerOffsetY };
-  const paw = { ...template.paw, x: template.paw.x + nameplateDecorationShift + config.kikuNameplateOffsetX + config.kikuPawOffsetX, y: template.paw.y + config.kikuNameplateOffsetY + config.kikuPawOffsetY };
+  const paw = { ...template.paw, x: template.paw.x + nameplateDecorationShift + config.kikuPawOffsetX, y: template.paw.y + config.kikuPawOffsetY };
   const glow = config.textGlowIntensity;
   const textShadow = glow === 0 ? 'none' : `0 0 ${3 * glow}px currentColor, 0 0 ${7 * glow}px currentColor, 0 1px 2px rgba(137,132,184,.52)`;
   const nameShadow = glow === 0 ? 'none' : `0 0 ${3 * glow}px currentColor, 0 0 ${6 * glow}px currentColor`;
   const shimmerFillId = `${artworkMaskId}-shimmer`;
   const shimmerClipId = `${artworkMaskId}-shimmer-clip`;
+  const topCapClipId = `${artworkMaskId}-top-cap`;
+  const lowerArtClipId = `${artworkMaskId}-lower-art`;
+  const artwork = <image
+    className="kiku-message-vector-artwork" href={baseArtworkUrl}
+    x={template.artwork.x} y={template.artwork.y} width={template.artwork.width} height={template.artwork.height}
+    mask={`url(#${artworkMaskId})`} data-kiku-original-nameplate-artwork="hidden-in-source" aria-hidden="true"
+  />;
+
+  const layers: Partial<Record<KikuLayerId, ReactNode>> = {
+    body: <>
+      <g transform={`translate(${config.kikuBodyOffsetX} ${config.kikuBodyOffsetY})`}>
+        {extraHeight === 0 ? artwork : <>
+          <g data-kiku-body-top-cap="true" clipPath={`url(#${topCapClipId})`}>{artwork}</g>
+          <g data-kiku-body-lower-art="true" data-kiku-scale-y={bodyScaleY} transform={`translate(0 ${template.body.y}) scale(1 ${bodyScaleY}) translate(0 ${-template.body.y})`}>
+            <g clipPath={`url(#${lowerArtClipId})`}>{artwork}</g>
+          </g>
+        </>}
+        {config.enableShimmer && !config.reducedMotion && <g data-kiku-shimmer="true" clipPath={`url(#${shimmerClipId})`} aria-hidden="true">
+          <rect className="kiku-shimmer-band" x={template.artwork.x} y={template.artwork.y} width="100" height={artworkHeight} fill={`url(#${shimmerFillId})`} />
+        </g>}
+      </g>
+      <foreignObject {...body} height={bodyHeight}>
+        <div className="kiku-message-body" data-kiku-max-lines={lines} style={{ textShadow, textAlign: config.textAlign, alignItems: config.textAlign === 'left' ? 'flex-start' : config.textAlign === 'right' ? 'flex-end' : 'center' }}>
+          <div ref={contentRef} className="kiku-message-content" style={{ flexShrink: 0 }}>
+            {event && <span className="kiku-event-label">{event}</span>}
+            <span className="kiku-message-copy kiku-message-copy--natural" style={{ opacity: config.messageTextOpacity / 100, ...(config.messageTextStrokeWidth > 0 ? { WebkitTextStroke: `${config.messageTextStrokeWidth}px ${config.messageTextStrokeColor}`, paintOrder: 'stroke fill' } : {}) }}>{children}</span>
+            {(spamBadge || timestamp) && <div className="kiku-message-footer" style={{ opacity: 1, WebkitTextStroke: '0px transparent', textShadow: 'none', letterSpacing: 'normal', lineHeight: 1.2 }}>{spamBadge}{timestamp}</div>}
+          </div>
+        </div>
+      </foreignObject>
+    </>,
+    nameplate: <>
+      <g
+        className="kiku-nameplate-artwork"
+        transform={`translate(${config.kikuNameplateOffsetX} ${config.kikuNameplateOffsetY})`}
+        data-kiku-nameplate-width={nameplateWidth}
+        data-kiku-nameplate-rendering="single-surface"
+        aria-hidden="true"
+      >
+        <rect
+          x={nameplateSurfaceX}
+          y={nameplateSurfaceY}
+          width={nameplateSurfaceWidth}
+          height={KIKU_NAMEPLATE_SURFACE_HEIGHT}
+          rx="6"
+          fill="#fff5f6"
+          opacity=".72"
+          filter={`url(#${nameplateGlowFilterId})`}
+        />
+        <rect
+          className="kiku-nameplate-surface"
+          x={nameplateSurfaceX}
+          y={nameplateSurfaceY}
+          width={nameplateSurfaceWidth}
+          height={KIKU_NAMEPLATE_SURFACE_HEIGHT}
+          rx="6"
+          fill={`url(#${nameplateFillId})`}
+        />
+        <rect
+          x={nameplateSurfaceX + 4}
+          y={nameplateSurfaceY + 4}
+          width={nameplateSurfaceWidth - 8}
+          height={KIKU_NAMEPLATE_SURFACE_HEIGHT - 8}
+          rx="4"
+          fill="none"
+          stroke="#ffffff"
+          strokeWidth=".75"
+        />
+      </g>
+      <foreignObject {...nameplate}>
+        <div className="kiku-nameplate">
+          <span className="kiku-nameplate-text" style={{ textShadow: config.nicknameGradient ? 'none' : nameShadow, ...(config.nicknameGradient ? { background: `linear-gradient(135deg, ${config.customUsernameColor}, ${config.usernameGradientEnd})`, WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' } : {}) }}>{message.displayName}</span>
+        </div>
+      </foreignObject>
+    </>,
+    paw: (
+      <svg
+        className="kiku-nameplate-paw"
+        data-kiku-nameplate-decoration-shift={nameplateDecorationShift}
+        data-kiku-nameplate-extra-outlines="removed"
+        x={paw.x}
+        y={paw.y}
+        width={template.paw.width}
+        height={template.paw.height}
+        viewBox={`${template.paw.x} ${template.paw.y} ${template.paw.width} ${template.paw.height}`}
+        preserveAspectRatio="none"
+        overflow="visible"
+        aria-hidden="true"
+        style={{ opacity: config.kikuDecorationOpacity / 100 }}
+      >
+        <image href={messagePawsUrl} width="1920" height="1080" />
+      </svg>
+    ),
+    roleMarker: (
+      <svg
+        className="kiku-role-marker"
+        data-kiku-role-marker={roleMarker}
+        x={marker.x}
+        y={marker.y}
+        width={template.marker.width}
+        height={template.marker.height}
+        viewBox={`${roleMarkerCrop.x} ${roleMarkerCrop.y} ${roleMarkerCrop.width} ${roleMarkerCrop.height}`}
+        preserveAspectRatio="none"
+        overflow="hidden"
+        aria-hidden="true"
+      >
+        <image href={messageBaseUrl} width="1920" height="1080" />
+      </svg>
+    ),
+  };
+  const layerOrder = [...getKikuLayerOrder('card', config.kikuCardLayerOrder)].reverse();
+  const handles = ([
+    { target: 'body', bounds: { ...body, height: bodyHeight } },
+    { target: 'nameplate', bounds: nameplate },
+    { target: 'roleMarker', bounds: marker },
+    { target: 'paw', bounds: paw },
+  ] as const)
+    .slice().sort((a, b) => Number(a.target === editing.kikuEditor?.selectedTarget) - Number(b.target === editing.kikuEditor?.selectedTarget));
 
   return (
     <div
       className={`kiku-message kiku-message--${role}`}
       data-kiku-lines={lines}
+      data-kiku-extra-height={extraHeight}
       style={{
         ...style,
         '--kiku-art-opacity': config.kikuDecorationOpacity / 100,
@@ -187,20 +365,25 @@ export function KikuMessage({ message, config, style, event, timestamp, spamBadg
         '--kiku-nameplate-width': `${nameplateWidth}px`,
         '--kiku-text-color': config.textColor,
         '--kiku-name-color': config.customUsernameColor,
+        ...(extraHeight > 0 ? { aspectRatio: `${template.artwork.width} / ${artworkHeight}` } : {}),
       } as CSSProperties}
     >
       <svg
         ref={svgRef}
         className="kiku-message-vector"
-        viewBox={template.viewBox}
+        viewBox={extraHeight > 0 ? `${template.artwork.x} ${template.artwork.y} ${template.artwork.width} ${artworkHeight}` : template.viewBox}
         preserveAspectRatio="xMidYMid meet"
         role={editing.kikuEditor?.enabled ? 'group' : 'img'}
         aria-label={`Kiku ${lines}-line message card`}
       >
         <defs>
+          {extraHeight > 0 && <>
+            <clipPath id={topCapClipId}><rect x={template.artwork.x} y={template.artwork.y} width={template.artwork.width} height={template.body.y - template.artwork.y} /></clipPath>
+            <clipPath id={lowerArtClipId}><rect x={template.artwork.x} y={template.body.y} width={template.artwork.width} height={template.artwork.y + template.artwork.height - template.body.y} /></clipPath>
+          </>}
           {config.enableShimmer && !config.reducedMotion && <>
             <linearGradient id={shimmerFillId}><stop offset="0" stopColor="#fff" stopOpacity="0" /><stop offset=".5" stopColor="#fff" stopOpacity=".3" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></linearGradient>
-            <clipPath id={shimmerClipId}><rect {...template.artwork} rx="20" /></clipPath>
+            <clipPath id={shimmerClipId}><rect {...template.artwork} height={artworkHeight} rx="20" /></clipPath>
           </>}
           <mask
             id={artworkMaskId}
@@ -228,108 +411,10 @@ export function KikuMessage({ message, config, style, event, timestamp, spamBadg
             <feGaussianBlur stdDeviation="4" />
           </filter>
         </defs>
-        <image
-          className="kiku-message-vector-artwork"
-          href={baseArtworkUrl}
-          x={template.artwork.x}
-          y={template.artwork.y}
-          width={template.artwork.width}
-          height={template.artwork.height}
-          mask={`url(#${artworkMaskId})`}
-          data-kiku-original-nameplate-artwork="hidden-in-source"
-          aria-hidden="true"
-        />
-
-        <g
-          className="kiku-nameplate-artwork"
-          transform={`translate(${config.kikuNameplateOffsetX} ${config.kikuNameplateOffsetY})`}
-          data-kiku-nameplate-width={nameplateWidth}
-          data-kiku-nameplate-rendering="single-surface"
-          aria-hidden="true"
-        >
-          <rect
-            x={nameplateSurfaceX}
-            y={nameplateSurfaceY}
-            width={nameplateSurfaceWidth}
-            height={KIKU_NAMEPLATE_SURFACE_HEIGHT}
-            rx="6"
-            fill="#fff5f6"
-            opacity=".72"
-            filter={`url(#${nameplateGlowFilterId})`}
-          />
-          <rect
-            className="kiku-nameplate-surface"
-            x={nameplateSurfaceX}
-            y={nameplateSurfaceY}
-            width={nameplateSurfaceWidth}
-            height={KIKU_NAMEPLATE_SURFACE_HEIGHT}
-            rx="6"
-            fill={`url(#${nameplateFillId})`}
-          />
-          <rect
-            x={nameplateSurfaceX + 4}
-            y={nameplateSurfaceY + 4}
-            width={nameplateSurfaceWidth - 8}
-            height={KIKU_NAMEPLATE_SURFACE_HEIGHT - 8}
-            rx="4"
-            fill="none"
-            stroke="#ffffff"
-            strokeWidth=".75"
-          />
-        </g>
-
-        <svg
-          className="kiku-nameplate-paw"
-          data-kiku-nameplate-decoration-shift={nameplateDecorationShift}
-          data-kiku-nameplate-extra-outlines="removed"
-          x={paw.x}
-          y={paw.y}
-          width={template.paw.width}
-          height={template.paw.height}
-          viewBox={`${template.paw.x} ${template.paw.y} ${template.paw.width} ${template.paw.height}`}
-          preserveAspectRatio="none"
-          overflow="visible"
-          aria-hidden="true"
-          style={{ opacity: config.kikuDecorationOpacity / 100 }}
-        >
-          <image href={messagePawsUrl} width="1920" height="1080" />
-        </svg>
-
-        <svg
-          className="kiku-role-marker"
-          data-kiku-role-marker={roleMarker}
-          x={marker.x}
-          y={marker.y}
-          width={template.marker.width}
-          height={template.marker.height}
-          viewBox={`${roleMarkerCrop.x} ${roleMarkerCrop.y} ${roleMarkerCrop.width} ${roleMarkerCrop.height}`}
-          preserveAspectRatio="none"
-          overflow="hidden"
-          aria-hidden="true"
-        >
-          <image href={messageBaseUrl} width="1920" height="1080" />
-        </svg>
-
-        {config.enableShimmer && !config.reducedMotion && <g data-kiku-shimmer="true" clipPath={`url(#${shimmerClipId})`} aria-hidden="true">
-          <rect className="kiku-shimmer-band" x={template.artwork.x} y={template.artwork.y} width="100" height={template.artwork.height} fill={`url(#${shimmerFillId})`} />
-        </g>}
-
-        <foreignObject {...nameplate}>
-          <div className="kiku-nameplate">
-            <span className="kiku-nameplate-text" style={{ textShadow: config.nicknameGradient ? 'none' : nameShadow, ...(config.nicknameGradient ? { background: `linear-gradient(135deg, ${config.customUsernameColor}, ${config.usernameGradientEnd})`, WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' } : {}) }}>{message.displayName}</span>
-          </div>
-        </foreignObject>
-
-        <foreignObject {...body}>
-          <div className="kiku-message-body" data-kiku-max-lines={lines} style={{ textShadow, textAlign: config.textAlign, alignItems: config.textAlign === 'left' ? 'flex-start' : config.textAlign === 'right' ? 'flex-end' : 'center' }}>
-            {event && <span className="kiku-event-label">{event}</span>}
-            <span className="kiku-message-copy" style={{ opacity: config.messageTextOpacity / 100, ...(config.messageTextStrokeWidth > 0 ? { WebkitTextStroke: `${config.messageTextStrokeWidth}px ${config.messageTextStrokeColor}`, paintOrder: 'stroke fill' } : {}) }}>{children}{spamBadge}{timestamp}</span>
-          </div>
-        </foreignObject>
-        <KikuEditHandle {...editing} config={config} target="body" coordinateRef={svgRef} bounds={body} />
-        <KikuEditHandle {...editing} config={config} target="nameplate" coordinateRef={svgRef} bounds={nameplate} />
-        <KikuEditHandle {...editing} config={config} target="roleMarker" coordinateRef={svgRef} bounds={marker} />
-        <KikuEditHandle {...editing} config={config} target="paw" coordinateRef={svgRef} bounds={paw} />
+        {layerOrder.map(layer => (
+          <g key={layer} data-kiku-layer-scope="card" data-kiku-layer={layer}>{layers[layer]}</g>
+        ))}
+        {handles.map(handle => <KikuEditHandle key={handle.target} {...editing} config={config} target={handle.target} coordinateRef={svgRef} bounds={handle.bounds} />)}
       </svg>
     </div>
   );

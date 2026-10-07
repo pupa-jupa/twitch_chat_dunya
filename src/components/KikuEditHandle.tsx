@@ -47,7 +47,7 @@ export function KikuEditHandle({ config, target, bounds, coordinateRef, sourceSi
   if (sourceSize) return <button type="button" {...shared} className={`kiku-edit-html-handle ${selected ? 'is-selected' : ''}`}>{metadata.label} ↔</button>;
   return (
     <g {...shared} role="button" tabIndex={0} className={`kiku-edit-svg-handle ${selected ? 'is-selected' : ''}`}>
-      <title>{metadata.label}: перетащите или используйте стрелки; Shift — 10 единиц</title>
+      <title>{`${metadata.label}: перетащите или используйте стрелки; Shift — 10 единиц`}</title>
       <rect {...bounds} rx="4" fill="transparent" pointerEvents="stroke" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
       <rect x={bounds.x} y={bounds.y} width="10" height="10" rx="2" className="kiku-edit-grip" />
     </g>

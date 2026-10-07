@@ -207,6 +207,9 @@ export function makeSpecialEvent(type: SystemEventType): ChatMessage {
     case 'bits':
       return { id, username: 'generous_cheer', displayName: 'GenerousCheer', color: '#00d2ff', message: 'Спасибо за стрим! Очень круто!', badges: [], emotes: [], timestamp: now, isSubscriber: false, isMod: false, isVip: false, isBroadcaster: false, isAction: false, systemEvent: 'bits', bitsAmount: 1000 };
 
+    case 'raid':
+      return { id, username: 'friendly_raider', displayName: 'FriendlyRaider', color: '#00d2ff', message: 'Привёл 25 зрителей! Привет чату!', badges: [], emotes: [], timestamp: now, isSubscriber: false, isMod: false, isVip: false, isBroadcaster: false, isAction: false, systemEvent: 'raid' };
+
     default:
       return getRandomDemoMessage();
   }

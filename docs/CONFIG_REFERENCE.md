@@ -1,6 +1,6 @@
 # Справочник конфигурации оверлея
 
-Полный контракт настроек: 162 полей из `OverlayConfig` и их значения из `DEFAULT_CONFIG`. Таблица автоматически строится из [src/types/chat.ts](../src/types/chat.ts); актуализация: `npm run docs:config`, проверка: `npm run docs:config -- --check`. Меняйте источник, затем пересоздавайте этот файл.
+Полный контракт настроек: 185 полей из `OverlayConfig` и их значения из `DEFAULT_CONFIG`. Таблица автоматически строится из [src/types/chat.ts](../src/types/chat.ts); актуализация: `npm run docs:config`, проверка: `npm run docs:config -- --check`. Меняйте источник, затем пересоздавайте этот файл.
 
 ## Передача и приоритет
 
@@ -17,6 +17,10 @@ JSON импортируется как частичное обновление �
 Общий барьер входных данных — [normalizeOverlayConfig.ts](../src/utils/normalizeOverlayConfig.ts). Неизвестные поля, неверные типы, `null`, прототипные ключи и бесконечные числа игнорируются. `configVersion` приводится к текущей версии. Канал и имя стримера приводятся к нижнему регистру, без ведущего `#` или `@`; допустимы латинские буквы, цифры и подчёркивание, до 25 символов.
 
 Числовые границы: `maxMessageWidth` 1–100%, `maxMessages` 1–200, `hideAfter` 0–86400 секунд (0 отключает исчезновение), ширина/высота холста 16–7680 / 16–4320 px; размеры шрифта 1–256 px, имя 0–256 px (0 наследует размер текста); интерлиньяж 0.5–5; межбуквенные интервалы −20–100; скорость анимации 0–10000 ms; угол градиента −360–360, цикл 2–300 секунд; максимальные строки 0–100 (0 без ограничения); множители эмоутов/событий 0.1–10; сила свечения 0–10; ширина имени Kiku 60–180. Количество сообщений, размер холста и число строк округляются до целого. Все поля `*Opacity` ограничены 0–100; обычные `*OffsetX/Y` — −10000–10000; остальные числовые поля — 0–1000. Смещения Kiku: рамка ±2000, чат ±1000, плашка/текст/значок/лапка ±200. В Kiku свечение ограничено 0–3, прозрачность текста 20–100, обводка 0–2 px, emote-only multiplier от 1 до 42/размер эмоута (предел карточки 42 px). Ограничения интерфейса и режима Kiku могут быть уже.
+
+Дополнительные числовые ограничения подписей: размер 8–24 px, жирность 400–900 с округлением, ширина рамки 0–3, обводка текста 0–2, свечение 0–3, padding X 0–20 / Y 0–12, скругление 0–24. Размер времени и счётчика повторов 8–20 px. В Kiku размер подписи 8–16, padding X 0–8 / Y 0–4. Подпись, время и счётчик имеют собственные параметры, независимые от прозрачности и обводки основного текста.
+
+Слои Kiku: `kikuCardLayerOrder` и `kikuSceneLayerOrder` содержат ID через запятую, начиная с переднего плана. Неизвестные и повторные ID удаляются; недостающие дополняются в исходном относительном порядке. Неверный тип этих двух полей восстанавливает исходный порядок. Карточка поддерживает `roleMarker,paw,nameplate,body`, прозрачная сцена — `chat,frame`. Подробности: [слои и метаданные](LAYERS_AND_METADATA_2026-10-07.md).
 
 Цвета: hex 3/4/6/8 знаков, именованные CSS цвета, числовые `rgb(a)` и `hsl(a)` с comma или space/slash синтаксисом. Короткий hex расширяется; hex с alpha переводится в rgba. Произвольные CSS выражения, переменные и `url()` не принимаются. Общая прозрачность умножается на alpha исходного цвета.
 
@@ -51,6 +55,8 @@ JSON импортируется как частичное обновление �
 | `kikuFrameOpacity` | `number` | `100` |
 | `kikuDecorationOpacity` | `number` | `100` |
 | `kikuNameplateWidth` | `number` | `78` |
+| `kikuCardLayerOrder` | `string` | `DEFAULT_KIKU_CARD_LAYER_ORDER` |
+| `kikuSceneLayerOrder` | `string` | `DEFAULT_KIKU_SCENE_LAYER_ORDER` |
 | `kikuFrameOffsetX` | `number` | `0` |
 | `kikuFrameOffsetY` | `number` | `0` |
 | `kikuChatOffsetX` | `number` | `0` |
@@ -83,6 +89,12 @@ JSON импортируется как частичное обновление �
 | `usernameColor` | `'twitch' \| 'custom'` | `'twitch'` |
 | `customUsernameColor` | `string` | `'#9146ff'` |
 | `timestampColor` | `string` | `'#888888'` |
+| `timestampFontSize` | `number` | `10` |
+| `timestampOpacity` | `number` | `85` |
+| `repeatBadgeFontSize` | `number` | `10` |
+| `repeatBadgeColor` | `string` | `'#ffffff'` |
+| `repeatBadgeBg` | `string` | `'#9146ff'` |
+| `repeatBadgeBgOpacity` | `number` | `100` |
 | `showTimestamp` | `boolean` | `false` |
 | `messageStylePreset` | `'custom' \| 'classic' \| 'glassRibbon' \| 'neonFrame' \| 'softPill' \| 'minimalInk' \| 'terminal'` | `'classic'` |
 | `bubbleBackgroundMode` | `'solid' \| 'gradient' \| 'glass' \| 'none'` | `'solid'` |
@@ -185,6 +197,21 @@ JSON импортируется как частичное обновление �
 | `eventCardTemplate` | `'compact' \| 'banner' \| 'hero'` | `'compact'` |
 | `heroEvents` | `boolean` | `true` |
 | `eventLabelMode` | `'iconText' \| 'text' \| 'icon'` | `'iconText'` |
+| `eventLabelFontSize` | `number` | `12` |
+| `eventLabelFontWeight` | `number` | `800` |
+| `eventLabelColor` | `string` | `'#ffffff'` |
+| `eventLabelOpacity` | `number` | `100` |
+| `eventLabelBg` | `string` | `'#21182b'` |
+| `eventLabelBgOpacity` | `number` | `90` |
+| `eventLabelBorderColor` | `string` | `'#b794d6'` |
+| `eventLabelBorderWidth` | `number` | `1` |
+| `eventLabelTextStrokeWidth` | `number` | `0` |
+| `eventLabelTextStrokeColor` | `string` | `'#000000'` |
+| `eventLabelGlowIntensity` | `number` | `0` |
+| `eventLabelGlowColor` | `string` | `'#ffd166'` |
+| `eventLabelPaddingX` | `number` | `6` |
+| `eventLabelPaddingY` | `number` | `2` |
+| `eventLabelRadius` | `number` | `6` |
 | `eventDurationMultiplier` | `number` | `1.5` |
 | `showDiagnostics` | `boolean` | `false` |
 | `configVersion` | `number` | `3` |
