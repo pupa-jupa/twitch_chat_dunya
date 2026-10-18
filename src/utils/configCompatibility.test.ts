@@ -136,8 +136,7 @@ describe('config compatibility matrix', () => {
     });
   });
 
-  it('renders the full high-level preset matrix without throws or invalid numeric state', () => {
-    const themes = Object.keys(THEMES);
+  it.each(Object.keys(THEMES))('renders the full high-level preset matrix for theme %s without invalid numeric state', theme => {
     const stylePacks = ['none', ...Object.keys(STYLE_PACKS)];
     const sceneProfiles = ['custom', ...Object.keys(SCENE_PROFILES)];
     const visualAssetPacks = ['none', ...Object.keys(VISUAL_ASSET_PACKS)];
@@ -151,14 +150,12 @@ describe('config compatibility matrix', () => {
       'kikuChat',
     ];
 
-    for (const theme of themes) {
-      for (const stylePack of stylePacks) {
-        for (const sceneProfile of sceneProfiles) {
-          for (const visualAssetPack of visualAssetPacks) {
-            for (const layoutTemplate of layouts) {
-              const search = `?theme=${theme}&stylePack=${stylePack}&sceneProfile=${sceneProfile}&visualAssetPack=${visualAssetPack}&layoutTemplate=${layoutTemplate}`;
-              expectRenderableConfig(parseConfigFromSearch(search));
-            }
+    for (const stylePack of stylePacks) {
+      for (const sceneProfile of sceneProfiles) {
+        for (const visualAssetPack of visualAssetPacks) {
+          for (const layoutTemplate of layouts) {
+            const search = `?theme=${theme}&stylePack=${stylePack}&sceneProfile=${sceneProfile}&visualAssetPack=${visualAssetPack}&layoutTemplate=${layoutTemplate}`;
+            expectRenderableConfig(parseConfigFromSearch(search));
           }
         }
       }

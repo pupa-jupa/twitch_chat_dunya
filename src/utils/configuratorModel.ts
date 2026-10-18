@@ -121,8 +121,9 @@ export function transitionConfiguratorTheme(
   }
 
   if (config.theme === 'kiku' && savedBeforeKiku) {
+    const restored = restoreOperationalValues(savedBeforeKiku, config);
     return {
-      config: applyThemePreset(restoreOperationalValues(savedBeforeKiku, config), theme),
+      config: theme === savedBeforeKiku.theme ? restored : applyThemePreset(restored, theme),
       savedBeforeKiku: null,
     };
   }

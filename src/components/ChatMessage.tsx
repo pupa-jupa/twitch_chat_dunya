@@ -279,7 +279,11 @@ function MessageFlowShell({
 
   useLayoutEffect(() => {
     const shell = shellRef.current;
-    if (!hiding || exitGeometry || !shell) return;
+    if (!hiding) {
+      if (exitGeometry) setExitGeometry(null);
+      return;
+    }
+    if (exitGeometry || !shell) return;
 
     setExitGeometry({
       position: 'absolute',
@@ -319,11 +323,15 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
   const [confetti, setConfetti] = useState<Array<{ id: number; cx: string; cy: string; cx2: string; cr: string; color: string }>>([]);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const visibilityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dragCleanupRef = useRef<(() => void) | null>(null);
+  const flowLayoutChangeRef = useRef(onFlowLayoutChange);
+  const dragCleanupRef = useRef<((event?: { pointerId: number }) => void) | null>(null);
 
-  const stopDragSession = React.useCallback(() => {
-    dragCleanupRef.current?.();
-    dragCleanupRef.current = null;
+  useLayoutEffect(() => {
+    flowLayoutChangeRef.current = onFlowLayoutChange;
+  }, [onFlowLayoutChange]);
+
+  const stopDragSession = React.useCallback((event?: { pointerId: number }) => {
+    dragCleanupRef.current?.(event);
   }, []);
 
   const clearVisibilityTimers = React.useCallback(() => {
@@ -335,13 +343,14 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
 
   // Hoisted to component level — needed both by drag handler and smsBubble render
   const isSmsRight = config.layoutTemplate === 'smsBubble' && hashUsername(message.username) % 2 === 0;
+  const smsTiltDeg = config.layoutTemplate === 'smsBubble' && config.enableMessageTilt
+    ? (isSmsRight ? 2.4 : -2.4) : 0;
 
   // Drag-to-reposition for the decoration asset (preview only).
-  // When the bubble is right-aligned (isSmsRight), deltaX is negated before storing because
-  // getMessageDecorationStyle negates ox again for mirrored bubbles → net result is correct visual direction.
+  // Undo the parent bubble's tilt before mirroring its local horizontal offset.
   const handleDecorationPointerDown = React.useCallback(
     (e: React.PointerEvent<HTMLImageElement>) => {
-      if (!onUpdateConfig) return;
+      if (!onUpdateConfig || e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
 
@@ -350,10 +359,8 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
       const baseX = config.messageDecorationOffsetX ?? 0;
       const baseY = config.messageDecorationOffsetY ?? 0;
 
-      (e.target as HTMLElement).setPointerCapture(e.pointerId);
-
       const onMove = (ev: PointerEvent) => {
-        const delta = getPreviewDragDelta(ev.clientX - startX, ev.clientY - startY, previewScale, isSmsRight);
+        const delta = getPreviewDragDelta(ev.clientX - startX, ev.clientY - startY, previewScale, isSmsRight, smsTiltDeg);
         onUpdateConfig({
           messageDecorationOffsetX: Math.round(baseX + delta.x),
           messageDecorationOffsetY: Math.round(baseY + delta.y),
@@ -363,14 +370,15 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
       dragCleanupRef.current = startPointerDragSession(
         window as unknown as PointerListenerTarget,
         onMove,
+        { pointerId: e.pointerId, captureTarget: e.currentTarget },
       );
     },
-    [onUpdateConfig, config.messageDecorationOffsetX, config.messageDecorationOffsetY, isSmsRight, previewScale, stopDragSession],
+    [onUpdateConfig, config.messageDecorationOffsetX, config.messageDecorationOffsetY, isSmsRight, smsTiltDeg, previewScale, stopDragSession],
   );
 
   const handleBubbleSkinPointerDown = React.useCallback(
     (e: React.PointerEvent<HTMLElement>) => {
-      if (!onUpdateConfig) return;
+      if (!onUpdateConfig || e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
 
@@ -379,10 +387,8 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
       const baseX = config.bubbleSkinOffsetX ?? 0;
       const baseY = config.bubbleSkinOffsetY ?? 0;
 
-      (e.target as HTMLElement).setPointerCapture(e.pointerId);
-
       const onMove = (ev: PointerEvent) => {
-        const delta = getPreviewDragDelta(ev.clientX - startX, ev.clientY - startY, previewScale, isSmsRight);
+        const delta = getPreviewDragDelta(ev.clientX - startX, ev.clientY - startY, previewScale, isSmsRight, smsTiltDeg);
         onUpdateConfig({
           bubbleSkinOffsetX: Math.round(baseX + delta.x),
           bubbleSkinOffsetY: Math.round(baseY + delta.y),
@@ -392,12 +398,20 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
       dragCleanupRef.current = startPointerDragSession(
         window as unknown as PointerListenerTarget,
         onMove,
+        { pointerId: e.pointerId, captureTarget: e.currentTarget },
       );
     },
-    [onUpdateConfig, config.bubbleSkinOffsetX, config.bubbleSkinOffsetY, isSmsRight, previewScale, stopDragSession],
+    [onUpdateConfig, config.bubbleSkinOffsetX, config.bubbleSkinOffsetY, isSmsRight, smsTiltDeg, previewScale, stopDragSession],
   );
 
   useEffect(() => stopDragSession, [stopDragSession]);
+
+  const canDrag = Boolean(onUpdateConfig);
+  useEffect(() => {
+    stopDragSession();
+  }, [canDrag, config.messageDecorationPreset, config.messageDecorationCustomUrl,
+    config.bubbleSkinPreset, config.bubbleSkinCustomUrl, config.layoutTemplate,
+    isSmsRight, smsTiltDeg, previewScale, hiding, visible, stopDragSession]);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setEntered(true));
@@ -406,6 +420,8 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
 
   useEffect(() => {
     clearVisibilityTimers();
+    setVisible(true);
+    setHiding(false);
     const effectiveHideAfter = message.systemEvent && config.eventDurationMultiplier > 1
       ? config.hideAfter * config.eventDurationMultiplier
       : config.hideAfter;
@@ -418,7 +434,7 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
         );
         if (exitDuration === 0) {
           setVisible(false);
-          onFlowLayoutChange?.(0);
+          flowLayoutChangeRef.current?.(0);
           return;
         }
         setHiding(true);
@@ -429,16 +445,17 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
       }, effectiveHideAfter * 1000);
     }
     return clearVisibilityTimers;
-  }, [clearVisibilityTimers, config.hideAfter, config.animationOut, config.animationSpeed, config.reducedMotion, config.eventDurationMultiplier, message.id, message.systemEvent, onFlowLayoutChange]);
+  }, [clearVisibilityTimers, config.hideAfter, config.animationOut, config.animationSpeed, config.reducedMotion, config.eventDurationMultiplier, message.id, message.systemEvent]);
 
   // Particle burst for special roles on mount
+  const roleParticlesEnabled = config.particleMode === 'roles' && config.roleStyleIntensity !== 'off';
   useEffect(() => {
     const isSpecial = message.isBroadcaster || message.isMod || message.isVip || message.isSubscriber;
     const isEvent = Boolean(message.systemEvent);
     const particleEnabled = config.enableParticles &&
       config.particleMode !== 'off' &&
-      (config.particleMode === 'all' || (config.particleMode === 'roles' && isSpecial) || (config.particleMode === 'events' && isEvent));
-    if (particleEnabled && entered && !hiding) {
+      (config.particleMode === 'all' || (roleParticlesEnabled && isSpecial) || (config.particleMode === 'events' && isEvent));
+    if (particleEnabled && entered && visible && !hiding) {
       const pArray = Array.from({ length: 15 }).map((_, idx) => {
         const angle = Math.random() * Math.PI * 2;
         const dist = 30 + Math.random() * 70;
@@ -453,12 +470,13 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
       const timer = setTimeout(() => setParticles([]), 1300);
       return () => clearTimeout(timer);
     }
-  }, [config.enableParticles, config.particleMode, entered, message.isBroadcaster, message.isMod, message.isVip, message.isSubscriber, message.systemEvent, hiding]);
+    setParticles([]);
+  }, [config.enableParticles, config.particleMode, roleParticlesEnabled, entered, message.isBroadcaster, message.isMod, message.isVip, message.isSubscriber, message.systemEvent, hiding, visible]);
 
   // Confetti burst for big bits (1000+)
   useEffect(() => {
     const isBigBits = message.systemEvent === 'bits' && (message.bitsAmount ?? 0) >= 1000;
-    if (config.enableBitsStyles && isBigBits && entered && !hiding) {
+    if (config.enableBitsStyles && isBigBits && entered && visible && !hiding) {
       const colors = ['#ffb900', '#ff6b00', '#00d2ff', '#ff007f', '#9146ff', '#fff'];
       const pieces = Array.from({ length: 18 }).map((_, i) => ({
         id: i,
@@ -472,7 +490,8 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
       const t = setTimeout(() => setConfetti([]), 1600);
       return () => clearTimeout(t);
     }
-  }, [config.enableBitsStyles, entered, message.systemEvent, message.bitsAmount]);
+    setConfetti([]);
+  }, [config.enableBitsStyles, entered, message.systemEvent, message.bitsAmount, hiding, visible]);
 
   if (!visible) return null;
 
@@ -483,14 +502,15 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
   const isSub    = (ev === 'sub' || ev === 'resub') && config.enableSubStyles;
   const isGift   = (ev === 'giftsub' || ev === 'massgift') && config.enableSubStyles;
   const isBits   = ev === 'bits' && config.enableBitsStyles;
-  const isBcaster = message.isBroadcaster && config.enableBroadcasterStyle;
-  const isMod    = message.isMod && !message.isBroadcaster && config.enableModStyles;
+  const roleStylesEnabled = config.roleStyleIntensity !== 'off';
+  const isBcaster = message.isBroadcaster && config.enableBroadcasterStyle && roleStylesEnabled;
+  const isMod    = message.isMod && !message.isBroadcaster && config.enableModStyles && roleStylesEnabled;
 
   const isLegendary = isGift && (message.giftCount ?? 1) >= 5;
   const isSpecialCard = isSub || isGift || isBits || isBcaster || isMod;
 
   const isSpecialMessage = message.isBroadcaster || message.isMod || message.isVip || message.isSubscriber;
-  const useRainbow = config.enableRainbowBorder && isSpecialMessage && !isSpecialCard;
+  const useRainbow = config.enableRainbowBorder && roleStylesEnabled && isSpecialMessage && !isSpecialCard;
 
   // Bits tier
   const bitsTier = isBits ? getBitsTier(message.bitsAmount ?? 1) : null;
@@ -753,9 +773,6 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
       opacity: entered ? 1 : 0,
     };
 
-    // Tilt: left messages lean counter-clockwise, right lean clockwise
-    const tiltDeg = config.enableMessageTilt ? (isSmsRight ? 2.4 : -2.4) : 0;
-
     // Resolve shadow — use whiteGlow string directly, or delegate to engine's bubbleStyle.boxShadow
     const resolvedBoxShadow = config.messageShadow === 'whiteGlow'
       ? '0 0 22px rgba(255,255,255,0.70), 0 0 8px rgba(255,255,255,0.55), 0 4px 14px rgba(0,0,0,0.08)'
@@ -770,7 +787,7 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
       borderRadius: config.messageBorderRadius,
       backdropFilter: bubbleStyle.backdropFilter,
       WebkitBackdropFilter: bubbleStyle.WebkitBackdropFilter,
-      transform: tiltDeg !== 0 ? `rotate(${tiltDeg}deg)` : undefined,
+      transform: smsTiltDeg !== 0 ? `rotate(${smsTiltDeg}deg)` : undefined,
       boxShadow: resolvedBoxShadow,
     };
 

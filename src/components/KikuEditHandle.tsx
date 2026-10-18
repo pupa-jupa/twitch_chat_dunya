@@ -13,9 +13,10 @@ interface Props extends KikuEditingProps {
 
 export function KikuEditHandle({ config, target, bounds, coordinateRef, sourceSize, kikuEditor, onUpdateConfig, previewScale = 1 }: Props) {
   const stopRef = useRef<(() => void) | null>(null);
-  const stop = useCallback(() => { stopRef.current?.(); stopRef.current = null; }, []);
+  const pointerIdRef = useRef<number | null>(null);
+  const stop = useCallback(() => { pointerIdRef.current = null; stopRef.current?.(); stopRef.current = null; }, []);
   const enabled = Boolean(kikuEditor?.enabled && onUpdateConfig);
-  useEffect(() => stop, [stop, enabled]);
+  useEffect(() => stop, [stop, enabled, target]);
   if (!enabled) return null;
   const metadata = KIKU_EDIT_TARGETS.find(item => item.id === target)!;
   const selected = kikuEditor!.selectedTarget === target;
@@ -31,6 +32,7 @@ export function KikuEditHandle({ config, target, bounds, coordinateRef, sourceSi
       const rect = coordinate.getBoundingClientRect();
       matrix = { a: rect.width / sourceSize.width, b: 0, c: 0, d: rect.height / sourceSize.height };
     }
+    pointerIdRef.current = event.pointerId;
     stopRef.current = startKikuCompositionDrag(window, event.currentTarget, event, matrix ?? { a: previewScale, b: 0, c: 0, d: previewScale }, config, target, onUpdateConfig!);
   };
   const onKeyDown = (event: KeyboardEvent<SVGGElement | HTMLButtonElement>) => {
@@ -43,7 +45,10 @@ export function KikuEditHandle({ config, target, bounds, coordinateRef, sourceSi
     const step = event.shiftKey ? 10 : 1;
     onUpdateConfig!(getKikuTargetPatch(config, target, base.x + delta[0] * step, base.y + delta[1] * step));
   };
-  const shared = { 'data-kiku-edit-target': target, 'aria-label': metadata.label, 'aria-pressed': selected, onPointerDown, onKeyDown, onLostPointerCapture: stop };
+  const onLostPointerCapture = (event: PointerEvent<SVGGElement | HTMLButtonElement>) => {
+    if (event.pointerId === pointerIdRef.current) stop();
+  };
+  const shared = { 'data-kiku-edit-target': target, 'aria-label': metadata.label, 'aria-pressed': selected, onPointerDown, onKeyDown, onLostPointerCapture };
   if (sourceSize) return <button type="button" {...shared} className={`kiku-edit-html-handle ${selected ? 'is-selected' : ''}`}>{metadata.label} ↔</button>;
   return (
     <g {...shared} role="button" tabIndex={0} className={`kiku-edit-svg-handle ${selected ? 'is-selected' : ''}`}>

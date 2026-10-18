@@ -21,40 +21,55 @@ interface Props {
   kikuEditor?: KikuCompositionEditor;
 }
 
+function hasSameMessageSemantics(first: ChatMessage, next: ChatMessage): boolean {
+  return first.isAction === next.isAction &&
+    first.isBroadcaster === next.isBroadcaster &&
+    first.isMod === next.isMod &&
+    first.isVip === next.isVip &&
+    first.isSubscriber === next.isSubscriber;
+}
+
 export function collapseSpamMessages(msgs: ChatMessage[], enable: boolean): Array<ChatMessage & { spamCount?: number }> {
   if (!enable || msgs.length === 0) return msgs;
   
   const collapsed: Array<ChatMessage & { spamCount?: number }> = [];
   
   for (const msg of msgs) {
-    const prev = collapsed[collapsed.length - 1];
     const curText = msg.message.trim();
+    const words = curText.split(/\s+/);
+    let candidate: ChatMessage & { spamCount?: number } = msg;
+
+    if (!msg.systemEvent && words.length > 1 && new Set(words).size === 1) {
+      const singleWord = words[0];
+      const wordStart = [...msg.message].length - [...msg.message.trimStart()].length;
+      const wordEnd = wordStart + [...singleWord].length;
+      candidate = {
+        ...msg,
+        message: singleWord,
+        spamCount: words.length,
+        emotes: msg.emotes.map(emote => ({
+          ...emote,
+          positions: emote.positions
+            .filter(position => position.start >= wordStart && position.end < wordEnd)
+            .map(position => ({ start: position.start - wordStart, end: position.end - wordStart })),
+        })).filter(emote => emote.positions.length > 0),
+      };
+    }
+
+    const prev = collapsed[collapsed.length - 1];
+    const candidateText = candidate.message.trim();
     const prevText = prev ? prev.message.trim() : '';
     
-    if (prev && !prev.systemEvent && !msg.systemEvent && curText === prevText && curText.length > 0) {
+    if (prev && !prev.systemEvent && !candidate.systemEvent &&
+      hasSameMessageSemantics(prev, candidate) && candidateText === prevText && candidateText.length > 0) {
       collapsed[collapsed.length - 1] = {
         ...prev,
         id: msg.id,
-        spamCount: (prev.spamCount || 1) + 1,
+        spamCount: (prev.spamCount ?? 1) + (candidate.spamCount ?? 1),
         timestamp: msg.timestamp,
       };
     } else {
-      const words = curText.split(/\s+/);
-      const uniqueWords = new Set(words);
-      if (!msg.systemEvent && words.length > 1 && uniqueWords.size === 1) {
-        const singleWord = words[0];
-        collapsed.push({
-          ...msg,
-          message: singleWord,
-          spamCount: words.length,
-          emotes: msg.emotes.length > 0 ? [{
-            id: msg.emotes[0].id,
-            positions: [{ start: 0, end: [...singleWord].length - 1 }]
-          }] : []
-        });
-      } else {
-        collapsed.push(msg);
-      }
+      collapsed.push(candidate);
     }
   }
   
@@ -72,8 +87,11 @@ export function collapseSameUserMessages(
     const prev = collapsed[collapsed.length - 1];
     const canMerge = prev &&
       prev.username === msg.username &&
+      hasSameMessageSemantics(prev, msg) &&
       !prev.systemEvent &&
       !msg.systemEvent &&
+      (prev.spamCount ?? 1) === 1 &&
+      (msg.spamCount ?? 1) === 1 &&
       prev.emotes.length === 0 &&
       msg.emotes.length === 0;
 
@@ -105,9 +123,9 @@ export function shouldAutoScrollChat(config: OverlayConfig): boolean {
 }
 
 export function ChatOverlay({ config, isPreview = false, externalMessages, onUpdateConfig, previewScale = 1, kikuEditor }: Props) {
-  // Only connect when NOT in preview mode (preview parent manages the connection)
+  // A preview or external message provider owns its own connection.
   const { messages: ownMessages, status } = useTwitchChat({
-    channel: isPreview ? '' : config.channel,
+    channel: isPreview || externalMessages !== undefined ? '' : config.channel,
     maxMessages: config.maxMessages,
     hideBots: config.hideBots,
     hideCommands: config.hideCommands,
@@ -124,16 +142,21 @@ export function ChatOverlay({ config, isPreview = false, externalMessages, onUpd
     : userCollapsed;
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const frameDragCleanupRef = useRef<(() => void) | null>(null);
+  const frameDragCleanupRef = useRef<((event?: { pointerId: number }) => void) | null>(null);
   const flowLayoutDurationRef = useRef(0);
   const [flowLayoutRevision, setFlowLayoutRevision] = useState(0);
 
-  const stopFrameDragSession = useCallback(() => {
-    frameDragCleanupRef.current?.();
-    frameDragCleanupRef.current = null;
+  const stopFrameDragSession = useCallback((event?: { pointerId: number }) => {
+    frameDragCleanupRef.current?.(event);
   }, []);
 
   useEffect(() => stopFrameDragSession, [stopFrameDragSession]);
+
+  const canDragFrame = Boolean(onUpdateConfig);
+  useEffect(() => {
+    stopFrameDragSession();
+  }, [canDragFrame, config.chatFrameDecorationPreset, config.chatFrameDecorationCustomUrl,
+    config.layoutTemplate, previewScale, stopFrameDragSession]);
 
   useEffect(() => {
     if (containerRef.current && shouldAutoScrollChat(config)) {
@@ -191,7 +214,7 @@ export function ChatOverlay({ config, isPreview = false, externalMessages, onUpd
   const frameStyle = getFrameStyle(config);
   const chatFrameDecorationUrl = getChatFrameDecorationUrl(config);
   const handleFrameDecorationPointerDown = useCallback((e: React.PointerEvent<HTMLImageElement>) => {
-    if (!onUpdateConfig) return;
+    if (!onUpdateConfig || e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
 
@@ -199,7 +222,6 @@ export function ChatOverlay({ config, isPreview = false, externalMessages, onUpd
     const startY = e.clientY;
     const baseX = config.chatFrameDecorationOffsetX ?? 0;
     const baseY = config.chatFrameDecorationOffsetY ?? 0;
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
 
     const onMove = (ev: PointerEvent) => {
       const delta = getPreviewDragDelta(ev.clientX - startX, ev.clientY - startY, previewScale);
@@ -212,6 +234,7 @@ export function ChatOverlay({ config, isPreview = false, externalMessages, onUpd
     frameDragCleanupRef.current = startPointerDragSession(
       window as unknown as PointerListenerTarget,
       onMove,
+      { pointerId: e.pointerId, captureTarget: e.currentTarget },
     );
   }, [config.chatFrameDecorationOffsetX, config.chatFrameDecorationOffsetY, onUpdateConfig, previewScale, stopFrameDragSession]);
 

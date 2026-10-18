@@ -529,10 +529,12 @@ export function getDensityScale(config: OverlayConfig): number {
 }
 
 export function getRoleAccentColor(message: ChatMessage, config: OverlayConfig): string {
-  if (message.isBroadcaster) return '#c45cf6';
-  if (message.isMod) return '#00ff66';
-  if (message.isVip) return '#ff69b4';
-  if (message.isSubscriber) return '#9146ff';
+  if (config.roleStyleIntensity !== 'off') {
+    if (message.isBroadcaster) return '#c45cf6';
+    if (message.isMod) return '#00ff66';
+    if (message.isVip) return '#ff69b4';
+    if (message.isSubscriber) return '#9146ff';
+  }
   if (message.systemEvent === 'bits') return '#ffb900';
   return config.messageBorderColor;
 }

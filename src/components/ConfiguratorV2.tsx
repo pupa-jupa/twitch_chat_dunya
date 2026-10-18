@@ -22,7 +22,7 @@ import { applyMessageStylePreset } from '../utils/messageStyleEngine';
 import { applySceneProfile, applyStylePack, buildConfigDiagnostics } from '../utils/overlayConfigTools';
 import { applyKikuSceneMode, resolveEffectiveOverlayConfig } from '../utils/kikuPreset';
 import { KikuStage } from './KikuStage';
-import { Section, Field, InputText, InputRange, InputColor, Select, RowToggle, ButtonGrid, AssetFileInput, OffsetReset } from './ConfiguratorControls';
+import { Section, Field, InputText, AssetUrlInput, InputRange, InputColor, Select, RowToggle, ButtonGrid, AssetFileInput, OffsetReset } from './ConfiguratorControls';
 import { KikuSettingsPanel } from './KikuSettingsPanel';
 import { EventLabelControls, RepeatBadgeControls, TimestampControls } from './MessageMetaControls';
 export { KikuSettingsPanel as KikuSettings } from './KikuSettingsPanel';
@@ -30,6 +30,7 @@ import { type KikuCompositionEditor, type KikuEditTarget } from '../utils/kikuCo
 import { buildOverlayUrl } from '../utils/overlayUrl';
 import { getBrowserStorage, readSavedConfiguratorState, saveOverlayConfig, startConfiguratorAutosave, tryCopyText } from '../utils/configuratorPersistence';
 import { parseConfigFromSearch } from './OverlayPage';
+import { normalizeAssetUrl } from '../utils/normalizeOverlayConfig';
 
 interface Props {
   onLaunchOverlay: (config: OverlayConfig) => void;
@@ -145,12 +146,14 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
   const [transfer, setTransfer] = useState<{ kind: 'copy' | 'import'; title: string } | null>(null);
   const [transferText, setTransferText] = useState('');
   const [transferError, setTransferError] = useState('');
+  const importReadVersionRef = useRef(0);
   const [documentVisible, setDocumentVisible] = useState(
     () => typeof document === 'undefined' || document.visibilityState === 'visible',
   );
   const simIntervalRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previewContainerRef = useRef<HTMLDivElement>(null);
+  const localMessageSequenceRef = useRef(0);
 
   const setConfig = useCallback((update: SetStateAction<OverlayConfig>) => {
     setActiveRecipe(null);
@@ -164,7 +167,9 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
   }, [config, configState.savedBeforeKiku]);
 
   const update = useCallback(<K extends keyof OverlayConfig>(key: K, value: OverlayConfig[K]) => {
-    setConfig(prev => ({ ...prev, [key]: value }));
+    const normalized = key.endsWith('CustomUrl') && typeof value === 'string' ? normalizeAssetUrl(value) : value;
+    if (normalized === null) return;
+    setConfig(prev => ({ ...prev, [key]: normalized }));
   }, []);
 
   const handlePreviewConfigUpdate = useCallback((patch: Partial<OverlayConfig>) => {
@@ -272,11 +277,15 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
   }, []);
 
   useEffect(() => () => {
+    importReadVersionRef.current += 1;
     if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
   }, []);
 
   const copyText = useCallback(async (text: string, title: string) => {
-    if (await tryCopyText(text, navigator.clipboard)) {
+    const version = ++importReadVersionRef.current;
+    const copied = await tryCopyText(text, navigator.clipboard);
+    if (version !== importReadVersionRef.current) return;
+    if (copied) {
       showCopiedState(title);
       return;
     }
@@ -292,11 +301,17 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
   }, [config, copyText]);
 
   const importJson = useCallback(async () => {
+    const version = ++importReadVersionRef.current;
     setTransferText('');
     setTransferError('');
     setTransfer({ kind: 'import', title: 'Импорт JSON' });
-    try { setTransferText(await navigator.clipboard.readText()); }
-    catch { setTransferError('Вставьте JSON вручную с помощью Ctrl+V или ⌘V.'); }
+    try {
+      const text = await navigator.clipboard.readText();
+      // Manual edits and newer dialogs take precedence over a pending clipboard read.
+      if (version === importReadVersionRef.current) setTransferText(text);
+    } catch {
+      if (version === importReadVersionRef.current) setTransferError('Вставьте JSON вручную с помощью Ctrl+V или ⌘V.');
+    }
   }, []);
 
   const applyImportedJson = () => {
@@ -307,6 +322,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
       }
       dispatchConfig({ type: 'import', input: parsed as Record<string, unknown> });
       setActiveRecipe(null);
+      importReadVersionRef.current += 1;
       setTransfer(null);
     } catch (error) {
       setTransferError(error instanceof SyntaxError ? 'Не удалось прочитать JSON. Проверьте скобки, кавычки и запятые.' : (error as Error).message);
@@ -317,7 +333,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
     const text = chatInput.trim();
     if (!text) return;
     const msg: ChatMessage = {
-      id: `custom_${Date.now()}`,
+      id: `custom_${Date.now()}_${localMessageSequenceRef.current++}`,
       username: 'you',
       displayName: 'You',
       color: '#9146ff',
@@ -337,7 +353,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
 
   const injectMessage = useCallback((overrides: Partial<ChatMessage>) => {
     const base = getRandomDemoMessage();
-    const injected = applyDemoMessageOverrides(base, { ...overrides, id: `inject_${Date.now()}` });
+    const injected = applyDemoMessageOverrides(base, { ...overrides, id: `inject_${Date.now()}_${localMessageSequenceRef.current++}` });
     setDemoMessages(prev => [...prev, injected].slice(-config.maxMessages));
   }, [config.maxMessages]);
 
@@ -557,7 +573,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                 aria-label="Тестовое сообщение"
                 value={chatInput}
                 onChange={event => setChatInput(event.target.value)}
-                onKeyDown={event => { if (event.key === 'Enter') submitChatInput(); }}
+                onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) submitChatInput(); }}
                 placeholder="Тест-сообщение..."
                 className="min-w-0 flex-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-2 text-xs text-white outline-none placeholder-white/22 focus:border-violet-400"
               />
@@ -652,7 +668,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                 <Field label="Twitch канал" hint="без #">
                   <InputText
                     value={config.channel}
-                    onChange={value => update('channel', value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+                    onChange={value => update('channel', value.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 25))}
                     placeholder="например: xqc"
                   />
                 </Field>
@@ -1084,10 +1100,10 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                 {config.bubbleSkinPreset === 'custom' && (
                   <>
                     <Field label="Custom bubble URL">
-                      <InputText value={config.bubbleSkinCustomUrl} onChange={value => update('bubbleSkinCustomUrl', value)} placeholder="https://... или data:image/..." />
+                      <AssetUrlInput value={config.bubbleSkinCustomUrl} onChange={value => update('bubbleSkinCustomUrl', value)} placeholder="https://... или data:image/..." />
                     </Field>
                     <Field label="Upload bubble">
-                      <AssetFileInput onLoad={value => update('bubbleSkinCustomUrl', value)} />
+                      <AssetFileInput assetUrl={config.bubbleSkinCustomUrl} onLoad={value => update('bubbleSkinCustomUrl', value)} />
                     </Field>
                   </>
                 )}
@@ -1119,10 +1135,10 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                 {config.messageDecorationPreset === 'custom' && (
                   <>
                     <Field label="Custom asset URL">
-                      <InputText value={config.messageDecorationCustomUrl} onChange={value => update('messageDecorationCustomUrl', value)} placeholder="https://... или data:image/..." />
+                      <AssetUrlInput value={config.messageDecorationCustomUrl} onChange={value => update('messageDecorationCustomUrl', value)} placeholder="https://... или data:image/..." />
                     </Field>
                     <Field label="Upload asset">
-                      <AssetFileInput onLoad={value => update('messageDecorationCustomUrl', value)} />
+                      <AssetFileInput assetUrl={config.messageDecorationCustomUrl} onLoad={value => update('messageDecorationCustomUrl', value)} />
                     </Field>
                   </>
                 )}
@@ -1168,10 +1184,10 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                 {config.chatFrameDecorationPreset === 'custom' && (
                   <>
                     <Field label="Custom frame URL">
-                      <InputText value={config.chatFrameDecorationCustomUrl} onChange={value => update('chatFrameDecorationCustomUrl', value)} placeholder="https://... или data:image/..." />
+                      <AssetUrlInput value={config.chatFrameDecorationCustomUrl} onChange={value => update('chatFrameDecorationCustomUrl', value)} placeholder="https://... или data:image/..." />
                     </Field>
                     <Field label="Upload frame">
-                      <AssetFileInput onLoad={value => update('chatFrameDecorationCustomUrl', value)} />
+                      <AssetFileInput assetUrl={config.chatFrameDecorationCustomUrl} onLoad={value => update('chatFrameDecorationCustomUrl', value)} />
                     </Field>
                   </>
                 )}
@@ -1280,7 +1296,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                 {config.highlightMentions && (
                   <>
                     <Field label="Ник для упоминаний">
-                      <InputText value={config.streamerName} onChange={value => update('streamerName', value.toLowerCase().replace(/[^a-z0-9_]/g, ''))} placeholder="имя канала" />
+                      <InputText value={config.streamerName} onChange={value => update('streamerName', value.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 25))} placeholder="имя канала" />
                     </Field>
                     <Field label="Цвет упоминания">
                       <InputColor value={config.mentionColor} onChange={value => update('mentionColor', value)} />
@@ -1463,14 +1479,14 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
         </ConfiguratorDialog>
       )}
       {transfer && (
-        <ConfiguratorDialog title={transfer.title} onClose={() => setTransfer(null)}>
+        <ConfiguratorDialog title={transfer.title} onClose={() => { importReadVersionRef.current += 1; setTransfer(null); }}>
           <textarea
             autoFocus
             aria-label={transfer.kind === 'import' ? 'JSON для импорта' : 'Текст для ручного копирования'}
             readOnly={transfer.kind === 'copy'}
             value={transferText}
             onFocus={event => { if (transfer.kind === 'copy') event.currentTarget.select(); }}
-            onChange={event => { setTransferText(event.target.value); setTransferError(''); }}
+            onChange={event => { importReadVersionRef.current += 1; setTransferText(event.target.value); setTransferError(''); }}
             rows={12}
             className="w-full rounded-md border border-white/20 bg-black/30 p-3 font-mono text-xs text-white outline-none focus:border-violet-400"
           />

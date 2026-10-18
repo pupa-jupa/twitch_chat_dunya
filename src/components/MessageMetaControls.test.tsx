@@ -28,7 +28,11 @@ describe('metadata controls', () => {
     expect(field('Свечение подписи').value).toBe('0');
     expect(field('Обводка подписи').value).toBe('0');
     const size = field('Размер подписи события');
-    await act(async () => { size.value = '14'; size.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: 'ArrowRight' })); });
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(size, '14');
+      size.dispatchEvent(new Event('input', { bubbles: true }));
+      size.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: 'ArrowRight' }));
+    });
     expect(changes).toContainEqual(['eventLabelFontSize', 14]);
   });
 

@@ -12,6 +12,20 @@ import * as configuratorModel from './configuratorModel';
 import { applySceneProfile, resolveEffectiveOverlayConfig } from './overlayConfigTools';
 
 describe('configurator model', () => {
+  it('applies a different requested theme when leaving a saved named-theme workspace', () => {
+    const before = {
+      ...DEFAULT_CONFIG, theme: 'dark' as const, messageBg: '#123456', fontFamily: 'Georgia', messageBorderRadius: 23,
+    };
+    const entered = transitionConfiguratorTheme(before, 'kiku', null);
+    const exited = transitionConfiguratorTheme({ ...entered.config, channel: 'latest_channel', hideBots: false }, 'light', entered.savedBeforeKiku);
+
+    expect(exited.config).toMatchObject({
+      theme: 'light', messageBg: '#ffffff', fontFamily: 'Inter', messageBorderRadius: 8,
+      channel: 'latest_channel', hideBots: false,
+    });
+    expect(exited.savedBeforeKiku).toBeNull();
+  });
+
   it('keeps the pre-Kiku workspace when importing operational fields without an explicit theme', () => {
     const before = {
       ...DEFAULT_CONFIG,

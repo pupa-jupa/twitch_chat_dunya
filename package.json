@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "vite",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "docs:config": "node scripts/generate-config-reference.mjs",
     "generate:kiku-assets": "node scripts/generate-kiku-assets.mjs",
     "typecheck": "tsc --noEmit",
@@ -29,11 +30,12 @@
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "5.1.1",
+    "@vitest/coverage-v8": "4.1.11",
     "jsdom": "26.1.0",
     "tailwindcss": "4.1.17",
     "typescript": "5.9.3",
     "vite": "^7.3.6",
-    "vite-plugin-singlefile": "2.3.0",
-    "vitest": "^4.1.11"
+    "vite-plugin-singlefile": "2.3.4",
+    "vitest": "4.1.11"
   }
 }

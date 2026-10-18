@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
 import { useFrameCoalescer } from '../hooks/useFrameCoalescer';
-import { normalizeCssColor } from '../utils/normalizeOverlayConfig';
+import { normalizeAssetUrl, normalizeCssColor } from '../utils/normalizeOverlayConfig';
 
 const FieldLabelContext = createContext<string | undefined>(undefined);
 
@@ -39,7 +39,7 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
   );
 }
 
-export function InputText({ value, onChange, placeholder }: { value: string; onChange: (value: string) => void; placeholder?: string }) {
+export function InputText({ value, onChange, placeholder, onBlur }: { value: string; onChange: (value: string) => void; placeholder?: string; onBlur?: () => void }) {
   const labelId = useContext(FieldLabelContext);
   return (
     <input
@@ -47,10 +47,21 @@ export function InputText({ value, onChange, placeholder }: { value: string; onC
       aria-labelledby={labelId}
       value={value}
       onChange={event => onChange(event.target.value)}
+      onBlur={onBlur}
       placeholder={placeholder}
       className="w-full rounded-md border border-white/12 bg-white/[0.06] px-2.5 py-2 text-xs text-white placeholder-white/25 outline-none transition-colors focus:border-violet-400"
     />
   );
+}
+
+export function AssetUrlInput({ value, onChange, placeholder }: { value: string; onChange: (value: string) => void; placeholder?: string }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  return <InputText value={draft} placeholder={placeholder} onChange={next => {
+    setDraft(next);
+    const url = normalizeAssetUrl(next);
+    if (url !== null) onChange(url);
+  }} onBlur={() => setDraft(value)} />;
 }
 
 export function InputRange({
@@ -71,15 +82,21 @@ export function InputRange({
   const labelId = useContext(FieldLabelContext);
   const [draft, setDraft] = useState(value);
   const isInteractingRef = useRef(false);
-  const { schedule, flush } = useFrameCoalescer(onChange);
+  const lastCommittedValueRef = useRef(value);
+  const { schedule: queue, flush } = useFrameCoalescer((pending: { next: number; sourceValue: number }) => {
+    if (pending.sourceValue !== value) return;
+    lastCommittedValueRef.current = pending.next;
+    onChange(pending.next);
+  });
+  const schedule = (next: number) => queue({ next, sourceValue: value });
 
   useEffect(() => {
-    if (!isInteractingRef.current) setDraft(value);
+    // Preserve the active draft for our own preview feedback, but accept external resets.
+    if (!isInteractingRef.current || value !== lastCommittedValueRef.current) setDraft(value);
+    lastCommittedValueRef.current = value;
   }, [value]);
 
-  const flushValue = (next: number) => {
-    setDraft(next);
-    schedule(next);
+  const finishInteraction = () => {
     flush();
     isInteractingRef.current = false;
   };
@@ -99,10 +116,10 @@ export function InputRange({
           setDraft(next);
           schedule(next);
         }}
-        onPointerUp={event => flushValue(Number(event.currentTarget.value))}
-        onPointerCancel={event => flushValue(Number(event.currentTarget.value))}
-        onKeyUp={event => flushValue(Number(event.currentTarget.value))}
-        onBlur={event => flushValue(Number(event.currentTarget.value))}
+        onPointerUp={finishInteraction}
+        onPointerCancel={finishInteraction}
+        onKeyUp={finishInteraction}
+        onBlur={finishInteraction}
         className="min-w-0 flex-1 accent-violet-500"
       />
       <span className="w-14 shrink-0 text-right text-[11px] text-white/60">{draft}{unit}</span>
@@ -118,10 +135,18 @@ export function InputColor({ value, onChange }: { value: string; onChange: (valu
   const labelId = useContext(FieldLabelContext);
   const [draft, setDraft] = useState(value);
   const isEditingRef = useRef(false);
-  const { schedule, flush } = useFrameCoalescer(onChange);
+  const lastCommittedValueRef = useRef(value);
+  const { schedule: queue, flush } = useFrameCoalescer((pending: { next: string; sourceValue: string }) => {
+    if (pending.sourceValue !== value) return;
+    lastCommittedValueRef.current = pending.next;
+    onChange(pending.next);
+  });
+  const schedule = (next: string) => queue({ next, sourceValue: value });
 
   useEffect(() => {
-    if (!isEditingRef.current) setDraft(value);
+    // Preserve the active draft for our own preview feedback, but accept external resets.
+    if (!isEditingRef.current || value !== lastCommittedValueRef.current) setDraft(value);
+    lastCommittedValueRef.current = value;
   }, [value]);
 
   const scheduleTextValue = (next: string) => {
@@ -266,8 +291,16 @@ export function ButtonGrid<T extends string>({
   );
 }
 
-export function AssetFileInput({ onLoad }: { onLoad: (dataUrl: string) => void }) {
+export function AssetFileInput({ onLoad, assetUrl }: { onLoad: (dataUrl: string) => void; assetUrl?: string }) {
   const labelId = useContext(FieldLabelContext);
+  const readerRef = useRef<FileReader | null>(null);
+  const assetUrlRef = useRef(assetUrl);
+  assetUrlRef.current = assetUrl;
+  useEffect(() => () => {
+    const reader = readerRef.current;
+    readerRef.current = null;
+    reader?.abort();
+  }, [assetUrl]);
   return (
     <input
       type="file"
@@ -276,9 +309,19 @@ export function AssetFileInput({ onLoad }: { onLoad: (dataUrl: string) => void }
       onChange={event => {
         const file = event.target.files?.[0];
         if (!file) return;
+        const previousReader = readerRef.current;
+        readerRef.current = null;
+        previousReader?.abort();
         const reader = new FileReader();
+        const startingUrl = assetUrlRef.current;
+        readerRef.current = reader;
         reader.onload = () => {
+          if (readerRef.current !== reader || assetUrlRef.current !== startingUrl) return;
+          readerRef.current = null;
           if (typeof reader.result === 'string') onLoad(reader.result);
+        };
+        reader.onloadend = () => {
+          if (readerRef.current === reader) readerRef.current = null;
         };
         reader.readAsDataURL(file);
         event.target.value = '';

@@ -274,7 +274,7 @@ function resolveUsernameColor(config: OverlayConfig, message: ChatMessage): stri
 
 function resolveEffectiveBackground(config: OverlayConfig, message: ChatMessage, isSpecialCard: boolean): string {
   const alpha = config.messageBgOpacity / 100;
-  if (!isSpecialCard) {
+  if (!isSpecialCard && config.roleStyleIntensity !== 'off') {
     if (config.highlightSubs && message.isSubscriber) return hexToRgba(config.subHighlightColor, alpha);
     if (config.highlightMods && message.isMod) return hexToRgba(config.modHighlightColor, alpha);
     if (config.highlightVips && message.isVip) return hexToRgba(config.vipHighlightColor, alpha);
@@ -303,7 +303,7 @@ function resolveBubbleClassName(config: OverlayConfig, message: ChatMessage): st
   if (config.animatedGradient && config.bubbleBackgroundMode === 'gradient' && hasVisibleBubble) classes.push('message-gradient-animated');
   if (config.accentVariant !== 'solid' && hasVisibleBubble) classes.push(`message-accent-${config.accentVariant}`);
   if (config.accentColorSource === 'username') classes.push('message-accent-username');
-  if (config.accentColorSource === 'role' && isRoleMessage(message)) classes.push('message-accent-role');
+  if (config.accentColorSource === 'role' && isRoleMessage(message) && (config.roleStyleIntensity !== 'off' || message.systemEvent)) classes.push('message-accent-role');
   if (config.cornerAccent) classes.push('message-corner-accent');
   if (config.underlineUsername) classes.push('message-underline-username');
   if (config.readabilityMode === 'highContrast') classes.push('message-readable-high');

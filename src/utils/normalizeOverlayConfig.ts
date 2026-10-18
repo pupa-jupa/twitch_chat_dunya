@@ -81,7 +81,7 @@ const COLOR_KEYS = new Set<StringKey>([
   'repeatBadgeColor', 'repeatBadgeBg',
 ]);
 
-function normalizeAssetUrl(value: string): string | null {
+export function normalizeAssetUrl(value: string): string | null {
   const url = value.trim();
   if (!url) return '';
   if (/[\u0000-\u001f"\\]/u.test(url)) return null;

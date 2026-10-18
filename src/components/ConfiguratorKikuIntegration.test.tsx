@@ -1,0 +1,310 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { OverlayConfig } from '../types/chat';
+import { ConfiguratorV2 } from './ConfiguratorV2';
+
+let root: Root;
+let container: HTMLDivElement;
+let launched: OverlayConfig[];
+const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+const dialogDescriptors = Object.getOwnPropertyDescriptors(HTMLDialogElement.prototype);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => window.setTimeout(() => callback(16), 16));
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => window.clearTimeout(id));
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true; } },
+    close: { configurable: true, value(this: HTMLDialogElement) { this.open = false; } },
+  });
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+  window.localStorage.clear();
+  window.history.replaceState({}, '', '/editor?channel=original&theme=custom&fontSize=22&layoutTemplate=smsBubble&previewCanvasWidth=640&previewCanvasHeight=900&hideAfter=0&hideBots=false&animationIn=none&enableParticles=false');
+  launched = [];
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  window.localStorage.clear();
+  if (clipboardDescriptor) Object.defineProperty(navigator, 'clipboard', clipboardDescriptor);
+  else Reflect.deleteProperty(navigator, 'clipboard');
+  for (const name of ['showModal', 'close']) {
+    if (dialogDescriptors[name]) Object.defineProperty(HTMLDialogElement.prototype, name, dialogDescriptors[name]);
+    else Reflect.deleteProperty(HTMLDialogElement.prototype, name);
+  }
+  vi.restoreAllMocks();
+  vi.clearAllTimers();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+async function mount() {
+  await act(async () => root.render(<ConfiguratorV2 onLaunchOverlay={config => launched.push(config)} />));
+}
+function button(label: string, scope: ParentNode = container): HTMLButtonElement {
+  const found = [...scope.querySelectorAll<HTMLButtonElement>('button')].find(element =>
+    element.textContent?.replace(/[▲▼]/g, '').trim() === label || element.getAttribute('aria-label') === label);
+  if (!found) throw new Error(`Missing button: ${label}`);
+  return found;
+}
+async function click(label: string, scope?: ParentNode) { await act(async () => button(label, scope).click()); }
+function field<T extends HTMLInputElement | HTMLTextAreaElement>(label: string, type?: string): T {
+  const found = [...container.querySelectorAll<T>('input,textarea')].find(element => {
+    if (type && element.getAttribute('type') !== type) return false;
+    const name = element.getAttribute('aria-label') ?? element.getAttribute('aria-labelledby')?.split(' ')
+      .map(id => document.getElementById(id)?.textContent).join(' ');
+    return name === label || name?.startsWith(`${label}(`);
+  });
+  if (!found) throw new Error(`Missing field: ${label}`);
+  return found;
+}
+async function edit(element: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  await act(async () => {
+    const prototype = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(element, value);
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+async function range(label: string, value: string) {
+  const element = field<HTMLInputElement>(label, 'range');
+  await edit(element, value);
+  await act(async () => element.dispatchEvent(new Event('pointerup', { bubbles: true })));
+}
+function obs() { return new URL(field<HTMLInputElement>('URL для OBS Browser Source').value); }
+function preview() { return container.querySelector<HTMLElement>('.configurator-preview')!; }
+function handle(target: string) { return preview().querySelector<SVGGElement | HTMLButtonElement>(`[data-kiku-edit-target="${target}"]`)!; }
+function cards() { return [...preview().querySelectorAll('[data-chat-message-id]')]; }
+async function enterKiku() { await click('Стиль', container.querySelector('aside')!); await click('Kiku'); }
+async function reload() {
+  await act(async () => window.dispatchEvent(new Event('pagehide')));
+  await act(async () => root.unmount());
+  window.history.replaceState({}, '', '/editor');
+  root = createRoot(container);
+  await mount();
+}
+async function key(target: string, key: string, shiftKey = false) {
+  await act(async () => handle(target).dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true })));
+}
+
+describe('Kiku workspace integration and restoration', () => {
+  it.each([false, true])('restores manual visual overrides of a named theme after Kiku (reload=%s)', async reloadBeforeExit => {
+    window.history.replaceState({}, '', '/editor?theme=dark&channel=before&messageBg=%23123456&fontFamily=Georgia&messageBorderRadius=23&hideAfter=0&hideBots=false&animationIn=none&enableParticles=false');
+    await mount();
+    expect(Object.fromEntries(['messageBg', 'fontFamily', 'messageBorderRadius'].map(key => [key, obs().searchParams.get(key)])))
+      .toEqual({ messageBg: '#123456', fontFamily: 'Georgia', messageBorderRadius: '23' });
+    await enterKiku();
+    await edit(field('Twitch канал'), 'after_kiku');
+    await click('Скрывать ботов');
+    await range('Макс. сообщений', '17');
+    if (reloadBeforeExit) await reload();
+    await click('Другие темы');
+    expect(Object.fromEntries(['theme', 'channel', 'hideBots', 'maxMessages', 'messageBg', 'fontFamily', 'messageBorderRadius']
+      .map(key => [key, obs().searchParams.get(key)]))).toEqual({
+      theme: 'dark', channel: 'after_kiku', hideBots: 'true', maxMessages: '17',
+      messageBg: '#123456', fontFamily: 'Georgia', messageBorderRadius: '23',
+    });
+    expect(preview().querySelector('[data-kiku-stage]')).toBeNull();
+    const restoredBubble = preview().querySelector('.message-content-layer')!.parentElement!;
+    expect(restoredBubble.style.fontFamily).toBe('Georgia');
+    expect(restoredBubble.style.borderRadius).toBe('23px');
+    await reload();
+    expect(obs().searchParams.get('messageBg')).toBe('#123456');
+    expect(obs().searchParams.get('fontFamily')).toBe('Georgia');
+    expect(obs().searchParams.get('messageBorderRadius')).toBe('23');
+  });
+
+  it('restores a manually selected normal scene after a temporary Kiku scene', async () => {
+    await mount();
+    await click('Chatting', container.querySelector('aside')!);
+    expect(obs().searchParams.get('sceneProfile')).toBe('chatting');
+    expect(obs().searchParams.get('previewCanvasWidth')).toBe('430');
+    expect(obs().searchParams.get('chatAnchor')).toBe('bottom-right');
+    await enterKiku();
+    await click('Комната 1920×1080');
+    expect(preview().querySelector('[data-kiku-stage="room"]')).not.toBeNull();
+    await click('Другие темы');
+    expect(obs().searchParams.get('sceneProfile')).toBe('chatting');
+    expect(obs().searchParams.get('previewCanvasWidth')).toBe('430');
+    expect(obs().searchParams.get('previewCanvasHeight')).toBe('720');
+    expect(obs().searchParams.get('layoutTemplate')).toBe('streamerCard');
+    expect(obs().searchParams.get('chatAnchor')).toBe('bottom-right');
+    const canvas = preview().querySelector<HTMLElement>('[style*="transform: scale"]')!;
+    expect(canvas.style.width).toBe('430px');
+    expect(canvas.style.height).toBe('720px');
+    expect(preview().querySelector('[data-kiku-stage]')).toBeNull();
+  });
+
+  it('restores the saved normal design after reload while retaining operational Kiku edits', async () => {
+    await mount();
+    await enterKiku();
+    expect(preview().querySelector('[data-kiku-stage="transparent"]')).not.toBeNull();
+    await edit(field('Twitch канал'), '#Updated_Channel!');
+    await range('Макс. сообщений', '17');
+    await range('Размер текста', '17.5');
+    await click('Скрывать ботов');
+    await reload();
+    expect(obs().searchParams.get('theme')).toBe('kiku');
+    expect(obs().searchParams.get('fontSize')).toBe('17.5');
+    await click('Другие темы');
+    const params = obs().searchParams;
+    expect(params.get('theme')).toBe('custom');
+    expect(params.get('fontSize')).toBe('22');
+    expect(params.get('layoutTemplate')).toBe('smsBubble');
+    expect(params.get('previewCanvasWidth')).toBe('640');
+    expect(params.get('previewCanvasHeight')).toBe('900');
+    expect(params.get('channel')).toBe('updated_channel');
+    expect(params.get('maxMessages')).toBe('17');
+    expect(params.get('hideBots')).toBe('true');
+    expect(preview().querySelector('[data-kiku-stage]')).toBeNull();
+    await reload();
+    expect(obs().searchParams.get('theme')).toBe('custom');
+    expect(obs().searchParams.get('previewCanvasWidth')).toBe('640');
+    expect(obs().searchParams.get('channel')).toBe('updated_channel');
+  });
+
+  it.each(['URL', 'saved workspace'])('leaves Kiku safely with no previous design from a %s', async source => {
+    window.history.replaceState({}, '', '/editor?theme=kiku&channel=direct&kikuSceneMode=room&hideAfter=0');
+    await mount();
+    if (source === 'saved workspace') await reload();
+    expect(preview().querySelector('[data-kiku-stage="room"]')).not.toBeNull();
+    await click('Редактировать композицию');
+    await click('Другие темы');
+    expect(obs().searchParams.get('theme')).toBe('dark');
+    expect(obs().searchParams.get('channel')).toBe('direct');
+    expect(obs().searchParams.get('layoutTemplate')).not.toBe('kikuChat');
+    expect(preview().querySelector('[data-kiku-stage]')).toBeNull();
+    await enterKiku();
+    expect(handle('chat')).toBeNull();
+    expect(button('Редактировать композицию').getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('pauses simulation during composition editing and resumes only after the explicit start action', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    await mount();
+    await enterKiku();
+    await click('Очистить');
+    await click('Редактировать композицию');
+    expect(button('Старт').disabled).toBe(true);
+    await act(async () => vi.advanceTimersByTime(5000));
+    expect(cards()).toHaveLength(0);
+    await click('Редактировать композицию');
+    expect(button('Старт').disabled).toBe(false);
+    expect(handle('chat')).toBeNull();
+    await act(async () => vi.advanceTimersByTime(5000));
+    expect(cards()).toHaveLength(0);
+    await click('Старт');
+    await act(async () => vi.advanceTimersByTime(1500));
+    expect(cards()).toHaveLength(1);
+    expect(preview().querySelector('.kiku-message')).not.toBeNull();
+  });
+
+  it('applies preview keyboard edits to OBS and room layout and retains the available target after changing scenes', async () => {
+    await mount();
+    await enterKiku();
+    await click('Редактировать композицию');
+    await key('frame', 'ArrowRight', true);
+    expect(preview().querySelector('[data-kiku-composition="frame"]')?.getAttribute('transform')).toBe('translate(10 0)');
+    expect(obs().searchParams.get('kikuFrameOffsetX')).toBe('10');
+    await click('Комната 1920×1080');
+    expect(handle('frame')).toBeNull();
+    expect(handle('chat').getAttribute('aria-pressed')).toBe('true');
+    await key('chat', 'ArrowDown', true);
+    expect(obs().searchParams.get('kikuChatOffsetY')).toBe('10');
+    expect(field<HTMLInputElement>('Область чата: Y').value).toBe('10');
+    expect(preview().querySelector<HTMLElement>('.kiku-room-chat-slot')!.style.top).toBe(`${29.9074 + 10 / 1080 * 100}%`);
+    expect(obs().searchParams.get('previewCanvasWidth')).toBe('1920');
+    await click('Прозрачный чат');
+    expect(handle('chat').getAttribute('aria-pressed')).toBe('true');
+    expect(handle('frame').getAttribute('aria-pressed')).toBe('false');
+    expect(preview().querySelector('[data-kiku-layer="chat"] foreignObject')?.getAttribute('y')).toBe('333');
+    await reload();
+    expect(obs().searchParams.get('kikuChatOffsetY')).toBe('10');
+    expect(preview().querySelector('[data-kiku-composition="frame"]')?.getAttribute('transform')).toBe('translate(10 0)');
+  });
+
+  it('persists real card-handle dragging in all preview cards and cancels movement when editing ends', async () => {
+    await mount();
+    await enterKiku();
+    await click('Редактировать композицию');
+    const owner = handle('nameplate') as SVGGElement;
+    const captured = new Set<number>();
+    owner.setPointerCapture = id => { captured.add(id); };
+    owner.hasPointerCapture = id => captured.has(id);
+    owner.releasePointerCapture = id => { captured.delete(id); };
+    // jsdom has no layout/CTM; supply only the browser's rendered coordinate measurement.
+    owner.ownerSVGElement!.getScreenCTM = () => ({ a: .5, b: 0, c: 0, d: .5 }) as DOMMatrix;
+    const pointer = async (target: EventTarget, type: string, x: number, y: number) => {
+      const event = new MouseEvent(type, { button: 0, clientX: x, clientY: y, bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'pointerId', { value: 7 });
+      await act(async () => target.dispatchEvent(event));
+    };
+    await pointer(owner, 'pointerdown', 100, 100);
+    await pointer(window, 'pointermove', 112, 95);
+    expect(obs().searchParams.get('kikuNameplateOffsetX')).toBe('24');
+    expect(obs().searchParams.get('kikuNameplateOffsetY')).toBe('-10');
+    expect(field<HTMLInputElement>('Плашка имени: X').value).toBe('24');
+    const artwork = [...preview().querySelectorAll('.kiku-nameplate-artwork')];
+    expect(artwork.length).toBeGreaterThan(1);
+    expect(artwork.every(element => element.getAttribute('transform') === 'translate(24 -10)')).toBe(true);
+    await click('Редактировать композицию');
+    await pointer(window, 'pointermove', 150, 150);
+    expect(obs().searchParams.get('kikuNameplateOffsetX')).toBe('24');
+    await reload();
+    expect(preview().querySelector('.kiku-nameplate-artwork')?.getAttribute('transform')).toBe('translate(24 -10)');
+  });
+
+  it('uses the current Kiku design for panel copy, export, import and open actions', async () => {
+    const copied: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: async (value: string) => { copied.push(value); },
+      readText: async () => '{"channel":"imported_kiku","kikuSceneMode":"bubbles","kikuNameplateOffsetX":31}',
+    } });
+    await mount();
+    await enterKiku();
+    await range('Размер текста', '16.5');
+    await click('Copy URL');
+    expect(new URL(copied[0]).searchParams.get('theme')).toBe('kiku');
+    expect(new URL(copied[0]).searchParams.get('fontSize')).toBe('16.5');
+    expect(copied[0]).toBe(obs().href);
+    await click('Export JSON');
+    expect(JSON.parse(copied[1])).toMatchObject({ theme: 'kiku', channel: 'original', fontSize: 16.5 });
+    await click('Import JSON');
+    await click('Применить настройки');
+    expect(obs().searchParams.get('channel')).toBe('imported_kiku');
+    expect(preview().querySelector('[data-kiku-stage="bubbles"]')).not.toBeNull();
+    expect(preview().querySelector('.kiku-nameplate-artwork')?.getAttribute('transform')).toBe('translate(31 0)');
+    await click('Открыть', container.querySelector('aside')!);
+    expect(launched).toHaveLength(1);
+    expect(launched[0]).toMatchObject({ theme: 'kiku', channel: 'imported_kiku', kikuSceneMode: 'bubbles',
+      previewCanvasWidth: 500, previewCanvasHeight: 790, kikuNameplateOffsetX: 31, fontSize: 16.5 });
+    await click('Другие темы');
+    expect(obs().searchParams.get('theme')).toBe('custom');
+    expect(obs().searchParams.get('fontSize')).toBe('22');
+    expect(obs().searchParams.get('channel')).toBe('imported_kiku');
+  });
+
+  it('uses an explicitly imported Kiku design as a new workspace after reload', async () => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      readText: async () => '{"theme":"kiku","channel":"replacement","kikuSceneMode":"bubbles"}',
+    } });
+    await mount();
+    await enterKiku();
+    await click('Import JSON');
+    await click('Применить настройки');
+    await reload();
+    expect(preview().querySelector('[data-kiku-stage="bubbles"]')).not.toBeNull();
+    await click('Другие темы');
+    expect(obs().searchParams.get('theme')).toBe('dark');
+    expect(obs().searchParams.get('channel')).toBe('replacement');
+    expect(obs().searchParams.get('layoutTemplate')).not.toBe('kikuChat');
+    expect(preview().querySelector('[data-kiku-stage]')).toBeNull();
+  });
+});

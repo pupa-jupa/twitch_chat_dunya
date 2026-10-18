@@ -1,0 +1,174 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ConfiguratorV2 } from './ConfiguratorV2';
+
+let root: Root;
+let container: HTMLDivElement;
+const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+const dialogDescriptors = Object.getOwnPropertyDescriptors(HTMLDialogElement.prototype);
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true; } },
+    close: { configurable: true, value(this: HTMLDialogElement) { this.open = false; } },
+  });
+  window.localStorage.clear();
+  window.history.replaceState({}, '', '/editor?theme=dark&channel=original&fontSize=22#preview');
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  window.localStorage.clear();
+  if (clipboardDescriptor) Object.defineProperty(navigator, 'clipboard', clipboardDescriptor);
+  else Reflect.deleteProperty(navigator, 'clipboard');
+  for (const name of ['showModal', 'close']) {
+    if (dialogDescriptors[name]) Object.defineProperty(HTMLDialogElement.prototype, name, dialogDescriptors[name]);
+    else Reflect.deleteProperty(HTMLDialogElement.prototype, name);
+  }
+  vi.clearAllTimers();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+function clipboard(value: unknown) {
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value });
+}
+
+function button(name: string) {
+  const match = [...container.querySelectorAll<HTMLButtonElement>('button')]
+    .find(element => (element.getAttribute('aria-label') ?? element.textContent?.trim()) === name);
+  if (!match) throw new Error(`Missing button: ${name}`);
+  return match;
+}
+
+async function click(name: string) { await act(async () => button(name).click()); }
+async function mount() { await act(async () => root.render(<ConfiguratorV2 onLaunchOverlay={() => {}} />)); }
+
+function textarea() { return container.querySelector<HTMLTextAreaElement>('textarea')!; }
+function obsInput() { return container.querySelector<HTMLInputElement>('[aria-label="URL для OBS Browser Source"]')!; }
+
+async function type(element: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  await act(async () => {
+    const prototype = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(element, value);
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+describe('editor transfer ownership', () => {
+  it.each(['resolved', 'rejected'] as const)('preserves a newer manual import when an earlier clipboard write is %s', async outcome => {
+    const write = deferred<void>();
+    clipboard({ writeText: () => write.promise, readText: async () => '{"channel":"clipboard_import"}' });
+    await mount();
+    await click('Копировать');
+    await click('OBS');
+    await click('Import JSON');
+    await type(textarea(), '{"channel":"manual_import"}');
+    await act(async () => {
+      if (outcome === 'resolved') write.resolve();
+      else write.reject(new Error('Late clipboard denial'));
+    });
+    expect(container.querySelector('dialog h2')!.textContent).toBe('Импорт JSON');
+    expect(textarea().readOnly).toBe(false);
+    expect(textarea().value).toBe('{"channel":"manual_import"}');
+    expect(container.querySelector('[role="status"]')).toBeNull();
+    await click('Применить настройки');
+    expect(new URL(obsInput().value).searchParams.get('channel')).toBe('manual_import');
+  });
+
+  it('keeps the latest URL in manual copy fallback when pending writes fail out of order', async () => {
+    const first = deferred<void>();
+    const second = deferred<void>();
+    const writes: string[] = [];
+    clipboard({ writeText: (text: string) => {
+      writes.push(text);
+      return writes.length === 1 ? first.promise : second.promise;
+    } });
+    await mount();
+    await click('Копировать');
+    await type(container.querySelector<HTMLInputElement>('[placeholder="например: xqc"]')!, 'latest');
+    await click('Копировать');
+    await act(async () => second.reject(new Error('Current write denied')));
+    const latestText = textarea().value;
+    expect(new URL(latestText).searchParams.get('channel')).toBe('latest');
+    expect(new URL(writes[0]).searchParams.get('channel')).toBe('original');
+    expect(new URL(writes[1]).searchParams.get('channel')).toBe('latest');
+    await act(async () => first.reject(new Error('Old write denied')));
+    expect(textarea().value).toBe(latestText);
+    expect(textarea().selectionStart).toBe(0);
+    expect(textarea().selectionEnd).toBe(latestText.length);
+  });
+
+  it.each(['resolved', 'rejected'] as const)('retains a newer successful JSON export when an old URL write is %s', async outcome => {
+    const oldWrite = deferred<void>();
+    const writes: string[] = [];
+    clipboard({ writeText: (text: string) => {
+      writes.push(text);
+      return writes.length === 1 ? oldWrite.promise : Promise.resolve();
+    } });
+    await mount();
+    await click('Копировать');
+    await click('OBS');
+    await click('Export JSON');
+    expect(JSON.parse(writes[1])).toMatchObject({ channel: 'original', fontSize: 22 });
+    expect(container.querySelector('[role="status"]')!.textContent).toBe('Экспорт JSON скопирован.');
+    await act(async () => {
+      if (outcome === 'resolved') oldWrite.resolve();
+      else oldWrite.reject(new Error('Late URL denial'));
+    });
+    expect(container.querySelector('dialog')).toBeNull();
+    expect(container.querySelector('[role="status"]')!.textContent).toBe('Экспорт JSON скопирован.');
+    await act(async () => vi.advanceTimersByTime(1800));
+    expect(container.querySelector('[role="status"]')).toBeNull();
+  });
+
+  it('does not reopen a transfer dialog after a newer import has been dismissed', async () => {
+    const oldWrite = deferred<void>();
+    clipboard({ writeText: () => oldWrite.promise, readText: async () => '{}' });
+    await mount();
+    await click('Копировать');
+    await click('OBS');
+    await click('Import JSON');
+    await click('Закрыть окно');
+    await act(async () => oldWrite.reject(new Error('Late write denied')));
+    expect(container.querySelector('dialog')).toBeNull();
+    expect(new URL(obsInput().value).searchParams.get('channel')).toBe('original');
+  });
+
+  it('does not schedule success feedback after an outstanding copy finishes on an unmounted editor', async () => {
+    const write = deferred<void>();
+    clipboard({ writeText: () => write.promise });
+    await mount();
+    await click('Копировать');
+    await act(async () => root.unmount());
+    expect(vi.getTimerCount()).toBe(0);
+    await act(async () => write.resolve());
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('selects the complete current OBS URL when the read-only field is clicked', async () => {
+    clipboard(undefined);
+    await mount();
+    const field = obsInput();
+    await act(async () => { field.focus(); field.setSelectionRange(3, 8); field.click(); });
+    expect(field.selectionStart).toBe(0);
+    expect(field.selectionEnd).toBe(field.value.length);
+    expect(new URL(field.value).searchParams.get('fontSize')).toBe('22');
+  });
+});

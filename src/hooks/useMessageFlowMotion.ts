@@ -55,6 +55,11 @@ export function useMessageFlowMotion(
     const shouldRetarget = !isInitialMeasurement && (layoutKeyChanged || revisionChanged);
     const durationMs = layoutKeyChanged ? options.entryDurationMs : options.layoutDurationMs;
 
+    if (options.reducedMotion) {
+      for (const animation of activeAnimationsRef.current.values()) animation.cancel();
+      activeAnimationsRef.current.clear();
+    }
+
     for (const [element, animation] of activeAnimationsRef.current) {
       if (!elementSet.has(element) && element.dataset.messageFlowState !== 'exiting') {
         animation.cancel();
