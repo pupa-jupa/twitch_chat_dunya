@@ -46,10 +46,13 @@ describe('Kiku natural body sizing', () => {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container); roots.push(root);
+    const measuredHeights: number[] = [];
     act(() => root.render(<KikuMessage message={message} config={DEFAULT_CONFIG}
+      onLayoutChange={() => measuredHeights.push(Number(container.querySelector('[data-kiku-layer="body"] foreignObject')?.getAttribute('height')))}
       kikuEditor={{ enabled: true, selectedTarget: 'body', onSelectTarget: () => {} }} onUpdateConfig={() => {}}>Hi</KikuMessage>));
     expect(observed?.classList.contains('kiku-message-content')).toBe(true);
     expect(Number(container.querySelector('[data-kiku-layer="body"] foreignObject')?.getAttribute('height'))).toBe(155);
+    expect(measuredHeights).toEqual([155]);
     expect(container.querySelector('[data-kiku-edit-target="body"] > rect')?.getAttribute('height')).toBe('155');
     const svg = container.querySelector('.kiku-message-vector')!;
     const scale = Number(container.querySelector('[data-kiku-body-lower-art]')?.getAttribute('data-kiku-scale-y'));
@@ -62,6 +65,7 @@ describe('Kiku natural body sizing', () => {
     expect(Number(container.querySelector('[data-kiku-layer="body"] foreignObject')?.getAttribute('height'))).toBe(39);
     expect(container.querySelector('[data-kiku-edit-target="body"] > rect')?.getAttribute('height')).toBe('39');
     expect(svg.getAttribute('viewBox')).toBe('270 323 430 110');
+    expect(measuredHeights).toEqual([155, 39]);
     expect(container.querySelector('[data-kiku-body-lower-art]')).toBeNull();
     act(() => root.unmount()); roots.pop();
     expect(disconnected).toBe(true);

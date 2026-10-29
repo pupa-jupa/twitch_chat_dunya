@@ -1,6 +1,7 @@
 import { isValidElement, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import messageBaseUrl from '../assets/kiku/kiku-message-base.svg';
 import messagePawsUrl from '../assets/kiku/kiku-message-paws.svg';
+import messageFlowersUrl from '../assets/kiku/kiku-message-flowers.svg';
 import type { ChatMessage, OverlayConfig } from '../types/chat';
 import type { KikuEditingProps } from '../utils/kikuComposition';
 import { KikuEditHandle } from './KikuEditHandle';
@@ -23,6 +24,7 @@ interface KikuTemplate {
   nameplate: { x: number; y: number; width: number; height: number };
   paw: KikuVectorCrop;
   marker: KikuVectorCrop;
+  flower: KikuVectorCrop;
 }
 
 const KIKU_TEMPLATES: Record<KikuTemplateLines, KikuTemplate> = {
@@ -33,6 +35,7 @@ const KIKU_TEMPLATES: Record<KikuTemplateLines, KikuTemplate> = {
     nameplate: { x: 312, y: 329, width: 78, height: 34 },
     paw: { x: 355, y: 329, width: 48, height: 47 },
     marker: { x: 270, y: 334, width: 45, height: 34 },
+    flower: { x: 610, y: 395, width: 90, height: 38 },
   },
   2: {
     viewBox: '270 442 430 128',
@@ -41,6 +44,7 @@ const KIKU_TEMPLATES: Record<KikuTemplateLines, KikuTemplate> = {
     nameplate: { x: 312, y: 447, width: 78, height: 34 },
     paw: { x: 355, y: 450, width: 48, height: 47 },
     marker: { x: 270, y: 454, width: 45, height: 34 },
+    flower: { x: 610, y: 532, width: 90, height: 38 },
   },
   3: {
     viewBox: '270 573 430 145',
@@ -49,6 +53,7 @@ const KIKU_TEMPLATES: Record<KikuTemplateLines, KikuTemplate> = {
     nameplate: { x: 312, y: 578, width: 78, height: 36 },
     paw: { x: 355, y: 582.68637, width: 48, height: 47 },
     marker: { x: 270, y: 584, width: 45, height: 34 },
+    flower: { x: 610, y: 681, width: 90, height: 37 },
   },
 };
 
@@ -177,9 +182,10 @@ interface Props extends KikuEditingProps {
   spamBadge?: ReactNode;
   children: ReactNode;
   isEmoteOnly?: boolean;
+  onLayoutChange?: () => void;
 }
 
-export function KikuMessage({ message, config, style, event, timestamp, spamBadge, children, isEmoteOnly = false, ...editing }: Props) {
+export function KikuMessage({ message, config, style, event, timestamp, spamBadge, children, isEmoteOnly = false, onLayoutChange, ...editing }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const role = roleClass(message);
@@ -211,6 +217,14 @@ export function KikuMessage({ message, config, style, event, timestamp, spamBadg
     return () => { active = false; observer?.disconnect(); };
   }, [config, message.message, event, timestamp, spamBadge, renderedEmoteSize]);
   const bodyHeight = Math.max(template.body.height, naturalBodyHeight);
+  const previousBodyHeightRef = useRef(bodyHeight);
+  useLayoutEffect(() => {
+    if (previousBodyHeightRef.current === bodyHeight) return;
+    previousBodyHeightRef.current = bodyHeight;
+    // Inform the parent in the same layout commit. Waiting for a sibling's
+    // ResizeObserver can expose its obsolete FLIP translation for one frame.
+    onLayoutChange?.();
+  }, [bodyHeight, onLayoutChange]);
   const bodyScaleY = bodyHeight / template.body.height;
   const extraHeight = Math.ceil((template.artwork.y + template.artwork.height - template.body.y) * (bodyScaleY - 1));
   const artworkHeight = template.artwork.height + extraHeight;
@@ -227,6 +241,11 @@ export function KikuMessage({ message, config, style, event, timestamp, spamBadg
   const body = { ...template.body, x: template.body.x + config.kikuBodyOffsetX, y: template.body.y + config.kikuBodyOffsetY };
   const marker = { ...template.marker, x: template.marker.x + config.kikuRoleMarkerOffsetX, y: template.marker.y + config.kikuRoleMarkerOffsetY };
   const paw = { ...template.paw, x: template.paw.x + nameplateDecorationShift + config.kikuPawOffsetX, y: template.paw.y + config.kikuPawOffsetY };
+  const flower = { ...template.flower,
+    x: template.flower.x + config.kikuBodyOffsetX + config.kikuFlowerOffsetX,
+    y: template.body.y + (template.flower.y - template.body.y) * bodyScaleY + config.kikuBodyOffsetY + config.kikuFlowerOffsetY,
+    height: template.flower.height * bodyScaleY,
+  };
   const glow = config.textGlowIntensity;
   const textShadow = glow === 0 ? 'none' : `0 0 ${3 * glow}px currentColor, 0 0 ${7 * glow}px currentColor, 0 1px 2px rgba(137,132,184,.52)`;
   const nameShadow = glow === 0 ? 'none' : `0 0 ${3 * glow}px currentColor, 0 0 ${6 * glow}px currentColor`;
@@ -249,6 +268,9 @@ export function KikuMessage({ message, config, style, event, timestamp, spamBadg
     </g>
   </>;
   const bodyArtwork = renderBodyArtwork(artwork, true);
+  const flowerArtwork = <g transform={`translate(0 ${template.body.y}) scale(1 ${bodyScaleY}) translate(0 ${-template.body.y})`}>
+    <image href={buildKikuSvgViewUrl(messageFlowersUrl, template.artwork)} {...template.artwork} opacity={config.kikuDecorationOpacity / 100} />
+  </g>;
   const bodyMaskArtwork = renderBodyArtwork(<image href={baseArtworkUrl}
     {...template.artwork} mask={`url(#${artworkMaskId})`} opacity={config.kikuDecorationOpacity / 100} />, false);
   const renderRoleArtwork = (maskOnly: boolean) => <svg
@@ -268,6 +290,9 @@ export function KikuMessage({ message, config, style, event, timestamp, spamBadg
     body: <>
       <g transform={`translate(${config.kikuBodyOffsetX} ${config.kikuBodyOffsetY})`}>
         {bodyArtwork}
+        <g className="kiku-message-flower" transform={`translate(${config.kikuFlowerOffsetX} ${config.kikuFlowerOffsetY})`} aria-hidden="true">
+          {flowerArtwork}
+        </g>
         {shimmer(bodyShimmerMaskId, { ...template.artwork, height: artworkHeight })}
       </g>
       <foreignObject {...body} height={bodyHeight}>
@@ -351,6 +376,7 @@ export function KikuMessage({ message, config, style, event, timestamp, spamBadg
     { target: 'nameplate', bounds: nameplate },
     { target: 'roleMarker', bounds: marker },
     { target: 'paw', bounds: paw },
+    { target: 'flower', bounds: flower },
   ] as const)
     .slice().sort((a, b) => Number(a.target === editing.kikuEditor?.selectedTarget) - Number(b.target === editing.kikuEditor?.selectedTarget));
 
@@ -386,7 +412,10 @@ export function KikuMessage({ message, config, style, event, timestamp, spamBadg
           </>}
           {showShimmer && <>
             <linearGradient id={shimmerFillId}><stop offset="0" stopColor="#fff" stopOpacity="0" /><stop offset=".5" stopColor="#fff" stopOpacity=".3" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></linearGradient>
-            <mask id={bodyShimmerMaskId} mask-type="alpha" maskUnits="userSpaceOnUse" {...template.artwork} height={artworkHeight}>{bodyMaskArtwork}</mask>
+            <mask id={bodyShimmerMaskId} mask-type="alpha" maskUnits="userSpaceOnUse" {...template.artwork} height={artworkHeight}>
+              {bodyMaskArtwork}
+              <g transform={`translate(${config.kikuFlowerOffsetX} ${config.kikuFlowerOffsetY})`}>{flowerArtwork}</g>
+            </mask>
             <mask id={nameShimmerMaskId} mask-type="alpha" maskUnits="userSpaceOnUse" x={nameplateSurfaceX} y={nameplateSurfaceY} width={nameplateSurfaceWidth} height={KIKU_NAMEPLATE_SURFACE_HEIGHT}>
               <rect x={nameplateSurfaceX} y={nameplateSurfaceY} width={nameplateSurfaceWidth} height={KIKU_NAMEPLATE_SURFACE_HEIGHT} rx="6" fill="white" />
             </mask>

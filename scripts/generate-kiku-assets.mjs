@@ -3,11 +3,20 @@ import {
   extractSvgDocument,
   findElementMarkupByAttribute,
   retainElementsByReferences,
+  removeElementsByReferences,
 } from './kiku-svg-extractor.mjs';
 
 const sourceUrl = new URL('../src/assets/kiku/kiku-message-vectors.svg', import.meta.url);
 const outputBaseUrl = new URL('../src/assets/kiku/kiku-message-base.svg', import.meta.url);
 const outputPawsUrl = new URL('../src/assets/kiku/kiku-message-paws.svg', import.meta.url);
+const outputFlowersUrl = new URL('../src/assets/kiku/kiku-message-flowers.svg', import.meta.url);
+// The lower-right ornament consists of leaves/stems plus two blossoms per
+// template. Keep their original ancestors so Illustrator blend opacity survives.
+const flowerClipIds = [
+  'clip_195', 'clip_208', 'clip_241', 'clip_245', 'clip_306', 'clip_310', 'clip_311', 'clip_317', 'clip_321', 'clip_322',
+  'clip_248', 'clip_257', 'clip_260', 'clip_263', 'clip_349', 'clip_351', 'clip_352', 'clip_358', 'clip_360', 'clip_361',
+  'clip_266', 'clip_275', 'clip_278', 'clip_283', 'clip_367', 'clip_369', 'clip_370', 'clip_376', 'clip_378', 'clip_379',
+];
 
 const originalNameplateClipIds = [
   'clip_124', 'clip_128', 'clip_130',
@@ -43,12 +52,14 @@ const pawLayer = retainElementsByReferences(chatLayer, { clipIds: ['clip_286'] }
 const baseStyle = `<style>${baseHiddenSelectors.join(',')}{display:none!important}</style>`;
 const pawSelectorsWithDescendants = pawVisibleSelectors.flatMap(selector => [selector, `${selector} *`]);
 const pawStyle = `<style>svg&gt;:not(defs):not(style){visibility:hidden!important}defs,defs *,${pawSelectorsWithDescendants.join(',')}{visibility:visible!important}</style>`;
-const baseOutput = extractSvgDocument(source, chatLayer).replace('<defs>', `${baseStyle}<defs>`);
+const baseOutput = extractSvgDocument(source, removeElementsByReferences(chatLayer, { clipIds: flowerClipIds })).replace('<defs>', `${baseStyle}<defs>`);
 const pawOutput = extractSvgDocument(source, pawLayer).replace('<defs>', `${pawStyle}<defs>`);
+const flowerOutput = extractSvgDocument(source, retainElementsByReferences(chatLayer, { clipIds: flowerClipIds }));
 
 await writeFile(outputBaseUrl, baseOutput, 'utf8');
 await writeFile(outputPawsUrl, pawOutput, 'utf8');
+await writeFile(outputFlowersUrl, flowerOutput, 'utf8');
 
 const sourceBytes = Buffer.byteLength(source);
-const outputBytes = Buffer.byteLength(baseOutput) + Buffer.byteLength(pawOutput);
+const outputBytes = Buffer.byteLength(baseOutput) + Buffer.byteLength(pawOutput) + Buffer.byteLength(flowerOutput);
 process.stdout.write(`Kiku SVG assets: ${sourceBytes} source bytes -> ${outputBytes} optimized bytes\n`);

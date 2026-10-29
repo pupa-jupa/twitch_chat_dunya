@@ -36,6 +36,11 @@ const button = (name: string) => [...container.querySelectorAll<HTMLButtonElemen
 const order = () => [...container.querySelectorAll('[data-layer-id]')].map(item => item.getAttribute('data-layer-id'));
 
 describe('Kiku layer controls', () => {
+  it('identifies the message layer when its flower is selected independently', async () => {
+    await act(async () => root.render(<KikuLayerPanel scope="card" config={DEFAULT_CONFIG} onUpdate={() => {}} selectedTarget="flower" editing />));
+    expect(button('Выбрать слой: Плашка сообщения').getAttribute('aria-pressed')).toBe('true');
+    expect(container.querySelector('[data-selected="true"]')?.getAttribute('data-layer-id')).toBe('body');
+  });
   it('explains front-to-back order and links selection to the preview editor', async () => {
     await act(async () => root.render(<Harness />));
     expect(order()).toEqual(['roleMarker', 'paw', 'nameplate', 'body']);

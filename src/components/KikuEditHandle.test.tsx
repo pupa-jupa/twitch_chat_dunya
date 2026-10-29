@@ -175,6 +175,25 @@ describe('Kiku editing handle pointer coordinates', () => {
 });
 
 describe('Kiku editing handle pointer lifecycle', () => {
+  it('announces drag visibility only for the captured pointer and restores it on release', async () => {
+    const dragging: boolean[] = [];
+    await render({ kikuEditor: { ...props.kikuEditor!, onDragChange: value => dragging.push(value) } });
+    await pointer('pointerdown');
+    expect(handle().classList.contains('is-dragging')).toBe(true);
+    expect(dragging).toEqual([true]);
+    await pointer('pointerup', 8);
+    expect(dragging).toEqual([true]);
+    await pointer('pointerup', 7);
+    expect(handle().classList.contains('is-dragging')).toBe(false);
+    expect(dragging).toEqual([true, false]);
+  });
+
+  it('hides other handles only while another handle is dragging', async () => {
+    await render({ kikuEditor: { ...props.kikuEditor!, dragging: true } });
+    expect(handle().classList.contains('is-drag-hidden')).toBe(true);
+    await render({ kikuEditor: { ...props.kikuEditor!, dragging: false } });
+    expect(handle().classList.contains('is-drag-hidden')).toBe(false);
+  });
   it.each([1, 2])('ignores mouse button %i', async button => {
     await render();
     expect((await pointer('pointerdown', 7, 100, 200, button)).defaultPrevented).toBe(false);

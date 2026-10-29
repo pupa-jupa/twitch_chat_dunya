@@ -7,6 +7,14 @@ import { resolveEffectiveOverlayConfig } from './kikuPreset';
 import * as composition from './kikuComposition';
 
 describe('Kiku editable composition coordinates', () => {
+  it('supports an independent flower offset without changing the message or paw', () => {
+    expect(composition.KIKU_EDIT_TARGETS.some(target => target.id === 'flower')).toBe(true);
+    expect(composition.getKikuTargetPatch(DEFAULT_CONFIG, 'flower', 35, -12)).toEqual({ kikuFlowerOffsetX: 35, kikuFlowerOffsetY: -12 });
+    const config = normalizeOverlayConfig({ theme: 'kiku', kikuFlowerOffsetX: 999, kikuFlowerOffsetY: -12 });
+    expect(config).toMatchObject({ kikuFlowerOffsetX: 200, kikuFlowerOffsetY: -12, kikuBodyOffsetX: 0, kikuPawOffsetY: 0 });
+    expect(parseConfigFromSearch(new URL(buildOverlayUrl('file:///C:/OBS/index.html', config)).search))
+      .toMatchObject({ kikuFlowerOffsetX: 200, kikuFlowerOffsetY: -12 });
+  });
   it('captures one pointer and stops updating on cancel or cleanup', () => {
     const events = new EventTarget();
     const patches: unknown[] = [];

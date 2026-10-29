@@ -16,6 +16,7 @@
 | `src/assets/kiku/kiku-message-vectors.svg` | Source для производных SVG | Генератор и asset tests |
 | `src/assets/kiku/kiku-message-base.svg` | Основная графика карточек | `KikuMessage.tsx` |
 | `src/assets/kiku/kiku-message-paws.svg` | Графика лапок | `KikuMessage.tsx` |
+| `src/assets/kiku/kiku-message-flowers.svg` | Нижние правые цветочки с листьями и стеблем | `KikuMessage.tsx` |
 
 Обычные bubble presets `cozyMug`, `neutralLinen`, `vibeWave`, `botanicalLeaf` рисуются CSS. `BunnyEars.tsx` рисует декорацию inline SVG без отдельного raster asset.
 
@@ -56,13 +57,13 @@ npm test -- src/utils/kikuSvgExtraction.test.ts src/utils/kikuAssets.test.ts
 npm run build
 ```
 
-`scripts/generate-kiku-assets.mjs` читает message source SVG, находит слой `inkscape:label="ЧАТ"` и перезаписывает base/paws SVG. Clip/mask IDs и signatures Illustrator transforms зафиксированы в скрипте; новый source export может потребовать изменения селекторов.
+`scripts/generate-kiku-assets.mjs` читает message source SVG, находит слой `inkscape:label="ЧАТ"` и перезаписывает base/paws/flowers SVG. Clip/mask IDs и signatures Illustrator transforms зафиксированы в скрипте; новый source export может потребовать изменения селекторов. Цветочки выделяются по 30 clip-группам трёх шаблонов, включая листья, стебли и свечение. Эти группы удаляются из base перед сбором defs, а flowers сохраняет их исходных предков и blend-атрибуты.
 
 `scripts/kiku-svg-extractor.mjs` сохраняет выбранные blend-группы и необходимые defs, проходя зависимости `url(#id)` и `href="#id"` транзитивно. Геометрия retained artwork не упрощается. Base скрывает исходные nameplates, лапки и часть контуров CSS-селекторами; paws сохраняет исходную группу и делает видимой графику лапок.
 
 Компоненты используют внешние SVG `<image>` ресурсы. React добавляет динамический текст, роли, маски и сегменты плашки поверх artwork. Width плашки меняет композицию частей; длинный текст может разбиваться на карточки. Большой source SVG не переписывается в браузере.
 
-При инвентаризации генерация в памяти точно совпала с сохранёнными SVG: source 286 465 байт, base 208 444, paws 74 289, сумма outputs 282 733. Это размеры проверенного набора, не ограничение для будущего. Asset tests проверяют структуру и наличие; критерии визуальной совместимости нового экспорта: [проверка](../CODING_STANDARDS.md#проверка).
+После выделения цветочков 29 октября 2026 года source содержит 286 465 байт, base — 149 658, paws — 74 289, flowers — 60 114; сумма outputs — 284 061. Исходник не изменён. Браузерное сравнение до/после для трёх шаблонов и ширин имени 60/78/180 px даёт максимальную разницу 1 уровень RGB; семь из девяти изображений совпадают полностью. Это результаты конкретной матрицы, не ограничение для будущих файлов. Asset tests проверяют структуру и наличие; критерии визуальной совместимости нового экспорта: [проверка](../CODING_STANDARDS.md#проверка).
 
 ## Исторические операции с исходниками
 

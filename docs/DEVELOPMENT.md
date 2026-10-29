@@ -28,7 +28,7 @@ npm ci
 | `npm run check:build` | Проверяет, что `dist` содержит только `index.html` со встроенными JS/CSS и без локальных внешних ресурсов |
 | `npm run check` | Запускает тесты, затем build с проверкой TypeScript |
 | `npm run preview -- --host 127.0.0.1` | Обслуживает готовую production-сборку по HTTP |
-| `npm run generate:kiku-assets` | Перегенерирует две SVG карточек из Kiku source SVG |
+| `npm run generate:kiku-assets` | Перегенерирует три SVG карточек: base, paws и flowers из Kiku source SVG |
 | `npm run docs:config` | Обновляет справочник конфигурации из TypeScript schema/defaults |
 | `npm run docs:config -- --check` | Проверяет актуальность справочника без изменения файла |
 

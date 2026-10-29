@@ -24,7 +24,9 @@ export function KikuLayerPanel({ scope, config, selectedTarget, editing, onUpdat
   const order = getKikuLayerOrder(scope, config[field]);
   const metadata = scope === 'card' ? KIKU_CARD_LAYERS : KIKU_SCENE_LAYERS;
   const label = (id: KikuLayerId) => metadata.find(layer => layer.id === id)!.label;
-  const selectedIndex = order.indexOf(selectedTarget);
+  // The flower is independently positioned inside the atomic message layer.
+  const selectedLayer = selectedTarget === 'flower' ? 'body' : selectedTarget;
+  const selectedIndex = order.indexOf(selectedLayer);
   const title = scope === 'card' ? 'Слои карточки' : 'Слои сцены';
   const select = (id: KikuLayerId) => {
     onSelectTarget?.(id);
@@ -42,9 +44,9 @@ export function KikuLayerPanel({ scope, config, selectedTarget, editing, onUpdat
     <p className="kiku-control-hint">Выше в списке — ближе к зрителю. Выберите слой, чтобы выделить его в превью.</p>
     <div className="kiku-layer-depth">Передний план <span aria-hidden="true">↑</span></div>
     <ol className="kiku-layer-list" aria-label={title}>
-      {order.map((id, index) => <li key={id} data-layer-id={id} data-selected={id === selectedTarget}>
+      {order.map((id, index) => <li key={id} data-layer-id={id} data-selected={id === selectedLayer}>
         <button type="button" className="kiku-layer-select" aria-label={`Выбрать слой: ${label(id)}`}
-          aria-pressed={id === selectedTarget} onClick={() => select(id)}
+          aria-pressed={id === selectedLayer} onClick={() => select(id)}
           onKeyDown={event => {
             if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
               event.preventDefault();
@@ -62,8 +64,8 @@ export function KikuLayerPanel({ scope, config, selectedTarget, editing, onUpdat
     </ol>
     <div className="kiku-layer-depth">Задний план <span aria-hidden="true">↓</span></div>
     <div className="kiku-actions-row kiku-layer-actions">
-      <button type="button" disabled={selectedIndex <= 0} onClick={() => move(selectedTarget, 'front')}>На передний план</button>
-      <button type="button" disabled={selectedIndex < 0 || selectedIndex === order.length - 1} onClick={() => move(selectedTarget, 'back')}>На задний план</button>
+      <button type="button" disabled={selectedIndex <= 0} onClick={() => move(selectedLayer, 'front')}>На передний план</button>
+      <button type="button" disabled={selectedIndex < 0 || selectedIndex === order.length - 1} onClick={() => move(selectedLayer, 'back')}>На задний план</button>
       <button type="button" onClick={() => {
         onUpdate(field, normalizeKikuLayerOrder(scope, undefined));
         setAnnouncement(`${title}: восстановлен исходный порядок. Координаты сохранены.`);

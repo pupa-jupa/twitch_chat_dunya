@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import type { OverlayConfig } from '../types/chat';
 import { KIKU_EDIT_TARGETS, getKikuTargetOffsets, getKikuTargetPatch, startKikuCompositionDrag, type KikuEditingProps, type KikuEditTarget, type KikuScreenMatrix } from '../utils/kikuComposition';
 import './kikuEditor.css';
@@ -14,6 +14,14 @@ interface Props extends KikuEditingProps {
 export function KikuEditHandle({ config, target, bounds, coordinateRef, sourceSize, kikuEditor, onUpdateConfig, previewScale = 1 }: Props) {
   const stopRef = useRef<(() => void) | null>(null);
   const pointerIdRef = useRef<number | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const dragChangeRef = useRef(kikuEditor?.onDragChange);
+  dragChangeRef.current = kikuEditor?.onDragChange;
+  const finishDrag = useCallback(() => {
+    pointerIdRef.current = null;
+    setDragging(false);
+    dragChangeRef.current?.(false);
+  }, []);
   const stop = useCallback(() => { pointerIdRef.current = null; stopRef.current?.(); stopRef.current = null; }, []);
   const enabled = Boolean(kikuEditor?.enabled && onUpdateConfig);
   useEffect(() => stop, [stop, enabled, target]);
@@ -33,7 +41,9 @@ export function KikuEditHandle({ config, target, bounds, coordinateRef, sourceSi
       matrix = { a: rect.width / sourceSize.width, b: 0, c: 0, d: rect.height / sourceSize.height };
     }
     pointerIdRef.current = event.pointerId;
-    stopRef.current = startKikuCompositionDrag(window, event.currentTarget, event, matrix ?? { a: previewScale, b: 0, c: 0, d: previewScale }, config, target, onUpdateConfig!);
+    stopRef.current = startKikuCompositionDrag(window, event.currentTarget, event, matrix ?? { a: previewScale, b: 0, c: 0, d: previewScale }, config, target, onUpdateConfig!, finishDrag);
+    setDragging(true);
+    dragChangeRef.current?.(true);
   };
   const onKeyDown = (event: KeyboardEvent<SVGGElement | HTMLButtonElement>) => {
     const delta = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, number[]>)[event.key];
@@ -49,9 +59,10 @@ export function KikuEditHandle({ config, target, bounds, coordinateRef, sourceSi
     if (event.pointerId === pointerIdRef.current) stop();
   };
   const shared = { 'data-kiku-edit-target': target, 'aria-label': metadata.label, 'aria-pressed': selected, onPointerDown, onKeyDown, onLostPointerCapture };
-  if (sourceSize) return <button type="button" {...shared} className={`kiku-edit-html-handle ${selected ? 'is-selected' : ''}`}>{metadata.label} ↔</button>;
+  const stateClasses = `${selected ? ' is-selected' : ''}${dragging ? ' is-dragging' : ''}${kikuEditor?.dragging && !dragging ? ' is-drag-hidden' : ''}`;
+  if (sourceSize) return <button type="button" {...shared} className={`kiku-edit-html-handle${stateClasses}`}>{metadata.label} ↔</button>;
   return (
-    <g {...shared} role="button" tabIndex={0} className={`kiku-edit-svg-handle ${selected ? 'is-selected' : ''}`}>
+    <g {...shared} role="button" tabIndex={0} className={`kiku-edit-svg-handle${stateClasses}`}>
       <title>{`${metadata.label}: перетащите или используйте стрелки; Shift — 10 единиц`}</title>
       <rect {...bounds} rx="4" fill="transparent" pointerEvents="stroke" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
       <rect x={bounds.x} y={bounds.y} width="10" height="10" rx="2" className="kiku-edit-grip" />

@@ -1,6 +1,7 @@
 .kiku-edit-svg-handle { pointer-events: all; cursor: grab; touch-action: none; outline: none; stroke: #39b7db; }
 .kiku-edit-svg-handle.is-selected, .kiku-edit-svg-handle:focus { stroke: #f1be59; }
 .kiku-edit-svg-handle:active { cursor: grabbing; }
+.kiku-edit-svg-handle.is-drag-hidden, .kiku-edit-html-handle.is-drag-hidden { visibility: hidden; pointer-events: none; }
 .kiku-edit-grip { fill: #39b7db; }
 .kiku-edit-svg-handle.is-selected .kiku-edit-grip, .kiku-edit-svg-handle:focus .kiku-edit-grip { fill: #f1be59; }
 .kiku-edit-html-handle { position: absolute; top: 0; left: 0; z-index: 20; pointer-events: auto; touch-action: none; cursor: grab; border: 1px solid #39b7db; border-radius: 4px; padding: 4px 8px; background: #0b1425e6; color: #fff; font: 12px sans-serif; }

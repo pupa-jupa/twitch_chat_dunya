@@ -136,6 +136,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
   const [previewBg, setPreviewBg] = useState<PreviewBg>('checker');
   const [previewZoom, setPreviewZoom] = useState(100);
   const [kikuEditing, setKikuEditing] = useState(false);
+  const [kikuDragging, setKikuDragging] = useState(false);
   const [kikuEditTarget, setKikuEditTarget] = useState<KikuEditTarget>('chat');
   const [demoMessages, setDemoMessages] = useState<ChatMessage[]>(DEMO_MESSAGES);
   const [simRunning, setSimRunning] = useState(true);
@@ -219,7 +220,9 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
     enabled: isKiku && kikuEditing,
     selectedTarget: kikuEditTarget,
     onSelectTarget: setKikuEditTarget,
-  }), [isKiku, kikuEditing, kikuEditTarget]);
+    dragging: kikuDragging,
+    onDragChange: setKikuDragging,
+  }), [isKiku, kikuEditing, kikuEditTarget, kikuDragging]);
   const previewConfig = kikuEditor.enabled ? { ...effectiveConfig, hideAfter: 0 } : effectiveConfig;
   const scale = usePreviewScale(previewContainerRef, effectiveConfig.previewCanvasWidth, effectiveConfig.previewCanvasHeight);
   const previewDisplay = getPreviewDisplayDimensions(

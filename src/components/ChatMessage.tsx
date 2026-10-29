@@ -703,7 +703,7 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
       flexShrink: 0,
       animation: hiding
         ? (animOut ? `${animOut} ${duration} ${timing} forwards` : 'none')
-        : entered && animIn ? `${animIn} ${duration} ${timing} both` : 'none',
+        : entered && animIn ? `${config.animationIn === 'slideUp' ? 'chatFadeIn' : animIn} ${duration} ${timing} both` : 'none',
       opacity: entered ? 1 : 0,
     };
 
@@ -749,6 +749,7 @@ function ChatMessageItemComponent({ message, config, onUpdateConfig, onFlowLayou
               event={isFirst ? eventLabelNode : undefined}
               timestamp={isLast ? timestampNode : undefined}
               spamBadge={isLast ? spamBadgeNode : undefined}
+              onLayoutChange={() => onFlowLayoutChange?.(enterDurationMs)}
             >
               {renderBodyContent(chunk, chunkMessage, config, chunkFlags, isFirst)}
             </KikuMessage>

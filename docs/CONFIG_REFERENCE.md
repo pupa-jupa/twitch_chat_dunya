@@ -1,6 +1,6 @@
 # Справочник конфигурации оверлея
 
-Полный контракт настроек: 185 полей из `OverlayConfig` и их значения из `DEFAULT_CONFIG`. Таблица автоматически строится из [src/types/chat.ts](../src/types/chat.ts); актуализация: `npm run docs:config`, проверка: `npm run docs:config -- --check`. Меняйте источник, затем пересоздавайте этот файл.
+Полный контракт настроек: 187 полей из `OverlayConfig` и их значения из `DEFAULT_CONFIG`. Таблица автоматически строится из [src/types/chat.ts](../src/types/chat.ts); актуализация: `npm run docs:config`, проверка: `npm run docs:config -- --check`. Меняйте источник, затем пересоздавайте этот файл.
 
 ## Передача и приоритет
 
@@ -69,6 +69,8 @@ JSON импортируется как частичное обновление �
 | `kikuRoleMarkerOffsetY` | `number` | `0` |
 | `kikuPawOffsetX` | `number` | `0` |
 | `kikuPawOffsetY` | `number` | `0` |
+| `kikuFlowerOffsetX` | `number` | `0` |
+| `kikuFlowerOffsetY` | `number` | `0` |
 | `fontSize` | `number` | `16` |
 | `fontFamily` | `string` | `'Inter'` |
 | `fontWeight` | `string` | `'500'` |

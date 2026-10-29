@@ -1,11 +1,13 @@
 import type { OverlayConfig } from '../types/chat';
 
-export type KikuEditTarget = 'frame' | 'chat' | 'nameplate' | 'body' | 'roleMarker' | 'paw';
+export type KikuEditTarget = 'frame' | 'chat' | 'nameplate' | 'body' | 'roleMarker' | 'paw' | 'flower';
 type OffsetKey = Extract<keyof OverlayConfig, `kiku${string}Offset${'X' | 'Y'}`>;
 export interface KikuCompositionEditor {
   enabled: boolean;
   selectedTarget: KikuEditTarget | null;
   onSelectTarget: (target: KikuEditTarget) => void;
+  dragging?: boolean;
+  onDragChange?: (dragging: boolean) => void;
 }
 export interface KikuEditingProps {
   kikuEditor?: KikuCompositionEditor;
@@ -20,6 +22,7 @@ export const KIKU_EDIT_TARGETS: ReadonlyArray<{ id: KikuEditTarget; label: strin
   { id: 'body', label: 'Плашка сообщения', xKey: 'kikuBodyOffsetX', yKey: 'kikuBodyOffsetY', limit: 200 },
   { id: 'roleMarker', label: 'Значок роли', xKey: 'kikuRoleMarkerOffsetX', yKey: 'kikuRoleMarkerOffsetY', limit: 200 },
   { id: 'paw', label: 'Лапка', xKey: 'kikuPawOffsetX', yKey: 'kikuPawOffsetY', limit: 200 },
+  { id: 'flower', label: 'Цветочек', xKey: 'kikuFlowerOffsetX', yKey: 'kikuFlowerOffsetY', limit: 200 },
 ];
 
 export function getKikuTargetOffsets(config: OverlayConfig, target: KikuEditTarget): { x: number; y: number } {
@@ -61,6 +64,7 @@ export function startKikuCompositionDrag(
   config: OverlayConfig,
   target: KikuEditTarget,
   onUpdate: (patch: Partial<OverlayConfig>) => void,
+  onStop?: () => void,
 ): () => void {
   activeCompositionDrag?.();
   const base = getKikuTargetOffsets(config, target);
@@ -79,6 +83,7 @@ export function startKikuCompositionDrag(
     events.removeEventListener('pointerup', end);
     events.removeEventListener('pointercancel', end);
     try { if (owner.hasPointerCapture(start.pointerId)) owner.releasePointerCapture(start.pointerId); } catch { /* Owner may have been detached. */ }
+    onStop?.();
   };
   const end: EventListener = event => { if ((event as PointerEvent).pointerId === start.pointerId) stop(); };
   owner.setPointerCapture(start.pointerId);

@@ -110,7 +110,7 @@ export function QuickSettingsPanel({ view, config, onUpdate }: Props) {
         </>}
         <Field label="Появление"><Select value={config.animationIn} onChange={value => onUpdate('animationIn', value)} options={[
           { value: 'none', label: 'Нет' }, { value: 'fadeIn', label: 'Проявление' }, { value: 'slideLeft', label: 'Слева' },
-          { value: 'slideRight', label: 'Справа' }, { value: 'slideUp', label: 'Снизу' }, { value: 'popIn', label: 'Увеличение' }, { value: 'bounceIn', label: 'Пружина' },
+          { value: 'slideRight', label: 'Справа' }, { value: 'slideUp', label: isKiku ? 'По направлению потока' : 'Снизу' }, { value: 'popIn', label: 'Увеличение' }, { value: 'bounceIn', label: 'Пружина' },
         ]} /></Field>
         <Field label="Исчезновение"><Select value={config.animationOut} onChange={value => onUpdate('animationOut', value)} options={[
           { value: 'none', label: 'Нет' }, { value: 'fadeOut', label: 'Затухание' }, { value: 'slideOutLeft', label: 'Влево' },

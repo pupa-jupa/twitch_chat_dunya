@@ -70,6 +70,7 @@ const NUMBER_LIMITS: Partial<Record<NumberKey, readonly [number, number, boolean
   kikuBodyOffsetX: [-200, 200], kikuBodyOffsetY: [-200, 200],
   kikuRoleMarkerOffsetX: [-200, 200], kikuRoleMarkerOffsetY: [-200, 200],
   kikuPawOffsetX: [-200, 200], kikuPawOffsetY: [-200, 200],
+  kikuFlowerOffsetX: [-200, 200], kikuFlowerOffsetY: [-200, 200],
 };
 
 const COLOR_KEYS = new Set<StringKey>([

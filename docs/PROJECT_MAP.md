@@ -47,7 +47,7 @@ flowchart TD
 | Интерфейс | `ConfiguratorV2.tsx`, `ConfiguratorControls.tsx`, `KikuSettingsPanel.tsx`, `QuickSettingsPanel.tsx`, `index.css` | Общие вкладки, единая Kiku-страница, сводные цвета/эффекты с общей конфигурацией, контролы, превью, диалоги JSON/clipboard |
 | Композиция и стиль | `overlayConfigTools.ts`, `messageStyleEngine.ts` | Профили сцен, стилевые пакеты, якорь, рамку, читаемость, оформление карточки |
 | Графика | `chatSkinAssets.ts`, `BunnyEars.tsx` | Пакеты картинок, URL декораций, стили размещения и зеркальность |
-| Kiku | `kikuPreset.ts`, `kikuComposition.ts`, `KikuEditHandle.tsx`, `KikuStage.tsx`, `KikuFrame.tsx`, `KikuMessage.tsx`, `kikuEditor.css` | Совместимые настройки, три сцены, 12 координат, контуры редактирования и продолжение длинного сообщения |
+| Kiku | `kikuPreset.ts`, `kikuComposition.ts`, `KikuEditHandle.tsx`, `KikuStage.tsx`, `KikuFrame.tsx`, `KikuMessage.tsx`, `kikuEditor.css` | Совместимые настройки, три сцены, 14 координат, контуры редактирования и продолжение длинного сообщения |
 | Twitch | `twitchIrc.ts`, `twitchChatClient.ts`, `useTwitchChat.ts` | Разбор команд/тегов, события, соединение, модерацию, retry и адаптер React |
 | Поток сообщений | `ChatOverlay.tsx` | Сворачивание, приоритет, направление, рамку и передачу карточкам |
 | Одна карточка | `ChatMessage.tsx` | Текст/эмоуты, роли, события, время жизни, анимацию и частицы |
@@ -60,7 +60,7 @@ flowchart TD
 
 ## Путь конфигурации
 
-`OverlayConfig` содержит 185 полей. Общий контракт и defaults перечислены в [CONFIG_REFERENCE.md](CONFIG_REFERENCE.md), автоматически получаемом из типов. Словарь в [GLOSSARY.md](../GLOSSARY.md) отделяет тему, сцену, стилевой пакет, ассеты и готовое сочетание.
+`OverlayConfig` содержит 187 полей. Общий контракт и defaults перечислены в [CONFIG_REFERENCE.md](CONFIG_REFERENCE.md), автоматически получаемом из типов. Словарь в [GLOSSARY.md](../GLOSSARY.md) отделяет тему, сцену, стилевой пакет, ассеты и готовое сочетание.
 
 В оверлее `parseConfigFromSearch` сначала проверяет селекторы и разворачивает пресеты: defaults → theme → sceneProfile → stylePack → visualAssetPack → messageStylePreset. Затем применяются явные поля URL через нормализатор. Последним `resolveEffectiveOverlayConfig` фиксирует совместимое оформление Kiku.
 
@@ -128,7 +128,7 @@ Vite + `vite-plugin-singlefile` включают код, стили, импор�
 
 ## Доработка Kiku 7 октября
 
-`KikuSettingsPanel` собирает поддерживаемые настройки на одной странице, а `ConfiguratorControls` содержит общие элементы ввода. `kikuComposition` владеет шестью целями и двенадцатью offset-полями, их ограничениями и преобразованием screen delta через обратную матрицу. `KikuEditHandle` управляет pointer capture, клавиатурным шагом и cleanup. Frame target существует только в transparent; room frame остаётся частью WebP.
+`KikuSettingsPanel` собирает поддерживаемые настройки на одной странице, а `ConfiguratorControls` содержит общие элементы ввода. `kikuComposition` владеет семью целями и четырнадцатью offset-полями, их ограничениями и преобразованием screen delta через обратную матрицу. Цветочек имеет дополнительное смещение относительно сообщения и остаётся внутри его атомарного слоя. `KikuEditHandle` управляет pointer capture, клавиатурным шагом, cleanup и видимостью остальных контуров во время drag. Frame target существует только в transparent; room frame остаётся частью WebP.
 
 `kikuLayers` нормализует две перестановки: четыре слоя карточки и два слоя прозрачной сцены. `KikuLayerPanel` показывает передний план первым, связывает выбор с контуром и меняет только порядок. SVG renderer разворачивает копию порядка для painter order; каждый слой содержит свои изображение и текст. Редакторские контуры всегда рисуются после artwork, выбранный контур — последним.
 

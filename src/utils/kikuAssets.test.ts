@@ -42,6 +42,7 @@ describe('Kiku production artwork', () => {
     const optimizedPaths = [
       fileURLToPath(new URL('../assets/kiku/kiku-message-base.svg', import.meta.url)),
       fileURLToPath(new URL('../assets/kiku/kiku-message-paws.svg', import.meta.url)),
+      fileURLToPath(new URL('../assets/kiku/kiku-message-flowers.svg', import.meta.url)),
     ];
 
     expect(component).toContain("import messageBaseUrl from '../assets/kiku/kiku-message-base.svg'");

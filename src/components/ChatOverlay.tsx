@@ -185,6 +185,7 @@ export function ChatOverlay({ config, isPreview = false, externalMessages, onUpd
     entryDurationMs,
     layoutDurationMs: flowLayoutDurationRef.current,
     reducedMotion: config.reducedMotion,
+    entryDirection: config.layoutTemplate === 'kikuChat' && config.animationIn === 'slideUp' ? config.direction : undefined,
   });
 
   const isBento = config.layoutStyle === 'bento' || config.layoutTemplate === 'bentoPriority';

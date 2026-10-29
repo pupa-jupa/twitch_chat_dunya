@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useMessageFlowMotion } from './useMessageFlowMotion';
 
-interface Item { id: string; x?: number; y: number; exiting?: boolean }
+interface Item { id: string; x?: number; y: number; height?: number; exiting?: boolean }
 interface Motion {
   element: HTMLElement;
   frames: Keyframe[];
@@ -16,9 +16,13 @@ interface Motion {
 let container: HTMLDivElement;
 let root: Root;
 let motions: Motion[];
+let resizeCallbacks: ResizeObserverCallback[];
+let measuredTops: Map<string, number>;
+let observerTargets: HTMLElement[][];
 
-function Flow({ items, revision = 0, reducedMotion = false, duration = 320 }: {
+function Flow({ items, revision = 0, reducedMotion = false, duration = 320, entryDirection, containerKey = 0 }: {
   items: Item[]; revision?: number; reducedMotion?: boolean; duration?: number;
+  entryDirection?: 'top-to-bottom' | 'bottom-to-top'; containerKey?: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useMessageFlowMotion(ref, {
@@ -27,14 +31,16 @@ function Flow({ items, revision = 0, reducedMotion = false, duration = 320 }: {
     entryDurationMs: duration,
     layoutDurationMs: 180,
     reducedMotion,
+    entryDirection,
   });
-  return <div ref={ref}>{items.map(item => (
+  return <div key={containerKey} ref={ref}>{items.map(item => (
     <div key={item.id} data-chat-message-id={item.id}
       data-message-flow-state={item.exiting ? 'exiting' : 'entered'}
       ref={element => {
         if (element) Object.defineProperties(element, {
           offsetLeft: { configurable: true, value: item.x ?? 0 },
-          offsetTop: { configurable: true, value: item.y },
+          offsetTop: { configurable: true, get: () => measuredTops.get(item.id) ?? item.y },
+          offsetHeight: { configurable: true, value: item.height ?? 0 },
         });
       }} />
   ))}</div>;
@@ -47,6 +53,15 @@ function render(items: Item[], options: Omit<Parameters<typeof Flow>[0], 'items'
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   motions = [];
+  resizeCallbacks = [];
+  measuredTops = new Map();
+  observerTargets = [];
+  vi.stubGlobal('ResizeObserver', class {
+    targets: HTMLElement[] = [];
+    constructor(callback: ResizeObserverCallback) { resizeCallbacks.push(callback); observerTargets.push(this.targets); }
+    observe(element: HTMLElement) { this.targets.push(element); }
+    disconnect() {}
+  });
   // jsdom supplies no layout or Web Animations; keep the hook and React real.
   Object.defineProperty(HTMLElement.prototype, 'animate', {
     configurable: true,
@@ -70,6 +85,70 @@ afterEach(() => {
 });
 
 describe('message flow animation lifecycle', () => {
+  it('rebinds size observation after the scene replaces the container without changing message IDs', () => {
+    render([{ id: 'old', y: 100 }]);
+    const previous = container.querySelector('[data-chat-message-id]')!;
+    render([{ id: 'old', y: 100 }], { containerKey: 1 });
+    const current = container.querySelector('[data-chat-message-id]')!;
+    expect(current).not.toBe(previous);
+    expect(observerTargets.at(-1)).toContain(current);
+  });
+
+  it.each([
+    { direction: 'top-to-bottom' as const, old: 0, next: 120, entry: 0, delta: -120 },
+    { direction: 'bottom-to-top' as const, old: 480, next: 360, entry: 480, delta: 120 },
+  ])('moves the new and adjacent cards together for $direction entries', ({ direction, old, next, entry, delta }) => {
+    render([{ id: 'old', y: old }], { entryDirection: direction });
+    render([{ id: 'new', y: entry, height: 120 }, { id: 'old', y: next }], { entryDirection: direction });
+    expect(motions).toHaveLength(2);
+    expect(motions.map(motion => motion.frames[0])).toEqual([
+      { transform: `translate3d(0px, ${delta}px, 0)` }, { transform: `translate3d(0px, ${delta}px, 0)` },
+    ]);
+    expect(motions[0].options).toEqual(motions[1].options);
+  });
+
+  it('does not open a gap when an anchored reverse-flow neighbor stays in place', () => {
+    render([{ id: 'old', y: 0 }], { entryDirection: 'bottom-to-top' });
+    render([{ id: 'new', y: 120, height: 120 }, { id: 'old', y: 0 }], { entryDirection: 'bottom-to-top' });
+    expect(motions).toHaveLength(0);
+  });
+
+  it('coordinates a burst of new cards using the full displacement of the retained neighbor', () => {
+    render([{ id: 'old', y: 0 }], { entryDirection: 'top-to-bottom' });
+    render([{ id: 'new2', y: 0, height: 120 }, { id: 'new1', y: 120, height: 120 }, { id: 'old', y: 240 }], { entryDirection: 'top-to-bottom' });
+    expect(motions.map(motion => motion.frames[0].transform)).toEqual(Array(3).fill('translate3d(0px, -240px, 0)'));
+  });
+
+  it('includes in-progress neighbor motion in the next card entry', () => {
+    render([{ id: 'old', y: 0 }], { entryDirection: 'top-to-bottom' });
+    render([{ id: 'new1', y: 0, height: 120 }, { id: 'old', y: 120 }], { entryDirection: 'top-to-bottom' });
+    for (const motion of motions) motion.element.style.transform = 'matrix(1, 0, 0, 1, 0, -50)';
+    const count = motions.length;
+    render([{ id: 'new2', y: 0, height: 120 }, { id: 'new1', y: 120, height: 120 }, { id: 'old', y: 240 }], { entryDirection: 'top-to-bottom' });
+    expect(motions.slice(count).map(motion => motion.frames[0].transform)).toEqual(Array(3).fill('translate3d(0px, -170px, 0)'));
+  });
+  it('retargets a flowing card when a child measurement changes layout without new messages', () => {
+    render([{ id: 'old', y: 100 }]);
+    render([{ id: 'new', y: 0 }, { id: 'old', y: 240 }]);
+    const element = motions[0].element;
+    element.style.transform = 'matrix(1, 0, 0, 1, 0, -40)';
+    measuredTops.set('old', 180);
+    act(() => resizeCallbacks.at(-1)?.([], {} as ResizeObserver));
+    expect(motions).toHaveLength(2);
+    expect(motions[0].cancel).toHaveBeenCalledOnce();
+    expect(motions[1].frames[0]).toEqual({ transform: 'translate3d(0px, 20px, 0)' });
+  });
+
+  it('observes size changes even when entry animation is disabled', () => {
+    render([{ id: 'old', y: 100 }], { duration: 0 });
+    render([{ id: 'new', y: 0 }, { id: 'old', y: 240 }], { duration: 0 });
+    measuredTops.set('old', 180);
+    act(() => resizeCallbacks.at(-1)?.([], {} as ResizeObserver));
+    expect(motions).toHaveLength(0);
+    measuredTops.delete('old');
+    render([{ id: 'new', y: 0 }, { id: 'old', y: 160 }], { duration: 320, revision: 1 });
+    expect(motions[0].frames[0]).toEqual({ transform: 'translate3d(0px, 20px, 0)' });
+  });
   it('animates only displaced existing cards from their previous layout', () => {
     render([{ id: 'old', x: 30, y: 100 }]);
     expect(motions).toHaveLength(0);

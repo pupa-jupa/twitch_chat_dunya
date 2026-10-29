@@ -95,6 +95,23 @@ async function key(target: string, key: string, shiftKey = false) {
 }
 
 describe('Kiku workspace integration and restoration', () => {
+  it('persists independent flower offsets and preserves them in partial imports and OBS URLs', async () => {
+    window.history.replaceState({}, '', '/editor?theme=kiku&kikuFlowerOffsetX=25&kikuFlowerOffsetY=-12&hideAfter=0&animationIn=none');
+    await mount();
+    expect(obs().searchParams.get('kikuFlowerOffsetX')).toBe('25');
+    await click('Редактировать композицию');
+    await click('Цветочек');
+    await key('flower', 'ArrowRight', true);
+    expect(obs().searchParams.get('kikuFlowerOffsetX')).toBe('35');
+    await reload();
+    expect(obs().searchParams.get('kikuFlowerOffsetX')).toBe('35');
+    expect(obs().searchParams.get('kikuFlowerOffsetY')).toBe('-12');
+    await click('Import JSON');
+    await edit(field<HTMLTextAreaElement>('JSON для импорта'), '{"kikuFlowerOffsetX":-20}');
+    await click('Применить настройки');
+    expect(obs().searchParams.get('kikuFlowerOffsetX')).toBe('-20');
+    expect(obs().searchParams.get('kikuFlowerOffsetY')).toBe('-12');
+  });
   it.each([false, true])('restores manual visual overrides of a named theme after Kiku (reload=%s)', async reloadBeforeExit => {
     window.history.replaceState({}, '', '/editor?theme=dark&channel=before&messageBg=%23123456&fontFamily=Georgia&messageBorderRadius=23&hideAfter=0&hideBots=false&animationIn=none&enableParticles=false');
     await mount();

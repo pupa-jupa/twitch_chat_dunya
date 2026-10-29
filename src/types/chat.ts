@@ -89,6 +89,8 @@ export interface OverlayConfig {
   kikuRoleMarkerOffsetY: number;
   kikuPawOffsetX: number;
   kikuPawOffsetY: number;
+  kikuFlowerOffsetX: number;
+  kikuFlowerOffsetY: number;
 
   // Typography
   fontSize: number;
@@ -307,6 +309,8 @@ export const DEFAULT_CONFIG: OverlayConfig = {
   kikuRoleMarkerOffsetY: 0,
   kikuPawOffsetX: 0,
   kikuPawOffsetY: 0,
+  kikuFlowerOffsetX: 0,
+  kikuFlowerOffsetY: 0,
 
   fontSize: 16,
   fontFamily: 'Inter',

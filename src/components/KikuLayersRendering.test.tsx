@@ -16,6 +16,16 @@ const directLayers = (svg: Element) => Array.from(svg.children).filter(child => 
 const ids = (layers: Element[]) => layers.map(layer => layer.getAttribute('data-kiku-layer'));
 
 describe('Kiku atomic SVG painter layers', () => {
+  it('positions the flower independently while following its message layer', () => {
+    const config = { ...DEFAULT_CONFIG, kikuBodyOffsetX: 12, kikuBodyOffsetY: -8, kikuFlowerOffsetX: 25, kikuFlowerOffsetY: 10 };
+    const container = render(<KikuMessage message={message} config={config}>Hi</KikuMessage>);
+    const flower = container.querySelector('.kiku-message-flower');
+    expect(flower).not.toBeNull();
+    expect(flower!.getAttribute('transform')).toBe('translate(25 10)');
+    expect(flower!.parentElement!.getAttribute('transform')).toBe('translate(12 -8)');
+    expect(flower!.closest('[data-kiku-layer]')!.getAttribute('data-kiku-layer')).toBe('body');
+    expect(flower!.querySelector('image')?.getAttribute('href') === container.querySelector('.kiku-message-vector-artwork')?.getAttribute('href')).toBe(false);
+  });
   it('masks each shimmer to its own visible artwork without spanning transparent card gaps', () => {
     const container = render(<KikuMessage message={message} config={{ ...DEFAULT_CONFIG, enableShimmer: true }}>Hi</KikuMessage>);
     for (const layer of ['body', 'nameplate', 'roleMarker']) {
@@ -88,7 +98,7 @@ describe('Kiku atomic SVG painter layers', () => {
     const paintIndices = children.flatMap((child, index) => child.hasAttribute('data-kiku-layer') ? [index] : []);
     const handleIndices = children.flatMap((child, index) => child.hasAttribute('data-kiku-edit-target') ? [index] : []);
     expect(paintIndices).toHaveLength(4);
-    expect(handleIndices).toHaveLength(4);
+    expect(handleIndices).toHaveLength(5);
     expect(Math.min(...handleIndices)).toBeGreaterThan(Math.max(...paintIndices));
     expect(children.at(-1)?.getAttribute('data-kiku-edit-target')).toBe('nameplate');
   });
