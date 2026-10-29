@@ -7,6 +7,7 @@ import {
 import { ButtonGrid, Field, InputColor, InputRange, InputText, RowToggle, Section, Select } from './ConfiguratorControls';
 import { KikuLayerPanel } from './KikuLayerPanel';
 import { EventLabelControls, RepeatBadgeControls, TimestampControls } from './MessageMetaControls';
+import { QuickSettingsPanel, type QuickSettingsView } from './QuickSettingsPanel';
 
 interface Props {
   config: OverlayConfig;
@@ -52,6 +53,7 @@ export function KikuSettingsPanel({
   config, onUpdate, onSceneModeChange, onPatch, editing = false, onEditingChange,
   selectedTarget = 'chat', onSelectTarget, onExit, onCopyUrl, onOpen, onExportJson, onImportJson,
 }: Props) {
+  const [quickView, setQuickView] = useState<QuickSettingsView | null>(null);
   const patch = (values: Partial<OverlayConfig>) => {
     if (onPatch) onPatch(values);
     else for (const [key, value] of Object.entries(values)) onUpdate(key as keyof OverlayConfig, value);
@@ -67,12 +69,20 @@ export function KikuSettingsPanel({
         <div><h2>Настройки Kiku</h2><p>Соберите сцену, настройте сообщения и проверьте результат в превью.</p></div>
         {onExit && <button type="button" className="kiku-text-action" onClick={onExit}>Другие темы</button>}
       </div>
-      <nav className="kiku-section-nav" aria-label="Разделы настроек Kiku">
+      <div className="kiku-navigation">
+      <div className="kiku-quick-nav" aria-label="Быстрый доступ к настройкам Kiku">
+        <button type="button" aria-pressed={quickView === 'palette'} onClick={() => setQuickView('palette')}>Все цвета</button>
+        <button type="button" aria-pressed={quickView === 'effects'} onClick={() => setQuickView('effects')}>Эффекты и движение</button>
+        {quickView && <button type="button" onClick={() => setQuickView(null)}>Все настройки Kiku</button>}
+      </div>
+      {!quickView && <nav className="kiku-section-nav" aria-label="Разделы настроек Kiku">
         {[
           ['scene', 'Сцена'], ['composition', 'Композиция'], ['layers', 'Слои'], ['text', 'Текст'],
           ['flow', 'Сообщения'], ['effects', 'Эффекты'], ['events', 'События'], ['export', 'OBS'],
         ].map(([id, label]) => <button key={id} type="button" onClick={() => document.getElementById(`kiku-section-${id}`)?.scrollIntoView({ block: 'start' })}>{label}</button>)}
-      </nav>
+      </nav>}
+      </div>
+      {quickView ? <QuickSettingsPanel key={quickView} view={quickView} config={config} onUpdate={onUpdate} /> : <>
 
       <Section title="Канал и сцена" id="kiku-section-scene">
         <Field label="Twitch канал" hint="без #">
@@ -222,6 +232,7 @@ export function KikuSettingsPanel({
           {onImportJson && <button type="button" onClick={onImportJson}>Import JSON</button>}
         </div>
       </Section>
+      </>}
     </div>
   );
 }

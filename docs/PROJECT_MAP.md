@@ -40,11 +40,11 @@ flowchart TD
 
 | Область | Основные файлы | Что здесь менять |
 | --- | --- | --- |
-| Запуск и режим | `index.html`, `src/main.tsx`, `src/App.tsx` | Метаданные, загрузку шрифта/CSS, выбор редактор/оверлей |
+| Запуск и режим | `index.html`, `src/index.html`, `src/main.tsx`, `src/App.tsx` | Локальную страницу запуска, вход Vite, метаданные, загрузку шрифта/CSS, выбор редактор/оверлей |
 | Модель продукта | `src/types/chat.ts` | `ChatMessage`, `OverlayConfig`, defaults, темы, список ботов |
 | Входные настройки | `normalizeOverlayConfig.ts`, `cssColor.ts`, `OverlayPage.tsx` | Проверку типов, границ, цветов, URL и приоритет пресетов |
 | Состояние редактора | `configuratorModel.ts`, `configuratorPersistence.ts` | Атомарные переходы, снимок Kiku, рецепты, localStorage и autosave |
-| Интерфейс | `ConfiguratorV2.tsx`, `ConfiguratorControls.tsx`, `KikuSettingsPanel.tsx`, `index.css` | Общие вкладки, единая Kiku-страница, контролы, превью, диалоги JSON/clipboard |
+| Интерфейс | `ConfiguratorV2.tsx`, `ConfiguratorControls.tsx`, `KikuSettingsPanel.tsx`, `QuickSettingsPanel.tsx`, `index.css` | Общие вкладки, единая Kiku-страница, сводные цвета/эффекты с общей конфигурацией, контролы, превью, диалоги JSON/clipboard |
 | Композиция и стиль | `overlayConfigTools.ts`, `messageStyleEngine.ts` | Профили сцен, стилевые пакеты, якорь, рамку, читаемость, оформление карточки |
 | Графика | `chatSkinAssets.ts`, `BunnyEars.tsx` | Пакеты картинок, URL декораций, стили размещения и зеркальность |
 | Kiku | `kikuPreset.ts`, `kikuComposition.ts`, `KikuEditHandle.tsx`, `KikuStage.tsx`, `KikuFrame.tsx`, `KikuMessage.tsx`, `kikuEditor.css` | Совместимые настройки, три сцены, 12 координат, контуры редактирования и продолжение длинного сообщения |
@@ -53,7 +53,7 @@ flowchart TD
 | Одна карточка | `ChatMessage.tsx` | Текст/эмоуты, роли, события, время жизни, анимацию и частицы |
 | Движение и ресурсы | `messageFlowMotion.ts`, `resourceLifecycle.ts`, `frameCoalescer.ts`, hooks | FLIP, pointer listeners, таймеры и объединение частых обновлений |
 | Демо | `DemoMessages.ts` | Набор примеров, локальный генератор событий и тестовые эмоуты |
-| Сборка и исходники графики | `vite.config.ts`, `scripts/`, `src/assets/` | Один HTML, генерацию SVG, справочник конфигурации |
+| Сборка и исходники графики | `vite.config.ts`, `scripts/`, `src/assets/` | Один HTML и проверку его самодостаточности, генерацию SVG, справочник конфигурации |
 | Проверка | `*.test.ts`, `*.test.tsx`, `.github/workflows/ci.yml` | Протокол, состояние, рендер, ресурсы и воспроизводимую сборку |
 
 Файлы утилит указаны относительно `src/utils/`, компоненты — `src/components/`, hooks — `src/hooks/`. Неиспользуемый прежний `Configurator.tsx` удалён: точка входа использует только V2. Его исходное состояние сохранено в Git.

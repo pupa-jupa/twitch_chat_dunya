@@ -24,6 +24,7 @@ import { applyKikuSceneMode, resolveEffectiveOverlayConfig } from '../utils/kiku
 import { KikuStage } from './KikuStage';
 import { Section, Field, InputText, AssetUrlInput, InputRange, InputColor, Select, RowToggle, ButtonGrid, AssetFileInput, OffsetReset } from './ConfiguratorControls';
 import { KikuSettingsPanel } from './KikuSettingsPanel';
+import { QuickSettingsPanel } from './QuickSettingsPanel';
 import { EventLabelControls, RepeatBadgeControls, TimestampControls } from './MessageMetaControls';
 export { KikuSettingsPanel as KikuSettings } from './KikuSettingsPanel';
 import { type KikuCompositionEditor, type KikuEditTarget } from '../utils/kikuComposition';
@@ -229,7 +230,8 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
   );
   const diagnostics = useMemo(() => buildConfigDiagnostics(effectiveConfig), [effectiveConfig]);
   const allTabs = getVisibleConfiguratorTabs('full');
-  const focusedTabs = getVisibleConfiguratorTabs('focused');
+  const focusedTabs = getVisibleConfiguratorTabs('focused').filter(tab => !tab.quickAccess);
+  const quickTabs = allTabs.filter(tab => tab.quickAccess);
   const activeTabMeta = allTabs.find(tab => tab.id === activeTab) ?? getDefaultConfiguratorTab();
   const activeSections = new Set(activeTabMeta.sectionIds);
   const has = (sectionId: string) => !isKiku && activeSections.has(sectionId);
@@ -613,6 +615,10 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
 
         <aside className="configurator-inspector flex min-h-0 flex-col border-l border-white/10 bg-slate-900/72">
           {!isKiku && <div className="shrink-0 border-b border-white/10 p-3">
+            <button type="button" onClick={() => { setKikuEditing(false); applyTheme('kiku'); }}
+              className="mb-3 w-full rounded-md border border-pink-200/40 bg-pink-300/10 px-3 py-2 text-xs font-semibold text-pink-100 hover:bg-pink-300/20">
+              Настройки Kiku
+            </button>
             <div className="mb-2 grid grid-cols-5 gap-1">
               {focusedTabs.map(tab => (
                 <button
@@ -625,6 +631,12 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                   {tab.label}
                 </button>
               ))}
+            </div>
+            <div className="mb-2 grid grid-cols-2 gap-1" aria-label="Быстрый доступ к настройкам">
+              {quickTabs.map(tab => <button key={tab.id} type="button" aria-pressed={activeTab === tab.id} onClick={() => setActiveTab(tab.id)}
+                className={`rounded-md border px-2 py-2 text-[10px] font-semibold ${activeTab === tab.id ? 'border-violet-300 bg-violet-500/25 text-white' : 'border-white/15 text-white/70 hover:bg-white/10'}`}>
+                {tab.label}
+              </button>)}
             </div>
             <button
               type="button"
@@ -639,7 +651,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
           <div className="configurator-scroll-area min-h-0 flex-1 overflow-y-auto">
             {!isKiku && <div className="border-b border-white/10 px-4 py-3">
               <p className="text-xs font-semibold text-white">{activeTabMeta.label}</p>
-              <p className="mt-1 text-[10px] text-white/36">{activeTabMeta.sectionIds.length} блока</p>
+              <p className="mt-1 text-[10px] text-white/36">{activeTabMeta.quickAccess ? 'Настройки из всех разделов' : `${activeTabMeta.sectionIds.length} ${activeTabMeta.sectionIds.length === 1 ? 'блок' : activeTabMeta.sectionIds.length < 5 ? 'блока' : 'блоков'}`}</p>
             </div>}
 
             {isKiku && (
@@ -662,6 +674,8 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                 onImportJson={importJson}
               />
             )}
+
+            {!isKiku && (activeTab === 'palette' || activeTab === 'effects') && <QuickSettingsPanel key={activeTab} view={activeTab} config={config} onUpdate={update} />}
 
             {has('connection') && (
               <Section title="Подключение">

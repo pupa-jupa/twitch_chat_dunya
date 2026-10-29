@@ -16,6 +16,18 @@ const directLayers = (svg: Element) => Array.from(svg.children).filter(child => 
 const ids = (layers: Element[]) => layers.map(layer => layer.getAttribute('data-kiku-layer'));
 
 describe('Kiku atomic SVG painter layers', () => {
+  it('masks each shimmer to its own visible artwork without spanning transparent card gaps', () => {
+    const container = render(<KikuMessage message={message} config={{ ...DEFAULT_CONFIG, enableShimmer: true }}>Hi</KikuMessage>);
+    for (const layer of ['body', 'nameplate', 'roleMarker']) {
+      const shimmer = container.querySelector(`[data-kiku-layer="${layer}"] [data-kiku-shimmer]`);
+      expect(shimmer, layer).not.toBeNull();
+      const maskId = shimmer!.getAttribute('mask')?.match(/^url\(#(.+)\)$/)?.[1];
+      expect(maskId, layer).toBeTruthy();
+      const mask = container.querySelector(`[id="${maskId}"]`)!;
+      expect(mask.getAttribute('mask-type')).toBe('alpha');
+      expect(mask.querySelector(layer === 'nameplate' ? 'rect[rx="6"]' : 'image')).not.toBeNull();
+    }
+  });
   it('paints the default four atomic card layers from back to front', () => {
     const container = render(<KikuMessage message={message} config={DEFAULT_CONFIG}>body-copy</KikuMessage>);
     const layers = directLayers(container.querySelector('.kiku-message-vector')!);

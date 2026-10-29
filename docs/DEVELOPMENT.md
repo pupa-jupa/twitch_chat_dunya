@@ -24,7 +24,8 @@ npm ci
 | `npm run typecheck` | Запускает `tsc --noEmit` для исходников, тестов и Vite config |
 | `npm test` | Запускает весь набор Vitest один раз |
 | `npm run test:coverage` | Запускает тесты с V8 coverage; сохраняет HTML и JSON summary в `coverage/` |
-| `npm run build` | Сначала проверяет TypeScript, затем собирает standalone HTML |
+| `npm run build` | Проверяет TypeScript, собирает standalone HTML и проверяет его самодостаточность |
+| `npm run check:build` | Проверяет, что `dist` содержит только `index.html` со встроенными JS/CSS и без локальных внешних ресурсов |
 | `npm run check` | Запускает тесты, затем build с проверкой TypeScript |
 | `npm run preview -- --host 127.0.0.1` | Обслуживает готовую production-сборку по HTTP |
 | `npm run generate:kiku-assets` | Перегенерирует две SVG карточек из Kiku source SVG |
@@ -45,11 +46,15 @@ npm run check
 
 ## Контракт сборки и справочника
 
-`index.html` подключает `src/main.tsx`. Entry импортирует глобальные стили, локальный Comfortaa 700 и приложение; `App.tsx` выбирает конфигуратор или overlay по `mode=overlay`.
+Корневой `index.html` — страница запуска, работающая через `file:///` без модульных импортов. Она ссылается на `dist/index.html`, сохраняет query/hash и показывает команды сборки, если готового файла пока нет. Автоматического перехода нет: отсутствие сборки не должно заменять инструкцию ошибкой `ERR_FILE_NOT_FOUND`.
 
-`vite.config.ts` подключает React, Tailwind и `vite-plugin-singlefile`, а также alias `@` для `src`. Singlefile plugin встраивает JS, CSS и импортированные ресурсы в HTML. Обычная сборка читает готовые ассеты и не запускает художественный экспорт или Kiku-генератор.
+Вход Vite — `src/index.html`, подключающий `main.tsx`. Entry импортирует глобальные стили, локальный Comfortaa 700 и приложение; `App.tsx` выбирает конфигуратор или overlay по `mode=overlay`. Исходный HTML требует dev server; напрямую через `file:///` открывайте готовый `dist/index.html`.
+
+`vite.config.ts` задаёт `src` как корень приложения и корневой `dist` как каталог сборки, подключает React, Tailwind и `vite-plugin-singlefile`, а также alias `@` для `src`. Корень Vitest остаётся корнем репозитория, чтобы сохранять поиск всех тестов. Singlefile plugin встраивает JS, CSS и импортированные ресурсы в HTML. Обычная сборка читает готовые ассеты и не запускает художественный экспорт или Kiku-генератор.
 
 Ожидаемый артефакт — `dist/index.html`, пригодный для переноса в постоянную папку и открытия через `file:///` или HTTP. Размер зависит от кода и ассетов; следующая сборка заменяет результат. Правила пересборки и обновления производных SVG: [сборка и ассеты](../CODING_STANDARDS.md#сборка-и-ассеты).
+
+`scripts/check-build.mjs` проверяет готовый каталог: один HTML, контейнер приложения и встроенный модуль, отсутствие внешних script/stylesheet/modulepreload и оставшихся ES-импортов. `es-module-lexer` разбирает JavaScript без выполнения; CSS-проверка учитывает `url(...)`, строковый `@import` и атрибуты `style`. Эта проверка входит в `npm run build` и CI; она не заменяет запуск в браузере и не проверяет доступность Twitch, CDN или Google Fonts.
 
 Самодостаточность файла относится к локальному коду и встроенным ассетам. Живой чат требует Twitch WebSocket; эмоуты — Twitch CDN. Глобальный CSS содержит Google Fonts import, а пользовательские URL ассетов могут обращаться к внешним серверам. Comfortaa 700 встроен локально. Критерии проверки сетевых ограничений и fallback шрифтов: [проверка](../CODING_STANDARDS.md#проверка).
 

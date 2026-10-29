@@ -10,7 +10,13 @@ const __dirname = path.dirname(__filename);
 
 // https://vite.dev/config/
 export default defineConfig({
+  root: path.resolve(__dirname, "src"),
+  build: {
+    outDir: path.resolve(__dirname, "dist"),
+    emptyOutDir: true,
+  },
   test: {
+    root: __dirname,
     include: ["src/**/*.test.{ts,tsx}"],
     coverage: {
       provider: "v8",

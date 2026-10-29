@@ -28,6 +28,8 @@ jobs:
       # TypeScript has already passed above; avoid repeating it in npm run build.
       - name: Build standalone HTML
         run: npm exec vite -- build
+      - name: Check standalone HTML
+        run: npm run check:build
       - name: Upload standalone overlay
         uses: actions/upload-artifact@v4
         with:

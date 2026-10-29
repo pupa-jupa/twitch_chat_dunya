@@ -231,7 +231,10 @@ export function KikuMessage({ message, config, style, event, timestamp, spamBadg
   const textShadow = glow === 0 ? 'none' : `0 0 ${3 * glow}px currentColor, 0 0 ${7 * glow}px currentColor, 0 1px 2px rgba(137,132,184,.52)`;
   const nameShadow = glow === 0 ? 'none' : `0 0 ${3 * glow}px currentColor, 0 0 ${6 * glow}px currentColor`;
   const shimmerFillId = `${artworkMaskId}-shimmer`;
-  const shimmerClipId = `${artworkMaskId}-shimmer-clip`;
+  const bodyShimmerMaskId = `${artworkMaskId}-body-shimmer-mask`;
+  const nameShimmerMaskId = `${artworkMaskId}-name-shimmer-mask`;
+  const markerShimmerMaskId = `${artworkMaskId}-marker-shimmer-mask`;
+  const showShimmer = config.enableShimmer && !config.reducedMotion;
   const topCapClipId = `${artworkMaskId}-top-cap`;
   const lowerArtClipId = `${artworkMaskId}-lower-art`;
   const artwork = <image
@@ -239,19 +242,33 @@ export function KikuMessage({ message, config, style, event, timestamp, spamBadg
     x={template.artwork.x} y={template.artwork.y} width={template.artwork.width} height={template.artwork.height}
     mask={`url(#${artworkMaskId})`} data-kiku-original-nameplate-artwork="hidden-in-source" aria-hidden="true"
   />;
+  const renderBodyArtwork = (source: ReactNode, annotated: boolean) => extraHeight === 0 ? source : <>
+    <g data-kiku-body-top-cap={annotated ? 'true' : undefined} clipPath={`url(#${topCapClipId})`}>{source}</g>
+    <g data-kiku-body-lower-art={annotated ? 'true' : undefined} data-kiku-scale-y={annotated ? bodyScaleY : undefined} transform={`translate(0 ${template.body.y}) scale(1 ${bodyScaleY}) translate(0 ${-template.body.y})`}>
+      <g clipPath={`url(#${lowerArtClipId})`}>{source}</g>
+    </g>
+  </>;
+  const bodyArtwork = renderBodyArtwork(artwork, true);
+  const bodyMaskArtwork = renderBodyArtwork(<image href={baseArtworkUrl}
+    {...template.artwork} mask={`url(#${artworkMaskId})`} opacity={config.kikuDecorationOpacity / 100} />, false);
+  const renderRoleArtwork = (maskOnly: boolean) => <svg
+    className={maskOnly ? undefined : 'kiku-role-marker'} data-kiku-role-marker={maskOnly ? undefined : roleMarker}
+    x={marker.x} y={marker.y} width={template.marker.width} height={template.marker.height}
+    viewBox={`${roleMarkerCrop.x} ${roleMarkerCrop.y} ${roleMarkerCrop.width} ${roleMarkerCrop.height}`}
+    preserveAspectRatio="none" overflow="hidden" aria-hidden="true"
+    opacity={maskOnly ? config.kikuDecorationOpacity / 100 : undefined}
+  ><image href={messageBaseUrl} width="1920" height="1080" /></svg>;
+  const shimmer = (maskId: string, bounds: KikuVectorCrop) => showShimmer && (
+    <g data-kiku-shimmer="true" mask={`url(#${maskId})`} aria-hidden="true" pointerEvents="none">
+      <rect className="kiku-shimmer-band" x={template.artwork.x} y={bounds.y} width="100" height={bounds.height} fill={`url(#${shimmerFillId})`} />
+    </g>
+  );
 
   const layers: Partial<Record<KikuLayerId, ReactNode>> = {
     body: <>
       <g transform={`translate(${config.kikuBodyOffsetX} ${config.kikuBodyOffsetY})`}>
-        {extraHeight === 0 ? artwork : <>
-          <g data-kiku-body-top-cap="true" clipPath={`url(#${topCapClipId})`}>{artwork}</g>
-          <g data-kiku-body-lower-art="true" data-kiku-scale-y={bodyScaleY} transform={`translate(0 ${template.body.y}) scale(1 ${bodyScaleY}) translate(0 ${-template.body.y})`}>
-            <g clipPath={`url(#${lowerArtClipId})`}>{artwork}</g>
-          </g>
-        </>}
-        {config.enableShimmer && !config.reducedMotion && <g data-kiku-shimmer="true" clipPath={`url(#${shimmerClipId})`} aria-hidden="true">
-          <rect className="kiku-shimmer-band" x={template.artwork.x} y={template.artwork.y} width="100" height={artworkHeight} fill={`url(#${shimmerFillId})`} />
-        </g>}
+        {bodyArtwork}
+        {shimmer(bodyShimmerMaskId, { ...template.artwork, height: artworkHeight })}
       </g>
       <foreignObject {...body} height={bodyHeight}>
         <div className="kiku-message-body" data-kiku-max-lines={lines} style={{ textShadow, textAlign: config.textAlign, alignItems: config.textAlign === 'left' ? 'flex-start' : config.textAlign === 'right' ? 'flex-end' : 'center' }}>
@@ -300,6 +317,7 @@ export function KikuMessage({ message, config, style, event, timestamp, spamBadg
           stroke="#ffffff"
           strokeWidth=".75"
         />
+        {shimmer(nameShimmerMaskId, template.nameplate)}
       </g>
       <foreignObject {...nameplate}>
         <div className="kiku-nameplate">
@@ -325,22 +343,7 @@ export function KikuMessage({ message, config, style, event, timestamp, spamBadg
         <image href={messagePawsUrl} width="1920" height="1080" />
       </svg>
     ),
-    roleMarker: (
-      <svg
-        className="kiku-role-marker"
-        data-kiku-role-marker={roleMarker}
-        x={marker.x}
-        y={marker.y}
-        width={template.marker.width}
-        height={template.marker.height}
-        viewBox={`${roleMarkerCrop.x} ${roleMarkerCrop.y} ${roleMarkerCrop.width} ${roleMarkerCrop.height}`}
-        preserveAspectRatio="none"
-        overflow="hidden"
-        aria-hidden="true"
-      >
-        <image href={messageBaseUrl} width="1920" height="1080" />
-      </svg>
-    ),
+    roleMarker: <>{renderRoleArtwork(false)}{shimmer(markerShimmerMaskId, marker)}</>,
   };
   const layerOrder = [...getKikuLayerOrder('card', config.kikuCardLayerOrder)].reverse();
   const handles = ([
@@ -381,9 +384,13 @@ export function KikuMessage({ message, config, style, event, timestamp, spamBadg
             <clipPath id={topCapClipId}><rect x={template.artwork.x} y={template.artwork.y} width={template.artwork.width} height={template.body.y - template.artwork.y} /></clipPath>
             <clipPath id={lowerArtClipId}><rect x={template.artwork.x} y={template.body.y} width={template.artwork.width} height={template.artwork.y + template.artwork.height - template.body.y} /></clipPath>
           </>}
-          {config.enableShimmer && !config.reducedMotion && <>
+          {showShimmer && <>
             <linearGradient id={shimmerFillId}><stop offset="0" stopColor="#fff" stopOpacity="0" /><stop offset=".5" stopColor="#fff" stopOpacity=".3" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></linearGradient>
-            <clipPath id={shimmerClipId}><rect {...template.artwork} height={artworkHeight} rx="20" /></clipPath>
+            <mask id={bodyShimmerMaskId} mask-type="alpha" maskUnits="userSpaceOnUse" {...template.artwork} height={artworkHeight}>{bodyMaskArtwork}</mask>
+            <mask id={nameShimmerMaskId} mask-type="alpha" maskUnits="userSpaceOnUse" x={nameplateSurfaceX} y={nameplateSurfaceY} width={nameplateSurfaceWidth} height={KIKU_NAMEPLATE_SURFACE_HEIGHT}>
+              <rect x={nameplateSurfaceX} y={nameplateSurfaceY} width={nameplateSurfaceWidth} height={KIKU_NAMEPLATE_SURFACE_HEIGHT} rx="6" fill="white" />
+            </mask>
+            <mask id={markerShimmerMaskId} mask-type="alpha" maskUnits="userSpaceOnUse" {...marker}>{renderRoleArtwork(true)}</mask>
           </>}
           <mask
             id={artworkMaskId}

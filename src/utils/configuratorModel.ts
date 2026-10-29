@@ -13,6 +13,8 @@ export type ConfiguratorTabId =
   | 'assets'
   | 'behavior'
   | 'obs'
+  | 'palette'
+  | 'effects'
   | 'advanced';
 
 export interface ConfiguratorTab {
@@ -20,6 +22,7 @@ export interface ConfiguratorTab {
   label: string;
   sectionIds: string[];
   advanced?: boolean;
+  quickAccess?: boolean;
 }
 
 export interface StarterRecipe {
@@ -205,6 +208,8 @@ export const CONFIGURATOR_TABS: ConfiguratorTab[] = [
     sectionIds: ['diagnostics'],
     advanced: true,
   },
+  { id: 'palette', label: 'Все цвета', sectionIds: ['palette'], quickAccess: true },
+  { id: 'effects', label: 'Эффекты и движение', sectionIds: ['effects'], quickAccess: true },
 ];
 
 export function getDefaultConfiguratorTab(): ConfiguratorTab {
