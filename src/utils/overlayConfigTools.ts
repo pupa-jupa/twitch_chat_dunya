@@ -446,12 +446,14 @@ export function sanitizeMessageText(text: string, config: OverlayConfig): string
   return text.replace(URL_PATTERN, config.linkReplacement);
 }
 
-export function getMessageDisplayFlags(message: ChatMessage, config: OverlayConfig): MessageDisplayFlags {
-  const sanitized = sanitizeMessageText(message.message, config);
+export function getMessageDisplayFlags(
+  message: ChatMessage, config: OverlayConfig, sanitized = sanitizeMessageText(message.message, config),
+): MessageDisplayFlags {
   const streamer = config.streamerName.trim().toLowerCase();
   const tokens = sanitized.trim().split(/\s+/).filter(Boolean);
+  const characters = message.emotes.length > 0 ? [...message.message] : [];
   const emoteNames = message.emotes.flatMap(emote =>
-    emote.positions.map(pos => [...message.message].slice(pos.start, pos.end + 1).join('')),
+    emote.positions.map(pos => characters.slice(pos.start, pos.end + 1).join('')),
   );
   const uniqueEmoteNames = new Set(emoteNames);
 

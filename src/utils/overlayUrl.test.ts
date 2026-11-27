@@ -49,4 +49,15 @@ describe('overlay URL builder', () => {
     expect(url.searchParams.has('omitted')).toBe(false);
     expect(url.searchParams.has('empty')).toBe(false);
   });
+
+  it('preserves parameter order and encoding while forcing overlay mode', () => {
+    const asset = 'data:image/webp;base64,' + 'a5M+/G'.repeat(50_000);
+    const href = 'file:///C:/OBS/Twitch%20Chat/index.html';
+    const actual = buildOverlayUrl(href + '?discard=old#old', {
+      channel: 'чат + ~', mode: 'editor', asset, empty: '', flag: false, absent: null,
+    });
+
+    expect(actual).toBe(`${href}?channel=%D1%87%D0%B0%D1%82+%2B+%7E&mode=overlay&asset=${encodeURIComponent(asset)}&empty=&flag=false`);
+    expect(new URL(actual).searchParams.get('asset')).toBe(asset);
+  });
 });

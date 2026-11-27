@@ -55,6 +55,16 @@ function body() {
 }
 
 describe('message layout and badge placement', () => {
+  it('uses one text node and no entry frame for a plain static message', async () => {
+    const plain = 'Hello  chat 😀\nsecond line';
+    await render({ bodyEmphasis: 'none', highlightMentions: false }, { ...message, message: plain });
+    const body = element('.message-content-layer').lastElementChild!;
+    expect(body.textContent).toBe(plain);
+    expect(body.childNodes).toHaveLength(1);
+    expect(body.firstChild?.nodeType).toBe(Node.TEXT_NODE);
+    expect(frames.size).toBe(0);
+  });
+
   it('places above-name badges on their own row ahead of the stacked username', async () => {
     await render({ usernameOnSeparateLine: true, badgePosition: 'aboveName' });
     const content = element('.message-content-layer');

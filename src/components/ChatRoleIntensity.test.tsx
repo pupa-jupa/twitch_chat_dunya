@@ -14,7 +14,7 @@ const ordinary: ChatMessage = {
 };
 const base: OverlayConfig = {
   ...DEFAULT_CONFIG, hideAfter: 0, animationIn: 'none', animationOut: 'none',
-  reducedMotion: true, messageBg: '#112233', messageBgOpacity: 100,
+  reducedMotion: false, messageBg: '#112233', messageBgOpacity: 100,
 };
 
 beforeEach(() => {

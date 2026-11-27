@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import type { OverlayConfig } from '../types/chat';
 import { KIKU_EDIT_TARGETS, getKikuTargetOffsets, getKikuTargetPatch, startKikuCompositionDrag, type KikuEditingProps, type KikuEditTarget, type KikuScreenMatrix } from '../utils/kikuComposition';
 import './kikuEditor.css';
@@ -16,15 +16,21 @@ export function KikuEditHandle({ config, target, bounds, coordinateRef, sourceSi
   const pointerIdRef = useRef<number | null>(null);
   const [dragging, setDragging] = useState(false);
   const dragChangeRef = useRef(kikuEditor?.onDragChange);
-  dragChangeRef.current = kikuEditor?.onDragChange;
+  const updateConfigRef = useRef(onUpdateConfig);
+  useLayoutEffect(() => {
+    dragChangeRef.current = kikuEditor?.onDragChange;
+    updateConfigRef.current = onUpdateConfig;
+  }, [kikuEditor?.onDragChange, onUpdateConfig]);
   const finishDrag = useCallback(() => {
     pointerIdRef.current = null;
+    stopRef.current = null;
     setDragging(false);
     dragChangeRef.current?.(false);
   }, []);
   const stop = useCallback(() => { pointerIdRef.current = null; stopRef.current?.(); stopRef.current = null; }, []);
   const enabled = Boolean(kikuEditor?.enabled && onUpdateConfig);
-  useEffect(() => stop, [stop, enabled, target]);
+  useLayoutEffect(() => stop, [stop, enabled, target, previewScale, config.kikuSceneMode,
+    coordinateRef, sourceSize?.width, sourceSize?.height]);
   if (!enabled) return null;
   const metadata = KIKU_EDIT_TARGETS.find(item => item.id === target)!;
   const selected = kikuEditor!.selectedTarget === target;
@@ -41,7 +47,7 @@ export function KikuEditHandle({ config, target, bounds, coordinateRef, sourceSi
       matrix = { a: rect.width / sourceSize.width, b: 0, c: 0, d: rect.height / sourceSize.height };
     }
     pointerIdRef.current = event.pointerId;
-    stopRef.current = startKikuCompositionDrag(window, event.currentTarget, event, matrix ?? { a: previewScale, b: 0, c: 0, d: previewScale }, config, target, onUpdateConfig!, finishDrag);
+    stopRef.current = startKikuCompositionDrag(window, event.currentTarget, event, matrix ?? { a: previewScale, b: 0, c: 0, d: previewScale }, config, target, patch => updateConfigRef.current?.(patch), finishDrag);
     setDragging(true);
     dragChangeRef.current?.(true);
   };

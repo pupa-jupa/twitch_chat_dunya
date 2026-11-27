@@ -1,24 +1,36 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BOTS, ChatMessage, OverlayConfig } from '../types/chat';
 import { useTwitchChat } from '../hooks/useTwitchChat';
 import { ChatMessageItem, getMessageAnimationDurationMs } from './ChatMessage';
 import { getChatFrameDecorationStyle, getChatFrameDecorationUrl } from '../utils/chatSkinAssets';
 import { getAnchorStyle, getFrameStyle } from '../utils/overlayConfigTools';
 import { KikuFrame } from './KikuFrame';
-import { getPreviewDragDelta, startPointerDragSession, type PointerListenerTarget } from '../utils/resourceLifecycle';
+import { createDragOffsetUpdater, getPreviewDragDelta, startPointerDragSession } from '../utils/resourceLifecycle';
 import { useMessageFlowMotion } from '../hooks/useMessageFlowMotion';
 import type { KikuCompositionEditor } from '../utils/kikuComposition';
 
 interface Props {
   config: OverlayConfig;
   isPreview?: boolean;
-  /** If provided, use these messages instead of creating own WS connection */
   externalMessages?: ChatMessage[];
-  /** When in preview mode, called when user drags a decoration asset to reposition it */
   onUpdateConfig?: (patch: Partial<OverlayConfig>) => void;
-  /** Converts preview screen pixels to the original OBS canvas coordinates. */
   previewScale?: number;
   kikuEditor?: KikuCompositionEditor;
+}
+
+type DisplayMessage = ChatMessage & { spamCount?: number };
+
+function sameDisplayMessage(previous: DisplayMessage, next: DisplayMessage): boolean {
+  return previous === next || (previous.badges === next.badges &&
+    Object.keys(previous).length === Object.keys(next).length &&
+    (Object.keys(next) as Array<keyof DisplayMessage>).every(key => key === 'emotes' || previous[key] === next[key]) &&
+    (previous.emotes === next.emotes || (
+      previous.emotes.length === next.emotes.length && previous.emotes.every((emote, i) =>
+        emote.id === next.emotes[i].id && emote.positions.length === next.emotes[i].positions.length &&
+        emote.positions.every((position, j) =>
+          position.start === next.emotes[i].positions[j].start && position.end === next.emotes[i].positions[j].end),
+      )
+    )));
 }
 
 function hasSameMessageSemantics(first: ChatMessage, next: ChatMessage): boolean {
@@ -122,8 +134,7 @@ export function shouldAutoScrollChat(config: OverlayConfig): boolean {
   return config.direction === 'bottom-to-top' || config.layoutTemplate === 'kikuChat';
 }
 
-export function ChatOverlay({ config, isPreview = false, externalMessages, onUpdateConfig, previewScale = 1, kikuEditor }: Props) {
-  // A preview or external message provider owns its own connection.
+function ChatOverlayComponent({ config, isPreview = false, externalMessages, onUpdateConfig, previewScale = 1, kikuEditor }: Props) {
   const { messages: ownMessages, status } = useTwitchChat({
     channel: isPreview || externalMessages !== undefined ? '' : config.channel,
     maxMessages: config.maxMessages,
@@ -131,61 +142,95 @@ export function ChatOverlay({ config, isPreview = false, externalMessages, onUpd
     hideCommands: config.hideCommands,
   });
 
-  const rawMessages = (externalMessages ?? ownMessages).filter(message =>
-    !(config.hideBots && BOTS.includes(message.username.toLowerCase())) &&
-    !(config.hideCommands && message.message.startsWith('!')),
-  ).slice(-config.maxMessages);
-  const spamCollapsed = collapseSpamMessages(rawMessages, config.enableSpamCollapse);
-  const userCollapsed = collapseSameUserMessages(spamCollapsed, config.collapseSameUser);
-  const messages = config.priorityMode
-    ? [...userCollapsed].sort((a, b) => priorityScore(a) - priorityScore(b))
-    : userCollapsed;
+  const inputMessages = externalMessages ?? ownMessages;
+  const { hideBots, hideCommands, maxMessages, enableSpamCollapse, collapseSameUser, priorityMode } = config;
+  const previousDisplay = useRef<DisplayMessage[]>([]);
+  const displayMessages = useMemo(() => {
+    const rawMessages = inputMessages.filter(message =>
+      !(hideBots && BOTS.includes(message.username.toLowerCase())) &&
+      !(hideCommands && message.message.startsWith('!')),
+    ).slice(-maxMessages);
+    const spamCollapsed = collapseSpamMessages(rawMessages, enableSpamCollapse);
+    const userCollapsed = collapseSameUserMessages(spamCollapsed, collapseSameUser);
+    const ordered = [...userCollapsed];
+    if (priorityMode) ordered.sort((a, b) => priorityScore(a) - priorityScore(b));
+    ordered.reverse();
+    const byId = new Map(previousDisplay.current.map(message => [message.id, message]));
+    const display = ordered.map(message => {
+      const previous = byId.get(message.id);
+      return previous && sameDisplayMessage(previous, message) ? previous : message;
+    });
+    return display.length === previousDisplay.current.length &&
+      display.every((message, index) => message === previousDisplay.current[index]) ? previousDisplay.current : display;
+  }, [inputMessages, hideBots, hideCommands, maxMessages, enableSpamCollapse, collapseSameUser, priorityMode]);
+  useLayoutEffect(() => { previousDisplay.current = displayMessages; }, [displayMessages]);
+
+  const previousTiming = useRef<{ policy: string; starts: Map<string, number> } | null>(null);
+  const lifetimePolicy = JSON.stringify([config.hideAfter, config.animationOut, config.animationSpeed, config.reducedMotion, config.eventDurationMultiplier]);
+  const lifetimeStarts = useMemo(() => {
+    const previous = previousTiming.current;
+    const starts = previous?.policy === lifetimePolicy ? previous.starts : undefined;
+    const now = Date.now();
+    return new Map(inputMessages.map(message => [message.id, starts?.get(message.id) ?? now]));
+  }, [inputMessages, lifetimePolicy]);
+  useLayoutEffect(() => {
+    previousTiming.current = { policy: lifetimePolicy, starts: lifetimeStarts };
+  }, [lifetimePolicy, lifetimeStarts]);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const frameDragCleanupRef = useRef<((event?: { pointerId: number }) => void) | null>(null);
+  const updateFrameConfigRef = useRef(onUpdateConfig);
   const flowLayoutDurationRef = useRef(0);
+  const pendingAutoScrollRef = useRef(false);
   const [flowLayoutRevision, setFlowLayoutRevision] = useState(0);
+  const [documentVisible, setDocumentVisible] = useState(() =>
+    typeof document === 'undefined' || document.visibilityState !== 'hidden');
 
   const stopFrameDragSession = useCallback((event?: { pointerId: number }) => {
     frameDragCleanupRef.current?.(event);
   }, []);
 
-  useEffect(() => stopFrameDragSession, [stopFrameDragSession]);
-
+  useLayoutEffect(() => { updateFrameConfigRef.current = onUpdateConfig; }, [onUpdateConfig]);
   const canDragFrame = Boolean(onUpdateConfig);
-  useEffect(() => {
-    stopFrameDragSession();
-  }, [canDragFrame, config.chatFrameDecorationPreset, config.chatFrameDecorationCustomUrl,
+  useLayoutEffect(() => stopFrameDragSession, [canDragFrame, config.chatFrameDecorationPreset, config.chatFrameDecorationCustomUrl,
     config.layoutTemplate, previewScale, stopFrameDragSession]);
 
   useEffect(() => {
-    if (containerRef.current && shouldAutoScrollChat(config)) {
-      containerRef.current.scrollTop = 0;
-    }
-  }, [messages, config.direction, config.layoutTemplate]);
+    pendingAutoScrollRef.current = shouldAutoScrollChat(config);
+  }, [displayMessages, config.direction, config.layoutTemplate, config.kikuSceneMode]);
+
+  useEffect(() => {
+    if (!documentVisible || !pendingAutoScrollRef.current || !containerRef.current) return;
+    pendingAutoScrollRef.current = false;
+    containerRef.current.scrollTop = 0;
+  });
 
   const isBottomToTop = config.direction === 'bottom-to-top';
-  // Keep a single newest-first DOM order. The flex direction then decides
-  // whether that edge is the top or the bottom of the visible chat.
-  const displayMessages = [...messages].reverse();
-  const flowLayoutKey = displayMessages.map(message => message.id).join('\u001f');
+  const flowLayoutKey = useMemo(() => displayMessages.map(message => message.id).join('\u001f'), [displayMessages]);
   const entryDurationMs = getMessageAnimationDurationMs(
     config.animationIn,
     config.animationSpeed,
     config.reducedMotion,
   );
-  const onFlowLayoutChange = useCallback((durationMs: number) => {
+  const exitDurationMs = config.hideAfter > 0
+    ? getMessageAnimationDurationMs(config.animationOut, config.animationSpeed, config.reducedMotion)
+    : 0;
+  const noteFlowLayoutChange = useCallback((durationMs: number) => {
     flowLayoutDurationRef.current = durationMs;
     setFlowLayoutRevision(revision => revision + 1);
   }, []);
+  const onFlowLayoutChange = !config.reducedMotion && (entryDurationMs > 0 || exitDurationMs > 0)
+    ? noteFlowLayoutChange : undefined;
 
   useMessageFlowMotion(containerRef, {
     layoutKey: flowLayoutKey,
     layoutRevision: flowLayoutRevision,
     entryDurationMs,
     layoutDurationMs: flowLayoutDurationRef.current,
+    exitDurationMs,
     reducedMotion: config.reducedMotion,
-    entryDirection: config.layoutTemplate === 'kikuChat' && config.animationIn === 'slideUp' ? config.direction : undefined,
+    onVisibilityChange: setDocumentVisible,
+    entryDirection: entryDurationMs > 0 && config.layoutTemplate === 'kikuChat' && config.animationIn === 'slideUp' ? config.direction : undefined,
   });
 
   const isBento = config.layoutStyle === 'bento' || config.layoutTemplate === 'bentoPriority';
@@ -221,21 +266,17 @@ export function ChatOverlay({ config, isPreview = false, externalMessages, onUpd
 
     const startX = e.clientX;
     const startY = e.clientY;
-    const baseX = config.chatFrameDecorationOffsetX ?? 0;
-    const baseY = config.chatFrameDecorationOffsetY ?? 0;
+    const base = { x: config.chatFrameDecorationOffsetX ?? 0, y: config.chatFrameDecorationOffsetY ?? 0 };
 
-    const onMove = (ev: PointerEvent) => {
+    const onMove = createDragOffsetUpdater(base, ev => {
       const delta = getPreviewDragDelta(ev.clientX - startX, ev.clientY - startY, previewScale);
-      onUpdateConfig({
-        chatFrameDecorationOffsetX: Math.round(baseX + delta.x),
-        chatFrameDecorationOffsetY: Math.round(baseY + delta.y),
-      });
-    };
+      return { x: Math.round(base.x + delta.x), y: Math.round(base.y + delta.y) };
+    }, ({ x, y }) => updateFrameConfigRef.current?.({ chatFrameDecorationOffsetX: x, chatFrameDecorationOffsetY: y }));
     stopFrameDragSession();
     frameDragCleanupRef.current = startPointerDragSession(
-      window as unknown as PointerListenerTarget,
+      window,
       onMove,
-      { pointerId: e.pointerId, captureTarget: e.currentTarget },
+      { pointerId: e.pointerId, captureTarget: e.currentTarget, onStop: () => { frameDragCleanupRef.current = null; } },
     );
   }, [config.chatFrameDecorationOffsetX, config.chatFrameDecorationOffsetY, onUpdateConfig, previewScale, stopFrameDragSession]);
 
@@ -264,6 +305,8 @@ export function ChatOverlay({ config, isPreview = false, externalMessages, onUpd
             <ChatMessageItem
               key={msg.id}
               message={msg}
+              lifetimeStartedAt={lifetimeStarts.get(msg.id)}
+              documentVisible={documentVisible}
               config={config}
               isPreview={isPreview}
               onUpdateConfig={onUpdateConfig}
@@ -291,7 +334,6 @@ export function ChatOverlay({ config, isPreview = false, externalMessages, onUpd
         ...anchorStyle,
       }}
     >
-      {/* Connection status indicator (preview only, when not using external messages) */}
       {isPreview && !externalMessages && status !== 'connected' && config.channel && (
         <div
           style={{
@@ -343,7 +385,6 @@ export function ChatOverlay({ config, isPreview = false, externalMessages, onUpd
             ...flexStyle,
             position: 'relative',
             zIndex: 1,
-            // Empty list space must not intercept drags of the frame below it.
             pointerEvents: onUpdateConfig ? 'none' : undefined,
           }}
         >
@@ -351,6 +392,8 @@ export function ChatOverlay({ config, isPreview = false, externalMessages, onUpd
             <ChatMessageItem
               key={msg.id}
               message={msg}
+              lifetimeStartedAt={lifetimeStarts.get(msg.id)}
+              documentVisible={documentVisible}
               config={config}
               isPreview={isPreview}
               onUpdateConfig={onUpdateConfig}
@@ -360,8 +403,7 @@ export function ChatOverlay({ config, isPreview = false, externalMessages, onUpd
           ))}
         </div>
 
-        {/* Empty state (preview only) */}
-        {isPreview && messages.length === 0 && (
+        {isPreview && displayMessages.length === 0 && (
           <div
             style={{
               display: 'flex',
@@ -396,3 +438,5 @@ export function ChatOverlay({ config, isPreview = false, externalMessages, onUpd
     </div>
   );
 }
+
+export const ChatOverlay = memo(ChatOverlayComponent);

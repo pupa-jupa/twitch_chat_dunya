@@ -27,10 +27,10 @@ function KikuOverlayVector({ config, children, ...editing }: Props) {
     </foreignObject>,
   };
   const layerOrder = [...getKikuLayerOrder('scene', config.kikuSceneLayerOrder)].reverse();
-  const handles = ([
+  const handles = editing.kikuEditor?.enabled && editing.onUpdateConfig ? ([
     { target: 'frame', bounds: { x: 110, y: 160, width: 950, height: 790 } },
     { target: 'chat', bounds: { x: 270 + config.kikuChatOffsetX, y: 323 + config.kikuChatOffsetY, width: 430, height: 454 } },
-  ] as const).slice().sort((a, b) => Number(a.target === editing.kikuEditor?.selectedTarget) - Number(b.target === editing.kikuEditor?.selectedTarget));
+  ] as const).slice().sort((a, b) => Number(a.target === editing.kikuEditor?.selectedTarget) - Number(b.target === editing.kikuEditor?.selectedTarget)) : [];
   return (
     <svg
       ref={svgRef}
@@ -66,7 +66,8 @@ export function KikuFrame({ config, children, ...editing }: Props) {
         : mode === 'bubbles'
           ? <div style={{ width: '100%', height: '100%', display: 'flex', justifyContent: config.chatAnchor.endsWith('right') ? 'flex-end' : 'flex-start', transform: `translate(${config.kikuChatOffsetX / 500 * 100}%, ${config.kikuChatOffsetY / 790 * 100}%)`, position: 'relative' }}>
               <div className="kiku-frame-message-list kiku-frame-message-list--bubbles">{children}</div>
-              <KikuEditHandle {...editing} config={config} target="chat" coordinateRef={frameRef} sourceSize={{ width: 500, height: 790 }} bounds={{ x: 0, y: 0, width: 500, height: 790 }} />
+              {editing.kikuEditor?.enabled && editing.onUpdateConfig &&
+                <KikuEditHandle {...editing} config={config} target="chat" coordinateRef={frameRef} sourceSize={{ width: 500, height: 790 }} bounds={{ x: 0, y: 0, width: 500, height: 790 }} />}
             </div>
           : <div className="kiku-frame-message-list kiku-frame-message-list--room">{children}</div>}
     </div>

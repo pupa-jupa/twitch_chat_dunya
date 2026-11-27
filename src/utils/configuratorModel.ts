@@ -48,7 +48,6 @@ export type ConfiguratorConfigAction =
   | { type: 'import'; input: Record<string, unknown> }
   | { type: 'update'; update: OverlayConfig | ((config: OverlayConfig) => OverlayConfig) };
 
-/** Keep the Kiku snapshot in the same state transition as the visible configuration. */
 export function configuratorConfigReducer(
   state: ConfiguratorThemeTransition,
   action: ConfiguratorConfigAction,
@@ -67,7 +66,6 @@ export function configuratorConfigReducer(
   }
   if (action.type === 'replace') return { config: action.config, savedBeforeKiku: null };
   if (action.type === 'import') {
-    // A valid explicit theme starts a new workspace; operational patches keep its snapshot.
     const replacesWorkspace = Object.prototype.hasOwnProperty.call(action.input, 'theme')
       && isConfigEnumValue('theme', action.input.theme);
     return {
@@ -75,10 +73,8 @@ export function configuratorConfigReducer(
       savedBeforeKiku: replacesWorkspace ? null : state.savedBeforeKiku,
     };
   }
-  return {
-    ...state,
-    config: typeof action.update === 'function' ? action.update(state.config) : action.update,
-  };
+  const config = typeof action.update === 'function' ? action.update(state.config) : action.update;
+  return config === state.config ? state : { ...state, config };
 }
 
 const KIKU_OPERATIONAL_KEYS: Array<keyof OverlayConfig> = [

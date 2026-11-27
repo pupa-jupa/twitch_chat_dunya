@@ -5,8 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TwitchSocket } from './utils/twitchChatClient';
 import App from './App';
 
-// Replace the browser's network boundary only; routing, configuration parsing,
-// React effects, IRC parsing and message rendering all run as in the app.
 class BrowserSocket implements TwitchSocket {
   static instances: BrowserSocket[] = [];
   readyState = 0;
@@ -50,6 +48,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await unmount();
+  for (const link of googleFonts()) link.remove();
   container.remove();
   window.localStorage.clear();
   window.history.replaceState({}, '', originalUrl);
@@ -93,7 +92,56 @@ function message(id: string, text: string, login = 'alice') {
   return `@display-name=Alice;id=${id} :${login}!${login}@host PRIVMSG #mixed_channel :${text}`;
 }
 
+function googleFonts() {
+  return [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')]
+    .filter(link => new URL(link.href).hostname === 'fonts.googleapis.com');
+}
+
 describe('App browser entry points', () => {
+  it.each(['Comfortaa', 'Georgia'])('opens the overlay with %s without requesting remote fonts', async font => {
+    await mount(`/overlay?mode=overlay&channel=mixed_channel&fontFamily=${font}`);
+    expect(BrowserSocket.instances).toHaveLength(1);
+    expect(googleFonts()).toEqual([]);
+  });
+
+  it('requests the selected family once while chat works without the response', async () => {
+    await mount('/overlay?mode=overlay&channel=mixed_channel&fontFamily=Roboto&fontWeight=400&usernameFontWeight=600&hideAfter=0&animationIn=none', true);
+    expect(googleFonts().map(link => new URL(link.href).searchParams.get('family'))).toEqual(['Roboto:wght@300;400;500;700']);
+    const socket = BrowserSocket.instances.find(candidate => candidate.readyState !== 3)!;
+    await act(async () => {
+      socket.open();
+      socket.receive(message('fallback', 'Visible with a fallback'));
+    });
+    expect(messageIds()).toEqual(['fallback']);
+    expect(googleFonts()).toHaveLength(1);
+  });
+
+  it('requests Inter for the editor even if its preview uses a system font', async () => {
+    await mount('/editor?fontFamily=Georgia');
+    expect(googleFonts().map(link => new URL(link.href).searchParams.get('family'))).toEqual(['Inter:wght@300;400;500;600;700;800']);
+  });
+
+  it('keeps quoted family stacks and retries a failed stylesheet on reconnecting to the network', async () => {
+    await mount('/overlay?mode=overlay&fontFamily=%22Custom%2C+Inter%22%2C+%22open++sans%22%2C+serif');
+    const [link] = googleFonts();
+    expect(googleFonts().map(link => new URL(link.href).searchParams.get('family'))).toEqual(['Open Sans:wght@300;400;500;600;700']);
+    link.dispatchEvent(new Event('error'));
+    expect(googleFonts()).toEqual([]);
+    window.dispatchEvent(new Event('online'));
+    expect(googleFonts().map(link => link.href)).toEqual([link.href]);
+    window.dispatchEvent(new Event('online'));
+    expect(googleFonts()).toHaveLength(1);
+  });
+
+  it.each([
+    [String.raw`Open\ Sans, serif`, 'Open Sans'],
+    [String.raw`\49 nter, serif`, 'Inter'],
+  ])('resolves escaped CSS font-family %s', async (fontFamily, expected) => {
+    const search = new URLSearchParams({ mode: 'overlay', fontFamily });
+    await mount(`/overlay?${search}`);
+    expect(googleFonts().map(link => link.dataset.chatFont)).toEqual([expected]);
+  });
+
   it.each(['/editor', '/editor?mode=unknown', '/editor?mode=Overlay'])('opens the usable editor for %s without a live chat connection', async url => {
     await mount(url);
     expect(container.querySelector('h1')?.textContent).toBe('TwitchChatOverlay');
@@ -102,7 +150,7 @@ describe('App browser entry points', () => {
     expect(obsUrl).not.toBeNull();
     expect(obsUrl!.readOnly).toBe(true);
     expect(BrowserSocket.instances).toHaveLength(0);
-    expect(messageIds().length).toBeGreaterThan(0); // The editor renders its real demo preview.
+    expect(messageIds().length).toBeGreaterThan(0);
   });
 
   it('uses normalized URL settings in the live overlay connection and rendered messages', async () => {
@@ -147,7 +195,6 @@ describe('App browser entry points', () => {
     expect(new URL(String(open.mock.calls[0][0])).searchParams.get('channel')).toBe('original');
 
     await editChannel('Latest_Channel!');
-    // The launch handler must read the current document URL when clicked.
     window.history.replaceState({}, '', '/nested/editor?old=discard#obsolete');
     await click('Открыть оверлей');
     expect(open).toHaveBeenCalledTimes(2);

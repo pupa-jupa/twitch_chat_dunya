@@ -39,14 +39,14 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
   );
 }
 
-export function InputText({ value, onChange, placeholder, onBlur }: { value: string; onChange: (value: string) => void; placeholder?: string; onBlur?: () => void }) {
+export function InputText({ value, onChange, placeholder, onBlur }: { value: string; onChange: (value: string, event: Event) => void; placeholder?: string; onBlur?: () => void }) {
   const labelId = useContext(FieldLabelContext);
   return (
     <input
       type="text"
       aria-labelledby={labelId}
       value={value}
-      onChange={event => onChange(event.target.value)}
+      onChange={event => onChange(event.target.value, event.nativeEvent)}
       onBlur={onBlur}
       placeholder={placeholder}
       className="w-full rounded-md border border-white/12 bg-white/[0.06] px-2.5 py-2 text-xs text-white placeholder-white/25 outline-none transition-colors focus:border-violet-400"
@@ -54,14 +54,19 @@ export function InputText({ value, onChange, placeholder, onBlur }: { value: str
   );
 }
 
-export function AssetUrlInput({ value, onChange, placeholder }: { value: string; onChange: (value: string) => void; placeholder?: string }) {
+export function AssetUrlInput({ value, onChange, onCommit, placeholder }: {
+  value: string;
+  onChange: (value: string, deferPreview: boolean) => void;
+  onCommit: () => void;
+  placeholder?: string;
+}) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
-  return <InputText value={draft} placeholder={placeholder} onChange={next => {
+  return <InputText value={draft} placeholder={placeholder} onChange={(next, event) => {
     setDraft(next);
     const url = normalizeAssetUrl(next);
-    if (url !== null) onChange(url);
-  }} onBlur={() => setDraft(value)} />;
+    if (url !== null) onChange(url, Boolean(url) && (event as InputEvent).inputType !== 'insertFromPaste');
+  }} onBlur={() => { setDraft(value); onCommit(); }} />;
 }
 
 export function InputRange({
@@ -91,7 +96,6 @@ export function InputRange({
   const schedule = (next: number) => queue({ next, sourceValue: value });
 
   useEffect(() => {
-    // Preserve the active draft for our own preview feedback, but accept external resets.
     if (!isInteractingRef.current || value !== lastCommittedValueRef.current) setDraft(value);
     lastCommittedValueRef.current = value;
   }, [value]);
@@ -144,7 +148,6 @@ export function InputColor({ value, onChange }: { value: string; onChange: (valu
   const schedule = (next: string) => queue({ next, sourceValue: value });
 
   useEffect(() => {
-    // Preserve the active draft for our own preview feedback, but accept external resets.
     if (!isEditingRef.current || value !== lastCommittedValueRef.current) setDraft(value);
     lastCommittedValueRef.current = value;
   }, [value]);

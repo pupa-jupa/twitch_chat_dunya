@@ -21,6 +21,16 @@ describe('Kiku natural body sizing', () => {
     expect(chunks.slice(0, -1).every(chunk => /\s$/u.test(chunk))).toBe(true);
   });
 
+  it.each([
+    ['first\r\nsecond\r\nthird\r\nfourth', ['first\r\nsecond\r\n', 'third\r\nfourth']],
+    ['x'.repeat(89) + '\r\n😀', ['x'.repeat(89) + '\r', '\n😀']],
+    ['😀\t' + 'x'.repeat(91), ['😀\t', 'x'.repeat(90), 'x']],
+    ['\t' + 'x'.repeat(90), ['\t' + 'x'.repeat(89), 'x']],
+    ['x'.repeat(90) + '\ry', ['x'.repeat(90), '\ry']],
+  ])('preserves exact split offsets around line breaks, whitespace, and surrogate pairs', (text, chunks) => {
+    expect(splitKikuMessageText(text)).toEqual(chunks);
+  });
+
   it('separates metadata from copy opacity and stroke, and predicts room for a multiline heading', () => {
     const container = document.createElement('div');
     container.innerHTML = renderToStaticMarkup(<KikuMessage message={{ ...message, message: 'x'.repeat(65) }} config={{ ...DEFAULT_CONFIG, fontSize: 18, messageTextOpacity: 20, messageTextStrokeWidth: 2, eventLabelFontSize: 16, eventLabelPaddingX: 8, eventLabelPaddingY: 4, eventLabelBorderWidth: 3, timestampFontSize: 20, repeatBadgeFontSize: 20 }} event={<span>Легендарный меценат подарил десять тысяч подписок каналу</span>} timestamp={<span data-test-time>18:30</span>} spamBadge={<span data-test-count>x20</span>}>full message</KikuMessage>);
@@ -70,5 +80,55 @@ describe('Kiku natural body sizing', () => {
     act(() => root.unmount()); roots.pop();
     expect(disconnected).toBe(true);
     container.remove();
+  });
+
+  it('keeps one body observer across paint and geometry settings and measures font changes synchronously', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const observe = vi.fn();
+    const disconnect = vi.fn();
+    vi.stubGlobal('ResizeObserver', class { observe = observe; disconnect = disconnect; });
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(70);
+    const container = document.createElement('div');
+    const root = createRoot(container); roots.push(root);
+    const render = (config: typeof DEFAULT_CONFIG) => {
+      act(() => root.render(<KikuMessage message={message} config={config}>Hi</KikuMessage>));
+    };
+    const measured = () => Number(container.querySelector('[data-kiku-layer="body"] foreignObject')?.getAttribute('height'));
+    render(DEFAULT_CONFIG);
+    expect(measured()).toBe(75);
+    height.mockClear();
+    render({ ...DEFAULT_CONFIG, hideAfter: 0, textColor: '#ff0000' });
+    expect(height).not.toHaveBeenCalled();
+    height.mockReturnValue(90);
+    render({ ...DEFAULT_CONFIG, fontSize: 18 });
+    expect(measured()).toBe(95);
+    expect(observe).toHaveBeenCalledOnce();
+    expect(disconnect).not.toHaveBeenCalled();
+  });
+
+  it('defers geometry reads while hidden and measures the current body when shown', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    let notify: ResizeObserverCallback | undefined;
+    const observe = vi.fn();
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: ResizeObserverCallback) { notify = callback; }
+      observe = observe;
+      disconnect() {}
+    });
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(90);
+    const container = document.createElement('div');
+    const root = createRoot(container); roots.push(root);
+    const render = (config: typeof DEFAULT_CONFIG, documentVisible: boolean) => {
+      act(() => root.render(<KikuMessage message={message} config={config} documentVisible={documentVisible}>Hi</KikuMessage>));
+    };
+    render(DEFAULT_CONFIG, false);
+    render({ ...DEFAULT_CONFIG, fontSize: 18 }, false);
+    act(() => notify?.([], {} as ResizeObserver));
+    expect(height).not.toHaveBeenCalled();
+    visibility.mockReturnValue('visible');
+    render({ ...DEFAULT_CONFIG, fontSize: 18 }, true);
+    expect(Number(container.querySelector('[data-kiku-layer="body"] foreignObject')?.getAttribute('height'))).toBe(95);
+    expect(observe).toHaveBeenCalledOnce();
   });
 });

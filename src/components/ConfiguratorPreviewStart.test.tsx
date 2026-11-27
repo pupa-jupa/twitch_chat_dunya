@@ -89,11 +89,78 @@ async function submit(text: string, keyboard = true) {
 async function pauseAndClear() { await click('Пауза'); await click('Очистить'); }
 
 describe('general editor start and demo workflows', () => {
+  it('connects to the selected channel immediately but waits for live channel edits to settle', async () => {
+    await mount();
+    await click('Живой');
+    expect(PreviewSocket.instances).toHaveLength(1);
+    const first = PreviewSocket.instances[0];
+    await act(async () => {
+      first.open();
+      first.receive(':tmi.twitch.tv ROOMSTATE #test\r\n');
+      first.receive('@id=live;display-name=Viewer :viewer!v@host PRIVMSG #test :Previous channel\r\n');
+    });
+    expect(cards()[0]?.textContent).toContain('Previous channel');
+
+    await edit(channel(), 'NE!');
+    expect(obs().searchParams.get('channel')).toBe('ne');
+    expect(cards()).toHaveLength(0);
+    expect(first.readyState).toBe(3);
+    await act(async () => vi.advanceTimersByTime(200));
+    await edit(channel(), 'NEw!');
+    await act(async () => vi.advanceTimersByTime(299));
+    expect(PreviewSocket.instances).toHaveLength(1);
+    await act(async () => vi.advanceTimersByTime(1));
+    expect(PreviewSocket.instances).toHaveLength(2);
+    await act(async () => PreviewSocket.instances[1].open());
+    expect(PreviewSocket.instances[1].sent.join('\n')).toContain('JOIN #new');
+
+    await edit(channel(), 'pending');
+    await click('Демо');
+    await act(async () => vi.advanceTimersByTime(300));
+    expect(PreviewSocket.instances).toHaveLength(2);
+    await click('Живой');
+    expect(PreviewSocket.instances).toHaveLength(3);
+    await edit(channel(), '');
+    await act(async () => vi.advanceTimersByTime(300));
+    expect(PreviewSocket.instances).toHaveLength(3);
+    expect(PreviewSocket.instances[2].readyState).toBe(3);
+  });
+
+  it.each([null, JSON.stringify({ config: { channel: 'existing' }, savedBeforeKiku: null })])(
+    'does not overwrite another tab before the initial autosave when starting with %s', async initial => {
+      window.history.replaceState({}, '', '/editor');
+      const key = 'twitch-chat-overlay.config.v3';
+      if (initial !== null) window.localStorage.setItem(key, initial);
+      await mount();
+      const newer = JSON.stringify({ config: { channel: 'newer_tab' }, savedBeforeKiku: null });
+      window.localStorage.setItem(key, newer);
+      await act(async () => window.dispatchEvent(new Event('pagehide')));
+      await act(async () => vi.advanceTimersByTime(300));
+      expect(window.localStorage.getItem(key)).toBe(newer);
+
+      await edit(channel(), 'explicit_edit');
+      await act(async () => vi.advanceTimersByTime(300));
+      expect(JSON.parse(window.localStorage.getItem(key)!).config.channel).toBe('explicit_edit');
+    },
+  );
   it('normalizes a channel to Twitch length while keeping the visible field and OBS URL consistent', async () => {
     await mount();
     await edit(channel(), '#ABCDEFGHIJKLMNOPQRSTUVWXYZ12345!');
     expect(channel().value).toBe('abcdefghijklmnopqrstuvwxy');
     expect(obs().searchParams.get('channel')).toBe('abcdefghijklmnopqrstuvwxy');
+  });
+
+  it('does not resave a normalized channel when the setting is unchanged', async () => {
+    const writes = vi.spyOn(Storage.prototype, 'setItem');
+    await mount();
+    await act(async () => vi.advanceTimersByTime(300));
+    expect(writes).toHaveBeenCalledTimes(1);
+
+    await edit(channel(), 'TEST!');
+    expect(channel().value).toBe('test');
+    expect(obs().searchParams.get('channel')).toBe('test');
+    await act(async () => vi.advanceTimersByTime(300));
+    expect(writes).toHaveBeenCalledTimes(1);
   });
 
   it('keeps an edited mention login within the same limit used by import and reload', async () => {

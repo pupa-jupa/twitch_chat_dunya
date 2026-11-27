@@ -14,9 +14,10 @@ describe('configurator clipboard and storage boundaries', () => {
     const storage = { getItem: () => stored, setItem: (_key: string, value: string) => { stored = value; } };
     const page = new EventTarget();
     const visibility = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
-    const cleanup = persistence.startConfiguratorAutosave(
-      () => persistence.saveOverlayConfig(storage, config, snapshot), page, visibility,
+    const autosave = persistence.startConfiguratorAutosave(
+      ({ config, savedBeforeKiku }) => persistence.saveOverlayConfig(storage, config, savedBeforeKiku), page, visibility,
     );
+    autosave.schedule({ config, savedBeforeKiku: snapshot });
     expect(stored).toBe('');
     if (event === 'pagehide') page.dispatchEvent(new Event('pagehide'));
     else { visibility.visibilityState = 'hidden'; visibility.dispatchEvent(new Event('visibilitychange')); }
@@ -24,7 +25,7 @@ describe('configurator clipboard and storage boundaries', () => {
     const reloaded = persistence.readSavedConfiguratorState(storage);
     expect(reloaded.config.channel).toBe('latest_edit');
     expect(reloaded.savedBeforeKiku).toMatchObject({ visualAssetPack: 'auroraLoft', bubbleSkinCustomUrl: 'saved-bubble.png' });
-    cleanup();
+    autosave.dispose();
   });
 
   it('cancels pending autosave and removes its lifecycle listeners without writing on cleanup', () => {
@@ -32,13 +33,50 @@ describe('configurator clipboard and storage boundaries', () => {
     const page = new EventTarget();
     const visibility = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
     let stored = '';
-    const cleanup = persistence.startConfiguratorAutosave(() => { stored = 'saved'; }, page, visibility);
-    cleanup();
+    const autosave = persistence.startConfiguratorAutosave(() => { stored = 'saved'; return true; }, page, visibility);
+    autosave.schedule({ config: DEFAULT_CONFIG, savedBeforeKiku: null });
+    autosave.dispose();
     page.dispatchEvent(new Event('pagehide'));
     visibility.visibilityState = 'hidden';
     visibility.dispatchEvent(new Event('visibilitychange'));
     vi.advanceTimersByTime(1000);
     expect(stored).toBe('');
+  });
+
+  it('saves only the latest edit and skips duplicate lifecycle flushes after success', () => {
+    vi.useFakeTimers();
+    const page = new EventTarget();
+    const visibility = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
+    const save = vi.fn(() => true);
+    const autosave = persistence.startConfiguratorAutosave(save, page, visibility);
+    autosave.schedule({ config: DEFAULT_CONFIG, savedBeforeKiku: null });
+    vi.advanceTimersByTime(250);
+    const latest = { config: { ...DEFAULT_CONFIG, channel: 'latest' }, savedBeforeKiku: null };
+    autosave.schedule(latest);
+    vi.advanceTimersByTime(250);
+    expect(save).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(50);
+    visibility.visibilityState = 'hidden';
+    visibility.dispatchEvent(new Event('visibilitychange'));
+    page.dispatchEvent(new Event('pagehide'));
+    expect(save).toHaveBeenCalledExactlyOnceWith(latest);
+    autosave.dispose();
+  });
+
+  it('retries on lifecycle events until a pending write succeeds', () => {
+    vi.useFakeTimers();
+    const page = new EventTarget();
+    const visibility = Object.assign(new EventTarget(), { visibilityState: 'hidden' as DocumentVisibilityState });
+    const save = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+    const autosave = persistence.startConfiguratorAutosave(save, page, visibility);
+    const state = { config: DEFAULT_CONFIG, savedBeforeKiku: null };
+    autosave.schedule(state);
+    vi.advanceTimersByTime(300);
+    expect(save).toHaveBeenCalledExactlyOnceWith(state);
+    visibility.dispatchEvent(new Event('visibilitychange'));
+    page.dispatchEvent(new Event('pagehide'));
+    expect(save.mock.calls).toEqual([[state], [state]]);
+    autosave.dispose();
   });
 
   it('keeps imported operational fields and the pre-Kiku assets across a reload', () => {

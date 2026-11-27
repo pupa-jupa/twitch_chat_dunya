@@ -49,7 +49,8 @@ export function KikuStage({ config, children, ...editing }: Props) {
       >
         <div className="kiku-room-chat-slot" style={{ left: `${14.0625 + config.kikuChatOffsetX / 1920 * 100}%`, top: `${29.9074 + config.kikuChatOffsetY / 1080 * 100}%`, overflow: editing.kikuEditor?.enabled ? 'visible' : undefined }}>
           {children}
-          <KikuEditHandle {...editing} config={config} target="chat" coordinateRef={roomRef} sourceSize={{ width: 1920, height: 1080 }} bounds={{ x: 270, y: 323, width: 430, height: 454 }} />
+          {editing.kikuEditor?.enabled && editing.onUpdateConfig &&
+            <KikuEditHandle {...editing} config={config} target="chat" coordinateRef={roomRef} sourceSize={{ width: 1920, height: 1080 }} bounds={{ x: 270, y: 323, width: 430, height: 454 }} />}
         </div>
       </div>
     </div>

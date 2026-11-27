@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type SetStateAction } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type SetStateAction } from 'react';
 import { ChatMessage, DEFAULT_CONFIG, OverlayConfig } from '../types/chat';
 import { ChatOverlay } from './ChatOverlay';
 import { applyDemoMessageOverrides, DEMO_MESSAGES, getRandomDemoMessage, makeSpecialEvent, parseDemoEmotes } from './DemoMessages';
 import { useTwitchChat } from '../hooks/useTwitchChat';
+import { useChatFonts } from '../hooks/useChatFonts';
+import { usePreviewAssetUrls, type PreviewAssetUrlKey } from '../hooks/usePreviewAssetUrls';
 import {
   applyVisualAssetPack,
   BUBBLE_SKIN_OPTIONS,
@@ -29,7 +31,7 @@ import { EventLabelControls, RepeatBadgeControls, TimestampControls } from './Me
 export { KikuSettingsPanel as KikuSettings } from './KikuSettingsPanel';
 import { type KikuCompositionEditor, type KikuEditTarget } from '../utils/kikuComposition';
 import { buildOverlayUrl } from '../utils/overlayUrl';
-import { getBrowserStorage, readSavedConfiguratorState, saveOverlayConfig, startConfiguratorAutosave, tryCopyText } from '../utils/configuratorPersistence';
+import { getBrowserStorage, readConfiguratorStartup, saveOverlayConfig, startConfiguratorAutosave, tryCopyText } from '../utils/configuratorPersistence';
 import { parseConfigFromSearch } from './OverlayPage';
 import { normalizeAssetUrl } from '../utils/normalizeOverlayConfig';
 
@@ -38,6 +40,7 @@ interface Props {
 }
 
 type PreviewBg = 'checker' | 'dark' | 'bright' | 'chroma' | 'game' | 'noise';
+const EMPTY_PREVIEW_MESSAGES: ChatMessage[] = [];
 
 export const CONFIGURATOR_THEME_OPTIONS: Array<{ value: OverlayConfig['theme']; label: string }> = [
   { value: 'dark', label: 'Dark' },
@@ -121,18 +124,53 @@ function ConfiguratorDialog({ title, onClose, children }: { title: string; onClo
   );
 }
 
+function PreviewMessageInput({ visible, onSubmit }: { visible: boolean; onSubmit: (text: string) => void }) {
+  const [draft, setDraft] = useState('');
+  if (!visible) return null;
+
+  const text = draft.trim();
+  const submit = () => {
+    if (!text) return;
+    onSubmit(text);
+    setDraft('');
+  };
+  return (
+    <div className="flex shrink-0 gap-2 border-t border-white/[0.06] bg-black/20 px-3 py-2">
+      <input
+        type="text"
+        aria-label="Тестовое сообщение"
+        value={draft}
+        onChange={event => setDraft(event.target.value)}
+        onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) submit(); }}
+        placeholder="Тест-сообщение..."
+        className="min-w-0 flex-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-2 text-xs text-white outline-none placeholder-white/22 focus:border-violet-400"
+      />
+      <button
+        type="button"
+        onClick={submit}
+        disabled={!text}
+        className="rounded-md bg-violet-600 px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-35"
+      >
+        Enter
+      </button>
+    </div>
+  );
+}
+
 export function ConfiguratorV2({ onLaunchOverlay }: Props) {
-  const [configState, dispatchConfig] = useReducer(configuratorConfigReducer, undefined, () => {
+  const [startup] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     const hasUrlConfig = Object.keys(DEFAULT_CONFIG).some(key => params.has(key));
     return hasUrlConfig
-      ? { config: parseConfigFromSearch(window.location.search), savedBeforeKiku: null }
-      : readSavedConfiguratorState(getBrowserStorage(window));
+      ? { state: { config: parseConfigFromSearch(window.location.search), savedBeforeKiku: null }, storedValue: undefined }
+      : readConfiguratorStartup(getBrowserStorage(window));
   });
+  const [configState, dispatchConfig] = useReducer(configuratorConfigReducer, startup.state);
   const { config } = configState;
   const [activeTab, setActiveTab] = useState<ConfiguratorTabId>(getDefaultConfiguratorTab().id);
   const [activeRecipe, setActiveRecipe] = useState<StarterRecipeId | null>(null);
   const [previewMode, setPreviewMode] = useState<'live' | 'demo'>('demo');
+  const [liveChannel, setLiveChannel] = useState('');
   const [previewBg, setPreviewBg] = useState<PreviewBg>('checker');
   const [previewZoom, setPreviewZoom] = useState(100);
   const [kikuEditing, setKikuEditing] = useState(false);
@@ -140,7 +178,6 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
   const [kikuEditTarget, setKikuEditTarget] = useState<KikuEditTarget>('chat');
   const [demoMessages, setDemoMessages] = useState<ChatMessage[]>(DEMO_MESSAGES);
   const [simRunning, setSimRunning] = useState(true);
-  const [chatInput, setChatInput] = useState('');
   const [copied, setCopied] = useState(false);
   const [copyNotice, setCopyNotice] = useState('');
   const [showReadme, setShowReadme] = useState(false);
@@ -156,26 +193,40 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previewContainerRef = useRef<HTMLDivElement>(null);
   const localMessageSequenceRef = useRef(0);
+  const autosaveRef = useRef<ReturnType<typeof startConfiguratorAutosave>>(null);
 
   const setConfig = useCallback((update: SetStateAction<OverlayConfig>) => {
     setActiveRecipe(null);
     dispatchConfig({ type: 'update', update });
   }, []);
 
-  useEffect(() => {
-    return startConfiguratorAutosave(() => {
-      setStorageWarning(!saveOverlayConfig(getBrowserStorage(window), config, configState.savedBeforeKiku));
+  useLayoutEffect(() => {
+    const autosave = startConfiguratorAutosave(state => {
+      const initialValue = state === startup.state ? startup.storedValue : undefined;
+      const saved = saveOverlayConfig(getBrowserStorage(window), state.config, state.savedBeforeKiku, initialValue);
+      setStorageWarning(!saved);
+      return saved;
     }, window, document);
-  }, [config, configState.savedBeforeKiku]);
+    autosaveRef.current = autosave;
+    return () => {
+      autosave.dispose();
+      autosaveRef.current = null;
+    };
+  }, [startup]);
+
+  useLayoutEffect(() => {
+    autosaveRef.current?.schedule(configState);
+  }, [configState]);
 
   const update = useCallback(<K extends keyof OverlayConfig>(key: K, value: OverlayConfig[K]) => {
     const normalized = key.endsWith('CustomUrl') && typeof value === 'string' ? normalizeAssetUrl(value) : value;
     if (normalized === null) return;
-    setConfig(prev => ({ ...prev, [key]: normalized }));
+    setConfig(prev => Object.is(prev[key], normalized) ? prev : { ...prev, [key]: normalized });
   }, []);
 
   const handlePreviewConfigUpdate = useCallback((patch: Partial<OverlayConfig>) => {
-    setConfig(prev => ({ ...prev, ...patch }));
+    const keys = Object.keys(patch) as Array<keyof OverlayConfig>;
+    setConfig(prev => keys.some(key => !Object.is(prev[key], patch[key])) ? { ...prev, ...patch } : prev);
   }, []);
 
   useEffect(() => {
@@ -207,14 +258,34 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
     };
   }, [config.maxMessages, documentVisible, previewMode, simRunning]);
 
-  const { messages: liveMessages, status } = useTwitchChat({
-    channel: previewMode === 'live' ? config.channel : '',
+  useEffect(() => {
+    if (previewMode !== 'live' || liveChannel === config.channel) return;
+    if (liveChannel) {
+      setLiveChannel('');
+      return;
+    }
+    if (!config.channel) return;
+    const timer = setTimeout(() => setLiveChannel(config.channel), 300);
+    return () => clearTimeout(timer);
+  }, [config.channel, liveChannel, previewMode]);
+
+  const liveChannelReady = previewMode === 'live' && liveChannel === config.channel;
+  const { messages: liveMessages, status: liveStatus } = useTwitchChat({
+    channel: liveChannelReady ? liveChannel : '',
     maxMessages: config.maxMessages,
     hideBots: config.hideBots,
     hideCommands: config.hideCommands,
   });
+  const status = liveChannelReady ? liveStatus : config.channel ? 'connecting' : 'disconnected';
 
   const effectiveConfig = useMemo(() => resolveEffectiveOverlayConfig(config), [config]);
+  useChatFonts(effectiveConfig, true);
+  const { previewWithAssets, delayAssetUrl, flushAssetUrl } = usePreviewAssetUrls(effectiveConfig);
+  const applyAssetUrl = (key: PreviewAssetUrlKey, value: string, deferPreview = false) => {
+    if (!deferPreview) flushAssetUrl(key);
+    else if (config[key] !== value) delayAssetUrl(key, config[key], value);
+    update(key, value);
+  };
   const isKiku = config.theme === 'kiku';
   const kikuEditor = useMemo<KikuCompositionEditor>(() => ({
     enabled: isKiku && kikuEditing,
@@ -223,7 +294,9 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
     dragging: kikuDragging,
     onDragChange: setKikuDragging,
   }), [isKiku, kikuEditing, kikuEditTarget, kikuDragging]);
-  const previewConfig = kikuEditor.enabled ? { ...effectiveConfig, hideAfter: 0 } : effectiveConfig;
+  const previewConfig = useMemo(() => kikuEditor.enabled && previewWithAssets.hideAfter !== 0
+    ? { ...previewWithAssets, hideAfter: 0 }
+    : previewWithAssets, [previewWithAssets, kikuEditor.enabled]);
   const scale = usePreviewScale(previewContainerRef, effectiveConfig.previewCanvasWidth, effectiveConfig.previewCanvasHeight);
   const previewDisplay = getPreviewDisplayDimensions(
     effectiveConfig.previewCanvasWidth,
@@ -312,7 +385,6 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
     setTransfer({ kind: 'import', title: 'Импорт JSON' });
     try {
       const text = await navigator.clipboard.readText();
-      // Manual edits and newer dialogs take precedence over a pending clipboard read.
       if (version === importReadVersionRef.current) setTransferText(text);
     } catch {
       if (version === importReadVersionRef.current) setTransferError('Вставьте JSON вручную с помощью Ctrl+V или ⌘V.');
@@ -334,9 +406,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
     }
   };
 
-  const submitChatInput = useCallback(() => {
-    const text = chatInput.trim();
-    if (!text) return;
+  const submitChatInput = useCallback((text: string) => {
     const msg: ChatMessage = {
       id: `custom_${Date.now()}_${localMessageSequenceRef.current++}`,
       username: 'you',
@@ -353,8 +423,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
       isAction: false,
     };
     setDemoMessages(prev => [...prev, msg].slice(-config.maxMessages));
-    setChatInput('');
-  }, [chatInput, config.maxMessages]);
+  }, [config.maxMessages]);
 
   const injectMessage = useCallback((overrides: Partial<ChatMessage>) => {
     const base = getRandomDemoMessage();
@@ -403,7 +472,11 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
               <button
                 type="button"
                 aria-pressed={previewMode === 'live'}
-                onClick={() => setPreviewMode('live')}
+                onClick={() => {
+                  if (previewMode === 'live') return;
+                  setLiveChannel(config.channel);
+                  setPreviewMode('live');
+                }}
                 className={`rounded-md px-2 py-1 text-[11px] ${previewMode === 'live' ? 'bg-violet-600 text-white' : 'text-white/55 hover:bg-white/8 hover:text-white'}`}
               >
                 Живой
@@ -561,7 +634,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                         isPreview
                         previewScale={previewDisplay.scale}
                         kikuEditor={kikuEditor}
-                        externalMessages={previewMode === 'live' ? liveMessages : demoMessages}
+                        externalMessages={previewMode === 'live' ? (liveChannelReady ? liveMessages : EMPTY_PREVIEW_MESSAGES) : demoMessages}
                         onUpdateConfig={handlePreviewConfigUpdate}
                       />
                     </KikuStage>
@@ -571,27 +644,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
             </div>
           </div>
 
-          {previewMode === 'demo' && (
-            <div className="flex shrink-0 gap-2 border-t border-white/[0.06] bg-black/20 px-3 py-2">
-              <input
-                type="text"
-                aria-label="Тестовое сообщение"
-                value={chatInput}
-                onChange={event => setChatInput(event.target.value)}
-                onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) submitChatInput(); }}
-                placeholder="Тест-сообщение..."
-                className="min-w-0 flex-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-2 text-xs text-white outline-none placeholder-white/22 focus:border-violet-400"
-              />
-              <button
-                type="button"
-                onClick={submitChatInput}
-                disabled={!chatInput.trim()}
-                className="rounded-md bg-violet-600 px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-35"
-              >
-                Enter
-              </button>
-            </div>
-          )}
+          <PreviewMessageInput visible={previewMode === 'demo'} onSubmit={submitChatInput} />
 
           <div className="shrink-0 border-t border-white/10 bg-black/30 px-3 py-3">
             <p className="mb-1.5 text-[10px] font-semibold uppercase text-white/38">URL для OBS Browser Source</p>
@@ -1117,10 +1170,10 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                 {config.bubbleSkinPreset === 'custom' && (
                   <>
                     <Field label="Custom bubble URL">
-                      <AssetUrlInput value={config.bubbleSkinCustomUrl} onChange={value => update('bubbleSkinCustomUrl', value)} placeholder="https://... или data:image/..." />
+                      <AssetUrlInput value={config.bubbleSkinCustomUrl} onChange={(value, defer) => applyAssetUrl('bubbleSkinCustomUrl', value, defer)} onCommit={() => flushAssetUrl('bubbleSkinCustomUrl')} placeholder="https://... или data:image/..." />
                     </Field>
                     <Field label="Upload bubble">
-                      <AssetFileInput assetUrl={config.bubbleSkinCustomUrl} onLoad={value => update('bubbleSkinCustomUrl', value)} />
+                      <AssetFileInput assetUrl={config.bubbleSkinCustomUrl} onLoad={value => applyAssetUrl('bubbleSkinCustomUrl', value)} />
                     </Field>
                   </>
                 )}
@@ -1152,10 +1205,10 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                 {config.messageDecorationPreset === 'custom' && (
                   <>
                     <Field label="Custom asset URL">
-                      <AssetUrlInput value={config.messageDecorationCustomUrl} onChange={value => update('messageDecorationCustomUrl', value)} placeholder="https://... или data:image/..." />
+                      <AssetUrlInput value={config.messageDecorationCustomUrl} onChange={(value, defer) => applyAssetUrl('messageDecorationCustomUrl', value, defer)} onCommit={() => flushAssetUrl('messageDecorationCustomUrl')} placeholder="https://... или data:image/..." />
                     </Field>
                     <Field label="Upload asset">
-                      <AssetFileInput assetUrl={config.messageDecorationCustomUrl} onLoad={value => update('messageDecorationCustomUrl', value)} />
+                      <AssetFileInput assetUrl={config.messageDecorationCustomUrl} onLoad={value => applyAssetUrl('messageDecorationCustomUrl', value)} />
                     </Field>
                   </>
                 )}
@@ -1201,10 +1254,10 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                 {config.chatFrameDecorationPreset === 'custom' && (
                   <>
                     <Field label="Custom frame URL">
-                      <AssetUrlInput value={config.chatFrameDecorationCustomUrl} onChange={value => update('chatFrameDecorationCustomUrl', value)} placeholder="https://... или data:image/..." />
+                      <AssetUrlInput value={config.chatFrameDecorationCustomUrl} onChange={(value, defer) => applyAssetUrl('chatFrameDecorationCustomUrl', value, defer)} onCommit={() => flushAssetUrl('chatFrameDecorationCustomUrl')} placeholder="https://... или data:image/..." />
                     </Field>
                     <Field label="Upload frame">
-                      <AssetFileInput assetUrl={config.chatFrameDecorationCustomUrl} onLoad={value => update('chatFrameDecorationCustomUrl', value)} />
+                      <AssetFileInput assetUrl={config.chatFrameDecorationCustomUrl} onLoad={value => applyAssetUrl('chatFrameDecorationCustomUrl', value)} />
                     </Field>
                   </>
                 )}

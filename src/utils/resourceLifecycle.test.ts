@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPreviewDragDelta, startPointerDragSession, startSocketKeepAlive } from './resourceLifecycle';
 
 class ManualPointerTarget {
@@ -24,6 +24,17 @@ class ManualPointerTarget {
 }
 
 describe('resource lifecycle helpers', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => setTimeout(() => callback(16), 16));
+    vi.stubGlobal('cancelAnimationFrame', clearTimeout);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
   it.each([
     { rotation: 90, mirrored: false, scale: 1, x: -50, y: -80 },
     { rotation: 90, mirrored: true, scale: 1, x: 50, y: -80 },
@@ -49,12 +60,14 @@ describe('resource lifecycle helpers', () => {
     target.dispatch('pointercancel', 2);
     target.dispatch('pointerup', 2);
     target.dispatch('pointermove', 7);
-    expect(moves).toBe(1);
+    expect(moves).toBe(0);
     expect(captures.has(7)).toBe(true);
     stop({ pointerId: 2 });
     expect(captures.has(7)).toBe(true);
     target.dispatch('pointerup', 7);
     stop();
+    vi.advanceTimersByTime(16);
+    expect(moves).toBe(1);
     expect(released).toEqual([7]);
     expect(target.count('pointermove')).toBe(0);
   });

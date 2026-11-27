@@ -56,10 +56,10 @@ function control<T extends HTMLElement>(label: string, selector: string, scope: 
   return found;
 }
 
-async function input(element: HTMLInputElement, value: string) {
+async function input(element: HTMLInputElement, value: string, inputType?: string) {
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(element, value);
-    element.dispatchEvent(new Event('input', { bubbles: true }));
+    element.dispatchEvent(new InputEvent('input', { bubbles: true, inputType }));
   });
 }
 
@@ -112,8 +112,6 @@ async function upload(label: string, contents: string) {
   await act(async () => element.dispatchEvent(new Event('change', { bubbles: true })));
 }
 
-// FileReader is asynchronous browser I/O. Keep completions under test control,
-// including replaying a queued load callback after the browser read is aborted.
 function controlledFileReaders() {
   const readers: Array<{ result: string; onload: (() => void) | null }> = [];
   vi.stubGlobal('FileReader', class {
@@ -276,7 +274,7 @@ describe('ordinary editor asset workflows', () => {
     const scope = await openSection(title);
     await select(presetLabel, 'custom', scope);
     const urlInput = control<HTMLInputElement>(urlLabel, 'input[type="text"]');
-    await input(urlInput, 'https://example.com/custom.png');
+    await input(urlInput, 'https://example.com/custom.png', 'insertFromPaste');
     const rendered = container.querySelector<HTMLElement>(selector)!;
     expect(rendered instanceof HTMLImageElement ? rendered.src : rendered.style.backgroundImage).toContain('https://example.com/custom.png');
     expect(settings().get(key)).toBe('https://example.com/custom.png');
@@ -284,6 +282,39 @@ describe('ordinary editor asset workflows', () => {
     const replaced = container.querySelector<HTMLElement>(selector);
     expect(replaced instanceof HTMLImageElement ? replaced.src : replaced?.style.backgroundImage ?? '').toContain('https://example.com/custom.png');
     expect(settings().get(key)).toBe('https://example.com/custom.png');
+  });
+
+  it.each([
+    ['Bubble skin', 'Bubble skin', 'Custom bubble URL', '.message-bubble-skin', 'bubbleSkinCustomUrl'],
+    ['Message decoration', 'Decoration', 'Custom asset URL', '.message-decoration-asset', 'messageDecorationCustomUrl'],
+    ['Frame decoration', 'Decoration', 'Custom frame URL', '.chat-frame-decoration-asset', 'chatFrameDecorationCustomUrl'],
+  ])('exports edits immediately and loads only the settled %s URL in preview', async (title, presetLabel, urlLabel, selector, key) => {
+    await mount('Ассеты');
+    const scope = await openSection(title);
+    await select(presetLabel, 'custom', scope);
+    const field = control<HTMLInputElement>(urlLabel, 'input[type="text"]');
+    const imageUrl = () => {
+      const image = container.querySelector<HTMLElement>(selector);
+      return image instanceof HTMLImageElement ? image.src : image?.style.backgroundImage ?? '';
+    };
+    await input(field, 'https://example.com/seed.png', 'insertFromPaste');
+    expect(imageUrl()).toContain('/seed.png');
+    await input(field, 'https://example.com/a', 'insertText');
+    expect(settings().get(key)).toBe('https://example.com/a');
+    await act(async () => vi.advanceTimersByTime(200));
+    await input(field, 'https://example.com/asset.png', 'insertText');
+    expect(settings().get(key)).toBe('https://example.com/asset.png');
+    await act(async () => vi.advanceTimersByTime(299));
+    expect(imageUrl()).toContain('/seed.png');
+    await act(async () => vi.advanceTimersByTime(1));
+    expect(imageUrl()).toContain('/asset.png');
+
+    await input(field, 'https://example.com/abandoned', 'insertText');
+    await input(field, '', 'deleteContentBackward');
+    expect(settings().get(key)).toBe('');
+    expect(imageUrl()).toBe('');
+    await act(async () => vi.advanceTimersByTime(300));
+    expect(imageUrl()).toBe('');
   });
 
   it.each([
@@ -365,7 +396,7 @@ describe('ordinary editor asset workflows', () => {
     await select(presetLabel, 'custom', scope);
     await upload(uploadLabel, 'pending image');
     const lateLoad = readers[0].onload!;
-    await input(control<HTMLInputElement>(urlLabel, 'input[type="text"]'), 'https://example.com/newer-manual.png');
+    await input(control<HTMLInputElement>(urlLabel, 'input[type="text"]'), 'https://example.com/newer-manual.png', 'insertFromPaste');
     expect(settings().get(key)).toBe('https://example.com/newer-manual.png');
     await act(async () => { readers[0].result = 'data:image/png;base64,c3RhbGU='; lateLoad(); });
     const rendered = container.querySelector<HTMLElement>(selector)!;

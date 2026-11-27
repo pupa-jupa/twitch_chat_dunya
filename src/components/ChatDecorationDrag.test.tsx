@@ -32,11 +32,10 @@ const update = (patch: Partial<OverlayConfig>) => { patches.push(patch); };
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  vi.stubGlobal('requestAnimationFrame', () => 1);
-  vi.stubGlobal('cancelAnimationFrame', () => undefined);
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => window.setTimeout(() => callback(16), 16));
+  vi.stubGlobal('cancelAnimationFrame', (handle: number) => window.clearTimeout(handle));
   captures = new Map();
   captureLog = [];
-  // jsdom does not implement pointer capture. Model only this browser boundary.
   Object.defineProperty(Element.prototype, 'setPointerCapture', { configurable: true, value: function (this: Element, id: number) {
     const ids = captures.get(this) ?? new Set<number>();
     ids.add(id); captures.set(this, ids); captureLog.push(['set', this, id]);
@@ -73,11 +72,16 @@ function element(asset: Asset) {
   if (!result) throw new Error(`Missing ${asset}`);
   return result;
 }
-async function pointer(target: EventTarget, type: string, pointerId = 1, x = 100, y = 50, button = 0) {
+async function pointer(target: EventTarget, type: string, pointerId = 1, x = 100, y = 50, button = 0, advanceFrame = true) {
   const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button });
   Object.defineProperty(event, 'pointerId', { value: pointerId });
   await act(async () => { target.dispatchEvent(event); });
+  if (advanceFrame && type === 'pointermove') await frame();
   return event;
+}
+
+async function frame() {
+  await act(async () => vi.advanceTimersByTime(16));
 }
 function expected(asset: Asset, x: number, y: number): Partial<OverlayConfig> {
   if (asset === 'decoration') return { messageDecorationOffsetX: x, messageDecorationOffsetY: y };
@@ -86,6 +90,46 @@ function expected(asset: Asset, x: number, y: number): Partial<OverlayConfig> {
 }
 
 describe.each(assets)('%s preview dragging', asset => {
+  it('coalesces motion, skips identical rounded offsets and flushes before pointer release', async () => {
+    await render(asset);
+    const owner = element(asset);
+    await pointer(owner, 'pointerdown');
+    await pointer(window, 'pointermove', 1, 105, 55, 0, false);
+    await pointer(window, 'pointermove', 1, 100, 50, 0, false);
+    expect(patches).toEqual([]);
+    await frame();
+    expect(patches).toEqual([]);
+
+    await pointer(window, 'pointermove', 1, 105, 55, 0, false);
+    await pointer(window, 'pointermove', 1, 110, 60, 0, false);
+    await frame();
+    await pointer(window, 'pointermove', 1, 110, 60);
+    expect(patches).toEqual([expected(asset, 27, 11)]);
+
+    await pointer(window, 'pointermove', 1, 112, 61, 0, false);
+    await pointer(window, 'pointerup');
+    expect(patches).toEqual([expected(asset, 27, 11), expected(asset, 31, 13)]);
+    expect(captures.get(owner)?.has(1)).toBe(false);
+    await frame();
+    expect(patches).toHaveLength(2);
+  });
+
+  it('discards a pending update when pointer capture is lost or the coordinate basis changes', async () => {
+    await render(asset);
+    const owner = element(asset);
+    await pointer(owner, 'pointerdown');
+    await pointer(window, 'pointermove', 1, 112, 61, 0, false);
+    await pointer(owner, 'lostpointercapture');
+    await frame();
+    expect(patches).toEqual([]);
+
+    await pointer(owner, 'pointerdown');
+    await pointer(window, 'pointermove', 1, 112, 61, 0, false);
+    await render(asset, {}, true, 2);
+    await frame();
+    expect(patches).toEqual([]);
+  });
+
   it('converts screen movement to canvas offsets from a nonzero starting position', async () => {
     await render(asset); const owner = element(asset);
     const down = await pointer(owner, 'pointerdown');
@@ -147,9 +191,11 @@ describe.each(assets)('%s preview dragging', asset => {
   it('keeps the original baseline while config offsets rerender during dragging', async () => {
     await render(asset); await pointer(element(asset), 'pointerdown');
     await pointer(window, 'pointermove', 1, 110, 60);
-    await render(asset, expected(asset, 27, 11), true, 0.5, patch => { patches.push(patch); });
+    const nextPatches: Partial<OverlayConfig>[] = [];
+    await render(asset, expected(asset, 27, 11), true, 0.5, patch => { nextPatches.push(patch); });
     await pointer(window, 'pointermove', 1, 120, 70);
-    expect(patches).toEqual([expected(asset, 27, 11), expected(asset, 47, 31)]);
+    expect(patches).toEqual([expected(asset, 27, 11)]);
+    expect(nextPatches).toEqual([expected(asset, 47, 31)]);
   });
 
   it('uses screen pixels directly when preview scale is invalid', async () => {
@@ -204,9 +250,6 @@ describe('frame decoration preview scaling', () => {
 });
 
 describe('message decoration drag render branches', () => {
-  // A screen movement of (80, -50) is converted into the tilted bubble's axes,
-  // then mirrored for the right side. These are independently calculated offsets
-  // from the fixture's (7, -9) baseline, rounded only after scale conversion.
   describe.each(['decoration', 'css skin', 'custom skin'] as const)('%s in tilted SMS bubbles', asset => {
     it.each([
       { username: 'bob', side: 'left', scale: 0.5, x: 171, y: -102 },
@@ -235,7 +278,6 @@ describe('message decoration drag render branches', () => {
   });
 
   it.each(['decoration', 'css skin', 'custom skin'] as const)('mirrors %s horizontal offsets for right SMS bubbles', async asset => {
-    // alice has an even username hash, which puts this fixture on the right.
     await render(asset, { layoutTemplate: 'smsBubble' });
     await pointer(element(asset), 'pointerdown'); await pointer(window, 'pointermove', 1, 110, 60);
     expect(patches).toEqual([expected(asset, -13, 11)]);

@@ -1,4 +1,5 @@
 import type { OverlayConfig } from '../types/chat';
+import { createDragOffsetUpdater, startPointerDragSession, type PointerListenerTarget } from './resourceLifecycle';
 
 export type KikuEditTarget = 'frame' | 'chat' | 'nameplate' | 'body' | 'roleMarker' | 'paw' | 'flower';
 type OffsetKey = Extract<keyof OverlayConfig, `kiku${string}Offset${'X' | 'Y'}`>;
@@ -30,10 +31,13 @@ export function getKikuTargetOffsets(config: OverlayConfig, target: KikuEditTarg
   return { x: config[metadata.xKey], y: config[metadata.yKey] };
 }
 
+function boundKikuOffset(value: number, limit: number): number {
+  return Number.isFinite(value) ? Math.round(Math.max(-limit, Math.min(limit, value))) : 0;
+}
+
 export function getKikuTargetPatch(_config: OverlayConfig, target: KikuEditTarget, x: number, y: number): Partial<OverlayConfig> {
   const metadata = KIKU_EDIT_TARGETS.find(item => item.id === target)!;
-  const bound = (value: number) => Number.isFinite(value) ? Math.round(Math.max(-metadata.limit, Math.min(metadata.limit, value))) : 0;
-  return { [metadata.xKey]: bound(x), [metadata.yKey]: bound(y) };
+  return { [metadata.xKey]: boundKikuOffset(x, metadata.limit), [metadata.yKey]: boundKikuOffset(y, metadata.limit) };
 }
 
 export function getKikuResetPatch(target: KikuEditTarget): Partial<OverlayConfig> {
@@ -43,7 +47,6 @@ export function getKikuResetPatch(target: KikuEditTarget): Partial<OverlayConfig
 
 export interface KikuScreenMatrix { a: number; b: number; c: number; d: number }
 
-/** Invert the full rendered linear transform, including preview, room and nested SVG scale. */
 export function getKikuLocalDelta(x: number, y: number, matrix: KikuScreenMatrix): { x: number; y: number } {
   const determinant = matrix.a * matrix.d - matrix.b * matrix.c;
   if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-8) return { x, y };
@@ -57,7 +60,7 @@ export function getKikuTargetAvailability(target: KikuEditTarget, mode: OverlayC
 let activeCompositionDrag: (() => void) | null = null;
 
 export function startKikuCompositionDrag(
-  events: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>,
+  events: PointerListenerTarget,
   owner: Pick<Element, 'setPointerCapture' | 'releasePointerCapture' | 'hasPointerCapture'>,
   start: { pointerId: number; clientX: number; clientY: number },
   matrix: KikuScreenMatrix,
@@ -67,29 +70,20 @@ export function startKikuCompositionDrag(
   onStop?: () => void,
 ): () => void {
   activeCompositionDrag?.();
-  const base = getKikuTargetOffsets(config, target);
-  let active = true;
-  const move: EventListener = event => {
-    const pointer = event as PointerEvent;
-    if (pointer.pointerId !== start.pointerId) return;
-    const delta = getKikuLocalDelta(pointer.clientX - start.clientX, pointer.clientY - start.clientY, matrix);
-    onUpdate(getKikuTargetPatch(config, target, base.x + delta.x, base.y + delta.y));
-  };
-  const stop = () => {
-    if (!active) return;
-    active = false;
-    if (activeCompositionDrag === stop) activeCompositionDrag = null;
-    events.removeEventListener('pointermove', move);
-    events.removeEventListener('pointerup', end);
-    events.removeEventListener('pointercancel', end);
-    try { if (owner.hasPointerCapture(start.pointerId)) owner.releasePointerCapture(start.pointerId); } catch { /* Owner may have been detached. */ }
-    onStop?.();
-  };
-  const end: EventListener = event => { if ((event as PointerEvent).pointerId === start.pointerId) stop(); };
-  owner.setPointerCapture(start.pointerId);
-  events.addEventListener('pointermove', move);
-  events.addEventListener('pointerup', end);
-  events.addEventListener('pointercancel', end);
+  const { xKey, yKey, limit } = KIKU_EDIT_TARGETS.find(item => item.id === target)!;
+  const base = { x: config[xKey], y: config[yKey] };
+  const move = createDragOffsetUpdater(base, event => {
+    const delta = getKikuLocalDelta(event.clientX - start.clientX, event.clientY - start.clientY, matrix);
+    return { x: boundKikuOffset(base.x + delta.x, limit), y: boundKikuOffset(base.y + delta.y, limit) };
+  }, ({ x, y }) => onUpdate({ [xKey]: x, [yKey]: y }));
+  const stop = startPointerDragSession(events, move, {
+    pointerId: start.pointerId,
+    captureTarget: owner,
+    onStop() {
+      if (activeCompositionDrag === stop) activeCompositionDrag = null;
+      onStop?.();
+    },
+  });
   activeCompositionDrag = stop;
   return stop;
 }

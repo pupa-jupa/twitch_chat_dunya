@@ -14,7 +14,10 @@ let selections: string[];
 let captured: Set<number>;
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => window.setTimeout(() => callback(16), 16));
+  vi.stubGlobal('cancelAnimationFrame', (handle: number) => window.clearTimeout(handle));
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -35,6 +38,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 async function render(overrides: Partial<Props> = {}) {
@@ -44,7 +48,6 @@ async function render(overrides: Partial<Props> = {}) {
     : <svg><KikuEditHandle {...props} /></svg>));
   const element = container.querySelector<SVGGElement | HTMLButtonElement>('[data-kiku-edit-target]');
   if (element) {
-    // jsdom lacks pointer capture; preserve its ownership semantics at the browser boundary.
     element.setPointerCapture = id => { captured.add(id); };
     element.hasPointerCapture = id => captured.has(id);
     element.releasePointerCapture = id => { captured.delete(id); };
@@ -58,11 +61,16 @@ function handle() {
   return element;
 }
 
-async function pointer(type: string, pointerId = 7, clientX = 100, clientY = 200, button = 0, element: EventTarget = type === 'pointerdown' || type === 'lostpointercapture' ? handle() : window) {
+async function pointer(type: string, pointerId = 7, clientX = 100, clientY = 200, button = 0, element: EventTarget = type === 'pointerdown' || type === 'lostpointercapture' ? handle() : window, advanceFrame = true) {
   const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY, button });
   Object.defineProperty(event, 'pointerId', { value: pointerId });
   await act(async () => { element.dispatchEvent(event); });
+  if (advanceFrame && type === 'pointermove') await frame();
   return event;
+}
+
+async function frame() {
+  await act(async () => vi.advanceTimersByTime(16));
 }
 
 async function key(value: string, shiftKey = false) {
@@ -175,6 +183,32 @@ describe('Kiku editing handle pointer coordinates', () => {
 });
 
 describe('Kiku editing handle pointer lifecycle', () => {
+  it('coalesces Kiku moves to the latest clamped coordinates and flushes on release', async () => {
+    await render();
+    await pointer('pointerdown');
+    await pointer('pointermove', 7, 1000, -1000, 0, window, false);
+    await pointer('pointermove', 7, 1100, -1100, 0, window, false);
+    expect(patches).toEqual([]);
+    await frame();
+    await pointer('pointermove', 7, 1200, -1200);
+    expect(patches).toEqual([{ kikuBodyOffsetX: 200, kikuBodyOffsetY: -200 }]);
+    await pointer('pointermove', 7, 111, 205, 0, window, false);
+    await pointer('pointerup');
+    expect(patches).toEqual([{ kikuBodyOffsetX: 200, kikuBodyOffsetY: -200 }, { kikuBodyOffsetX: 23, kikuBodyOffsetY: -3 }]);
+    await frame();
+    expect(patches).toHaveLength(2);
+  });
+
+  it('cancels Kiku motion queued for a stale preview scale', async () => {
+    await render();
+    await pointer('pointerdown');
+    await pointer('pointermove', 7, 110, 205, 0, window, false);
+    await render({ previewScale: 2 });
+    await frame();
+    expect(patches).toEqual([]);
+    expect(captured.has(7)).toBe(false);
+  });
+
   it('announces drag visibility only for the captured pointer and restores it on release', async () => {
     const dragging: boolean[] = [];
     await render({ kikuEditor: { ...props.kikuEditor!, onDragChange: value => dragging.push(value) } });

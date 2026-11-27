@@ -5,6 +5,7 @@ import { applyMessageStylePreset } from '../utils/messageStyleEngine';
 import { applySceneProfile, applyStylePack, applyThemePreset, resolveEffectiveOverlayConfig } from '../utils/overlayConfigTools';
 import { ChatOverlay } from './ChatOverlay';
 import { KikuStage } from './KikuStage';
+import { useChatFonts } from '../hooks/useChatFonts';
 
 interface Props {
   config: OverlayConfig;
@@ -12,6 +13,7 @@ interface Props {
 
 export function OverlayPage({ config }: Props) {
   const effectiveConfig = resolveEffectiveOverlayConfig(config);
+  useChatFonts(effectiveConfig);
 
   return (
     <div
@@ -31,7 +33,6 @@ export function OverlayPage({ config }: Props) {
   );
 }
 
-// URL values are expanded only after their enum/type boundaries have been checked.
 export function parseConfigFromUrl(): OverlayConfig {
   return parseConfigFromSearch(window.location.search);
 }

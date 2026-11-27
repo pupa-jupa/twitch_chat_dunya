@@ -175,7 +175,6 @@ describe('same-user collapse semantics', () => {
   });
 });
 
-// Only the external transport is replaced; the overlay, hook and session client remain real.
 class Socket {
   static instances: Socket[] = [];
   readyState = 0;
@@ -202,7 +201,199 @@ describe('overlay connection ownership', () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it.each([false, true])('preserves the remaining message deadline after moderation (already expired=%s)', async expired => {
+    vi.useFakeTimers();
+    const timedConfig = { ...config, animationOut: 'none' as const, hideAfter: 1, enableSpamCollapse: true };
+    const older = message('older', { message: 'hello' });
+    const newer = message('newer', { message: 'hello', username: 'bob' });
+    const render = (messages: ChatMessage[]) => act(async () => {
+      root.render(<ChatOverlay config={timedConfig} externalMessages={messages} />);
+    });
+    const advance = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
+    await render([older]);
+    await advance(500);
+    await render([older, newer]);
+    await advance(expired ? 1000 : 250);
+    expect(Boolean(container.querySelector('[data-chat-message-id="newer"]'))).toBe(!expired);
+    await render([older]);
+    if (!expired) {
+      expect(container.querySelector('[data-chat-message-id="older"]')).not.toBeNull();
+      await advance(250);
+    }
+    expect(container.querySelector('[data-chat-message-id="older"]')).toBeNull();
+  });
+
+  it('retains the latest repeat deadline when moderation removes the first repeat', async () => {
+    vi.useFakeTimers();
+    const timedConfig = { ...config, animationOut: 'none' as const, hideAfter: 1, enableSpamCollapse: true };
+    const older = message('older', { message: 'hello' });
+    const newer = message('newer', { message: 'hello', username: 'bob' });
+    const render = (messages: ChatMessage[]) => act(async () => {
+      root.render(<ChatOverlay config={timedConfig} externalMessages={messages} />);
+    });
+    const advance = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
+    await render([older]);
+    await advance(500);
+    await render([older, newer]);
+    await advance(500);
+    await render([newer]);
+    expect(container.querySelector('[data-chat-message-id="newer"]')).not.toBeNull();
+    await advance(500);
+    expect(container.querySelector('[data-chat-message-id="newer"]')).toBeNull();
+  });
+
+  it('uses local delivery time and restores expired preview cards while auto-hide is disabled', async () => {
+    vi.useFakeTimers();
+    const timedConfig = { ...config, animationOut: 'none' as const, hideAfter: 1, enableSpamCollapse: true };
+    const older = message('older', { message: 'hello', timestamp: Date.now() + 1_000_000 });
+    const newer = message('newer', { message: 'hello', timestamp: 1, username: 'bob' });
+    const render = (messages: ChatMessage[], hideAfter: number) => act(async () => {
+      root.render(<ChatOverlay config={{ ...timedConfig, hideAfter }} externalMessages={messages} />);
+    });
+    const advance = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
+    const card = () => container.querySelector('[data-chat-message-id]');
+    await render([older], 1);
+    await advance(900);
+    await render([older, newer], 1);
+    await advance(500);
+    expect(card()?.getAttribute('data-chat-message-id')).toBe('newer');
+    await advance(500);
+    expect(card()).toBeNull();
+    await render([older], 0);
+    await advance(2000);
+    expect(card()?.getAttribute('data-chat-message-id')).toBe('older');
+    await render([older], 1);
+    await advance(999);
+    expect(card()).not.toBeNull();
+    await advance(1);
+    expect(card()).toBeNull();
+  });
+
+  it('keeps the scroll position when unrelated appearance settings change', async () => {
+    const scrollConfig = { ...config, enableSpamCollapse: true, direction: 'bottom-to-top' as const };
+    const messages = [message('older', { message: 'hello' }), message('newer', { message: 'hello' })];
+    const render = (textColor: string) => act(async () => {
+      root.render(<ChatOverlay config={{ ...scrollConfig, textColor }} externalMessages={messages} />);
+    });
+    await render('#000000');
+    const list = container.querySelector('[data-chat-message-id]')?.parentElement;
+    expect(list).toBeDefined();
+    list!.scrollTop = 37;
+    await render('#ffffff');
+    expect(list!.scrollTop).toBe(37);
+  });
+
+  it.each([
+    { direction: 'bottom-to-top' },
+    { direction: 'top-to-bottom', layoutTemplate: 'kikuChat', kikuSceneMode: 'transparent' },
+    { direction: 'top-to-bottom', layoutTemplate: 'kikuChat', kikuSceneMode: 'bubbles' },
+    { direction: 'top-to-bottom', layoutTemplate: 'kikuChat', kikuSceneMode: 'room' },
+  ] satisfies Partial<OverlayConfig>[])('defers scroll writes until a changed feed is visible (%j)', async patch => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const scroll = vi.spyOn(Element.prototype, 'scrollTop', 'set');
+    const scrollConfig = { ...config, ...patch };
+    const entries = [message('one'), message('two'), message('three'), message('four')];
+    const render = (count: number) => act(async () => {
+      root.render(<ChatOverlay config={scrollConfig} externalMessages={entries.slice(0, count)} />);
+    });
+    const show = (state: DocumentVisibilityState) => act(async () => {
+      visibility.mockReturnValue(state);
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    await render(1);
+    expect(scroll.mock.calls).toEqual([[0]]);
+    scroll.mockClear();
+    await show('hidden');
+    await show('visible');
+    expect(scroll).not.toHaveBeenCalled();
+
+    await show('hidden');
+    await render(2);
+    await render(3);
+    expect(scroll).not.toHaveBeenCalled();
+    await show('visible');
+    expect(scroll.mock.calls).toEqual([[0]]);
+    await render(4);
+    expect(scroll.mock.calls).toEqual([[0], [0]]);
+  });
+
+  it('updates autoscroll for hidden direction changes and visible Kiku scene changes', async () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const scroll = vi.spyOn(Element.prototype, 'scrollTop', 'set');
+    const entries = [message('one')];
+    const render = (patch: Partial<OverlayConfig>) => act(async () => {
+      root.render(<ChatOverlay config={{ ...config, ...patch }} externalMessages={entries} />);
+    });
+    const show = (state: DocumentVisibilityState) => act(async () => {
+      visibility.mockReturnValue(state);
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await render({ direction: 'bottom-to-top' });
+    expect(scroll.mock.calls).toEqual([[0]]);
+    scroll.mockClear();
+
+    await show('hidden');
+    await render({ direction: 'top-to-bottom' });
+    await render({ direction: 'bottom-to-top' });
+    expect(scroll).not.toHaveBeenCalled();
+    await show('visible');
+    expect(scroll.mock.calls).toEqual([[0]]);
+
+    await render({ layoutTemplate: 'kikuChat', kikuSceneMode: 'bubbles' });
+    await render({ layoutTemplate: 'kikuChat', kikuSceneMode: 'room' });
+    expect(scroll.mock.calls).toEqual([[0], [0], [0]]);
+
+    await show('hidden');
+    await render({ layoutTemplate: 'kikuChat', kikuSceneMode: 'transparent' });
+    await render({ direction: 'top-to-bottom' });
+    await show('visible');
+    expect(scroll.mock.calls).toEqual([[0], [0], [0]]);
+  });
+
+  it('keeps a flow observer through a hidden arrival and expiry, registering only the new visible card', async () => {
+    vi.useFakeTimers();
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const observers: Array<{ observe: ReturnType<typeof vi.fn>; unobserve: ReturnType<typeof vi.fn> }> = [];
+    vi.stubGlobal('ResizeObserver', class {
+      observe = vi.fn();
+      unobserve = vi.fn();
+      constructor() { observers.push(this); }
+      disconnect() {}
+    });
+    const animated = { ...config, hideAfter: 1, animationOut: 'fadeOut' as const, reducedMotion: false };
+    const older = message('older');
+    const newer = message('newer');
+    const render = (messages: ChatMessage[]) => act(async () => {
+      root.render(<ChatOverlay config={animated} externalMessages={messages} />);
+    });
+    const advance = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
+    const card = (id: string) => container.querySelector(`[data-chat-message-id="${id}"]`);
+    await render([older]);
+    const previousCard = card('older');
+    expect(observers[0].observe.mock.calls).toEqual([[previousCard]]);
+    visibility.mockReturnValue('hidden');
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    const offsets = (['offsetTop', 'offsetLeft', 'offsetWidth', 'offsetHeight'] as const).map(offset =>
+      vi.spyOn(HTMLElement.prototype, offset, 'get'));
+    await advance(800);
+    await render([older, newer]);
+    await advance(200);
+    expect(card('older')?.getAttribute('data-message-flow-state')).toBe('exiting');
+    expect(observers[0].unobserve.mock.calls).toEqual([[previousCard]]);
+    expect(observers[0].observe.mock.calls).toEqual([[previousCard]]);
+    for (const offset of offsets) expect(offset).not.toHaveBeenCalled();
+    await advance(animated.animationSpeed + 50);
+    expect(card('older')).toBeNull();
+    visibility.mockReturnValue('visible');
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    expect(observers).toHaveLength(1);
+    expect(observers[0].observe.mock.calls).toEqual([[previousCard], [card('newer')]]);
   });
 
   it.each([

@@ -20,32 +20,46 @@ function normalizeSnapshot(input: unknown): OverlayConfig | null {
 }
 
 export function readSavedConfiguratorState(storage?: Pick<Storage, 'getItem'>): ConfiguratorThemeTransition {
+  return readConfiguratorStartup(storage).state;
+}
+
+export function readConfiguratorStartup(storage?: Pick<Storage, 'getItem'>): {
+  state: ConfiguratorThemeTransition;
+  storedValue: string | null | undefined;
+} {
+  let storedValue: string | null | undefined;
   try {
-    const saved = storage?.getItem(STORAGE_KEY);
-    const parsed: unknown = saved ? JSON.parse(saved) : null;
+    storedValue = storage?.getItem(STORAGE_KEY);
+    const parsed: unknown = storedValue ? JSON.parse(storedValue) : null;
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && Object.prototype.hasOwnProperty.call(parsed, 'config')) {
       const envelope = parsed as Record<string, unknown>;
       const config = normalizeOverlayConfig(envelope.config);
-      return { config, savedBeforeKiku: config.theme === 'kiku' ? normalizeSnapshot(envelope.savedBeforeKiku) : null };
+      const savedBeforeKiku = config.theme === 'kiku' ? normalizeSnapshot(envelope.savedBeforeKiku) : null;
+      return { state: { config, savedBeforeKiku }, storedValue };
     }
-    return { config: normalizeOverlayConfig(parsed), savedBeforeKiku: null };
-  } catch { return { config: DEFAULT_CONFIG, savedBeforeKiku: null }; }
+    return { state: { config: normalizeOverlayConfig(parsed), savedBeforeKiku: null }, storedValue };
+  } catch { return { state: { config: DEFAULT_CONFIG, savedBeforeKiku: null }, storedValue }; }
 }
 
-/** A failed save leaves the in-memory configuration available for export. */
-export function saveOverlayConfig(storage: Pick<Storage, 'setItem'> | undefined, config: OverlayConfig, savedBeforeKiku: OverlayConfig | null = null): boolean {
+export function saveOverlayConfig(
+  storage: (Pick<Storage, 'setItem'> & Partial<Pick<Storage, 'getItem'>>) | undefined,
+  config: OverlayConfig,
+  savedBeforeKiku: OverlayConfig | null = null,
+  expectedStoredValue?: string | null,
+): boolean {
   try {
     if (!storage) return false;
     const normalized = normalizeOverlayConfig(config);
-    storage.setItem(STORAGE_KEY, JSON.stringify({
+    const value = JSON.stringify({
       config: normalized,
       savedBeforeKiku: normalized.theme === 'kiku' ? normalizeSnapshot(savedBeforeKiku) : null,
-    }));
+    });
+    if (expectedStoredValue !== undefined && storage.getItem?.(STORAGE_KEY) !== expectedStoredValue) return true;
+    if (value !== expectedStoredValue) storage.setItem(STORAGE_KEY, value);
     return true;
   } catch { return false; }
 }
 
-/** Let the caller offer manual copying when Clipboard API is unavailable or denied. */
 export async function tryCopyText(text: string, clipboard?: Pick<Clipboard, 'writeText'>): Promise<boolean> {
   try {
     if (!clipboard) return false;
@@ -54,20 +68,32 @@ export async function tryCopyText(text: string, clipboard?: Pick<Clipboard, 'wri
   } catch { return false; }
 }
 
-/** Flush before reload/backgrounding; disposing an effect never writes its stale workspace. */
 export function startConfiguratorAutosave(
-  save: () => void,
+  save: (state: ConfiguratorThemeTransition) => boolean,
   page: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>,
   visibility: Pick<EventTarget, 'addEventListener' | 'removeEventListener'> & { readonly visibilityState: DocumentVisibilityState },
-): () => void {
-  const timer = setTimeout(save, 300);
-  const flush = () => { clearTimeout(timer); save(); };
+) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let pending: ConfiguratorThemeTransition | undefined;
+  const flush = () => {
+    clearTimeout(timer);
+    timer = undefined;
+    if (pending && save(pending)) pending = undefined;
+  };
   const onVisibilityChange = () => { if (visibility.visibilityState === 'hidden') flush(); };
   page.addEventListener('pagehide', flush);
   visibility.addEventListener('visibilitychange', onVisibilityChange);
-  return () => {
-    clearTimeout(timer);
-    page.removeEventListener('pagehide', flush);
-    visibility.removeEventListener('visibilitychange', onVisibilityChange);
+  return {
+    schedule(state: ConfiguratorThemeTransition) {
+      pending = state;
+      clearTimeout(timer);
+      timer = setTimeout(flush, 300);
+    },
+    dispose() {
+      clearTimeout(timer);
+      pending = undefined;
+      page.removeEventListener('pagehide', flush);
+      visibility.removeEventListener('visibilitychange', onVisibilityChange);
+    },
   };
 }

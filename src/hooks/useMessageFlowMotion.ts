@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import {
   calculateMessageFlowDelta,
   readTransformTranslation,
@@ -11,8 +12,10 @@ interface MessageFlowMotionOptions {
   layoutRevision: number;
   entryDurationMs: number;
   layoutDurationMs: number;
+  exitDurationMs?: number;
   reducedMotion: boolean;
   entryDirection?: 'top-to-bottom' | 'bottom-to-top';
+  onVisibilityChange?: (visible: boolean) => void;
 }
 
 const FLOW_EASING = 'cubic-bezier(.22, .72, .22, 1)';
@@ -29,11 +32,6 @@ function getLayoutPoint(element: HTMLElement): MessageFlowPoint {
   return { left: element.offsetLeft, top: element.offsetTop };
 }
 
-/**
- * Keeps the DOM in its final layout and animates only the outer message shells.
- * That avoids layout work on every animation frame while retaining the old
- * visual flow duration and easing.
- */
 export function useMessageFlowMotion(
   containerRef: RefObject<HTMLDivElement | null>,
   options: MessageFlowMotionOptions,
@@ -43,59 +41,87 @@ export function useMessageFlowMotion(
   const previousLayoutKeyRef = useRef<string | null>(null);
   const previousRevisionRef = useRef(options.layoutRevision);
   const remeasureRef = useRef<((resized?: boolean) => void) | null>(null);
-  const observedRef = useRef<{ container: HTMLElement; key: string; observer: ResizeObserver } | null>(null);
+  const resumingRef = useRef(false);
+  const observedRef = useRef<{ container: HTMLElement; observer: ResizeObserver | null; elements: Set<HTMLElement> } | null>(null);
 
-  useLayoutEffect(() => {
-    const container = containerRef.current;
-    if (observedRef.current?.container === container && observedRef.current.key === options.layoutKey) return;
-    if (observedRef.current && observedRef.current.container !== container) {
-      for (const animation of activeAnimationsRef.current.values()) animation.cancel();
-      activeAnimationsRef.current.clear();
-      previousRectsRef.current.clear();
-      previousLayoutKeyRef.current = null;
-    }
-    observedRef.current?.observer.disconnect();
+  const clearGeometry = () => {
+    for (const animation of activeAnimationsRef.current.values()) animation.cancel();
+    activeAnimationsRef.current.clear();
+    previousRectsRef.current.clear();
+    previousLayoutKeyRef.current = null;
+  };
+  const reset = () => {
+    observedRef.current?.observer?.disconnect();
     observedRef.current = null;
-    if (!container || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => {
-      // Kiku measures its own content after rendering; fonts and emotes can
-      // also resize a child without changing the parent's message IDs.
-      if (getMessageElements(container).some(element => {
-        const previous = previousRectsRef.current.get(element.dataset.chatMessageId!);
-        return previous && (previous.top !== element.offsetTop || previous.left !== element.offsetLeft);
-      })) remeasureRef.current?.(true);
-    });
-    for (const element of getMessageElements(container)) observer.observe(element);
-    observedRef.current = { container, key: options.layoutKey, observer };
-  });
+    clearGeometry();
+  };
 
   useLayoutEffect(() => {
     const measure = (resized = false) => {
       const container = containerRef.current;
-      if (!container) return;
+      const hidden = document.visibilityState === 'hidden';
+      if (!container || options.reducedMotion ||
+        (options.entryDurationMs <= 0 && (options.exitDurationMs ?? options.layoutDurationMs) <= 0)) {
+        if (observedRef.current) reset();
+        return;
+      }
+      if (hidden && resized) return;
 
+      if (observedRef.current?.container !== container) {
+        reset();
+        if (hidden) return;
+        const observation: NonNullable<typeof observedRef.current> = {
+          container, elements: new Set(), observer: null,
+        };
+        observation.observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+          if (observedRef.current === observation) remeasureRef.current?.(true);
+        });
+        observedRef.current = observation;
+      }
+      const observation = observedRef.current;
       const elements = getMessageElements(container);
       const elementSet = new Set(elements);
+      for (const element of observation.elements) {
+        if (!elementSet.has(element)) {
+          observation.observer?.unobserve?.(element);
+          observation.elements.delete(element);
+        }
+      }
+      if (hidden) {
+        if (previousLayoutKeyRef.current !== null) clearGeometry();
+        return;
+      }
+      for (const element of elements) {
+        if (!observation.elements.has(element)) observation.observer?.observe(element);
+      }
+      observation.elements = elementSet;
+      if (resumingRef.current) return;
+
       const nextRects = new Map<string, MessageFlowPoint>();
+      for (const element of elements) nextRects.set(element.dataset.chatMessageId!, getLayoutPoint(element));
+      if (resized && elements.every(element => {
+        const id = element.dataset.chatMessageId!;
+        const previous = previousRectsRef.current.get(id);
+        const next = nextRects.get(id)!;
+        return !previous || (previous.top === next.top && previous.left === next.left);
+      })) return;
+
       const layoutKeyChanged = previousLayoutKeyRef.current !== options.layoutKey;
       const revisionChanged = previousRevisionRef.current !== options.layoutRevision;
       const isInitialMeasurement = previousLayoutKeyRef.current === null;
       const durationMs = layoutKeyChanged || !revisionChanged ? options.entryDurationMs : options.layoutDurationMs;
-      const entryNeighbor = options.entryDirection && elements.find(element => previousRectsRef.current.has(element.dataset.chatMessageId!));
+      const entryNeighbor = layoutKeyChanged && options.entryDirection &&
+        elements.find(element => previousRectsRef.current.has(element.dataset.chatMessageId!));
       const sharedEntryDelta = entryNeighbor ? calculateMessageFlowDelta(
-        previousRectsRef.current.get(entryNeighbor.dataset.chatMessageId!)!, getLayoutPoint(entryNeighbor),
+        previousRectsRef.current.get(entryNeighbor.dataset.chatMessageId!)!, nextRects.get(entryNeighbor.dataset.chatMessageId!)!,
         activeAnimationsRef.current.has(entryNeighbor) ? readTransformTranslation(getComputedStyle(entryNeighbor).transform) : undefined,
       ) : null;
 
-      if (options.reducedMotion) {
-        for (const animation of activeAnimationsRef.current.values()) animation.cancel();
-        activeAnimationsRef.current.clear();
-      }
-
+      const cancellations = new Map<HTMLElement, Animation>();
+      const displacements: Array<{ element: HTMLElement; x: number; y: number }> = [];
       for (const [element, animation] of activeAnimationsRef.current) {
-        if (!elementSet.has(element) && element.dataset.messageFlowState !== 'exiting') {
-          animation.cancel();
-          activeAnimationsRef.current.delete(element);
+        if (!elementSet.has(element) && (element.parentElement !== container || element.dataset.messageFlowState !== 'exiting')) {
+          cancellations.set(element, animation);
         }
       }
 
@@ -103,8 +129,7 @@ export function useMessageFlowMotion(
         const messageId = element.dataset.chatMessageId;
         if (!messageId) continue;
 
-        const nextPoint = getLayoutPoint(element);
-        nextRects.set(messageId, nextPoint);
+        const nextPoint = nextRects.get(messageId)!;
         const previousPoint = previousRectsRef.current.get(messageId);
         if (isInitialMeasurement) continue;
         const activeAnimation = activeAnimationsRef.current.get(element);
@@ -121,17 +146,21 @@ export function useMessageFlowMotion(
           : { x: 0, y: 0 };
         const delta = calculateMessageFlowDelta(previous, nextPoint, currentTranslation);
 
-        if (activeAnimation) {
-          activeAnimation.cancel();
-          activeAnimationsRef.current.delete(element);
-        }
+        if (activeAnimation) cancellations.set(element, activeAnimation);
 
         if (!shouldAnimateMessageFlow(delta, durationMs, options.reducedMotion)) continue;
         if (typeof element.animate !== 'function') continue;
+        displacements.push({ element, ...delta });
+      }
 
+      for (const [element, animation] of cancellations) {
+        animation.cancel();
+        activeAnimationsRef.current.delete(element);
+      }
+      for (const { element, x, y } of displacements) {
         const animation = element.animate(
           [
-            { transform: `translate3d(${delta.x}px, ${delta.y}px, 0)` },
+            { transform: `translate3d(${x}px, ${y}px, 0)` },
             { transform: 'translate3d(0, 0, 0)' },
           ],
           { duration: durationMs, easing: FLOW_EASING },
@@ -148,29 +177,34 @@ export function useMessageFlowMotion(
       previousLayoutKeyRef.current = options.layoutKey;
       previousRevisionRef.current = options.layoutRevision;
     };
-    // ResizeObserver runs before paint; retarget directly instead of scheduling
-    // another React render that could expose a stale displacement for one frame.
     remeasureRef.current = measure;
     measure();
     return () => { remeasureRef.current = null; };
   });
 
   useEffect(() => {
-    const cancelActiveAnimations = () => {
-      for (const animation of activeAnimationsRef.current.values()) animation.cancel();
-      activeAnimationsRef.current.clear();
-    };
     const handleVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') cancelActiveAnimations();
+      if (document.visibilityState === 'hidden') {
+        clearGeometry();
+        options.onVisibilityChange?.(false);
+        return;
+      }
+      const notifyVisibility = options.onVisibilityChange;
+      if (notifyVisibility) {
+        resumingRef.current = true;
+        try {
+          flushSync(() => notifyVisibility(true));
+        } finally {
+          resumingRef.current = false;
+        }
+      }
+      remeasureRef.current?.();
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => {
-      observedRef.current?.observer.disconnect();
-      observedRef.current = null;
       document.removeEventListener('visibilitychange', handleVisibilityChange);
-      cancelActiveAnimations();
-      previousRectsRef.current.clear();
+      reset();
     };
-  }, []);
+  }, [options.onVisibilityChange]);
 }

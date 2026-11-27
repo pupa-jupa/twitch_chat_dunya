@@ -20,8 +20,8 @@ let resizeCallbacks: ResizeObserverCallback[];
 let measuredTops: Map<string, number>;
 let observerTargets: HTMLElement[][];
 
-function Flow({ items, revision = 0, reducedMotion = false, duration = 320, entryDirection, containerKey = 0 }: {
-  items: Item[]; revision?: number; reducedMotion?: boolean; duration?: number;
+function Flow({ items, revision = 0, reducedMotion = false, duration = 320, exitDuration, entryDirection, containerKey = 0 }: {
+  items: Item[]; revision?: number; reducedMotion?: boolean; duration?: number; exitDuration?: number;
   entryDirection?: 'top-to-bottom' | 'bottom-to-top'; containerKey?: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -30,6 +30,7 @@ function Flow({ items, revision = 0, reducedMotion = false, duration = 320, entr
     layoutRevision: revision,
     entryDurationMs: duration,
     layoutDurationMs: 180,
+    exitDurationMs: exitDuration,
     reducedMotion,
     entryDirection,
   });
@@ -60,9 +61,9 @@ beforeEach(() => {
     targets: HTMLElement[] = [];
     constructor(callback: ResizeObserverCallback) { resizeCallbacks.push(callback); observerTargets.push(this.targets); }
     observe(element: HTMLElement) { this.targets.push(element); }
-    disconnect() {}
+    unobserve(element: HTMLElement) { this.targets.splice(this.targets.indexOf(element), 1); }
+    disconnect() { this.targets.length = 0; }
   });
-  // jsdom supplies no layout or Web Animations; keep the hook and React real.
   Object.defineProperty(HTMLElement.prototype, 'animate', {
     configurable: true,
     value: function (this: HTMLElement, frames: Keyframe[], options: KeyframeAnimationOptions) {
@@ -85,6 +86,59 @@ afterEach(() => {
 });
 
 describe('message flow animation lifecycle', () => {
+  it('creates no observer for reduced motion or when neither entry nor exit can move the list', () => {
+    const items = [{ id: 'old', y: 100 }];
+    render(items, { reducedMotion: true });
+    render(items, { duration: 0, exitDuration: 0 });
+    expect(observerTargets).toHaveLength(0);
+    render(items, { duration: 0, exitDuration: 180 });
+    expect(observerTargets).toHaveLength(1);
+    expect(observerTargets[0]).toHaveLength(1);
+    expect(motions).toHaveLength(0);
+  });
+
+  it('keeps retained cards observed and releases an exiting card with the same layout key', () => {
+    render([{ id: 'old', y: 100 }]);
+    const old = container.querySelector('[data-chat-message-id]');
+    render([{ id: 'new', y: 0 }, { id: 'old', y: 140 }]);
+    expect(observerTargets).toHaveLength(1);
+    expect(observerTargets[0]).toContain(old);
+    render([{ id: 'new', y: 0 }, { id: 'old', y: 140, exiting: true }], { revision: 1 });
+    expect(observerTargets[0]).not.toContain(old);
+  });
+
+  it('skips hidden measurements and seeds the visible layout without animating stale coordinates', () => {
+    const readTop = vi.fn(() => 180);
+    render([{ id: 'old', y: 100 }]);
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    act(() => document.dispatchEvent(new Event('visibilitychange')));
+    const element = container.querySelector('[data-chat-message-id]')!;
+    Object.defineProperty(element, 'offsetTop', { configurable: true, get: readTop });
+    act(() => resizeCallbacks.at(-1)?.([], {} as ResizeObserver));
+    expect(readTop).not.toHaveBeenCalled();
+    render([{ id: 'old', y: 180 }], { revision: 1 });
+    expect(motions).toHaveLength(0);
+    visibility.mockReturnValue('visible');
+    act(() => document.dispatchEvent(new Event('visibilitychange')));
+    expect(observerTargets).toHaveLength(1);
+    expect(motions).toHaveLength(0);
+    render([{ id: 'old', y: 220 }], { revision: 2 });
+    expect(motions[0].frames[0]).toEqual({ transform: 'translate3d(0px, -40px, 0)' });
+  });
+
+  it('updates observer membership for hidden expiry without rereading coordinates', () => {
+    render([{ id: 'old', y: 100 }]);
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    act(() => document.dispatchEvent(new Event('visibilitychange')));
+    expect(observerTargets[0]).toHaveLength(1);
+    render([{ id: 'old', y: 100, exiting: true }], { revision: 1 });
+    expect(observerTargets[0]).toHaveLength(0);
+    visibility.mockReturnValue('visible');
+    act(() => document.dispatchEvent(new Event('visibilitychange')));
+    expect(observerTargets).toHaveLength(1);
+    expect(motions).toHaveLength(0);
+  });
+
   it('rebinds size observation after the scene replaces the container without changing message IDs', () => {
     render([{ id: 'old', y: 100 }]);
     const previous = container.querySelector('[data-chat-message-id]')!;

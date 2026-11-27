@@ -56,7 +56,7 @@ npm run check
 
 `scripts/check-build.mjs` проверяет готовый каталог: один HTML, контейнер приложения и встроенный модуль, отсутствие внешних script/stylesheet/modulepreload и оставшихся ES-импортов. `es-module-lexer` разбирает JavaScript без выполнения; CSS-проверка учитывает `url(...)`, строковый `@import` и атрибуты `style`. Эта проверка входит в `npm run build` и CI; она не заменяет запуск в браузере и не проверяет доступность Twitch, CDN или Google Fonts.
 
-Самодостаточность файла относится к локальному коду и встроенным ассетам. Живой чат требует Twitch WebSocket; эмоуты — Twitch CDN. Глобальный CSS содержит Google Fonts import, а пользовательские URL ассетов могут обращаться к внешним серверам. Comfortaa 700 встроен локально. Критерии проверки сетевых ограничений и fallback шрифтов: [проверка](../CODING_STANDARDS.md#проверка).
+Самодостаточность файла относится к локальному коду и встроенным ассетам. Живой чат требует Twitch WebSocket; эмоуты — Twitch CDN. Приложение запрашивает стили нужных семейств Google Fonts после запуска, а пользовательские URL ассетов могут обращаться к внешним серверам. Comfortaa 700 встроен локально. Критерии проверки сетевых ограничений и fallback шрифтов: [проверка](../CODING_STANDARDS.md#проверка).
 
 `scripts/generate-config-reference.mjs` использует TypeScript AST для чтения `OverlayConfig` и `DEFAULT_CONFIG` из `src/types/chat.ts` и генерации `docs/CONFIG_REFERENCE.md`. Режим `--check` обнаруживает рассогласование, не перезаписывая документ. Справочник фиксирует типы и defaults; правила изменения schema и проверки parser/resolver: [конфигурация](../CODING_STANDARDS.md#конфигурация).
 

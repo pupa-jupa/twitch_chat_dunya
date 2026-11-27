@@ -256,7 +256,6 @@ describe('Kiku workspace integration and restoration', () => {
     owner.setPointerCapture = id => { captured.add(id); };
     owner.hasPointerCapture = id => captured.has(id);
     owner.releasePointerCapture = id => { captured.delete(id); };
-    // jsdom has no layout/CTM; supply only the browser's rendered coordinate measurement.
     owner.ownerSVGElement!.getScreenCTM = () => ({ a: .5, b: 0, c: 0, d: .5 }) as DOMMatrix;
     const pointer = async (target: EventTarget, type: string, x: number, y: number) => {
       const event = new MouseEvent(type, { button: 0, clientX: x, clientY: y, bubbles: true, cancelable: true });
@@ -265,14 +264,17 @@ describe('Kiku workspace integration and restoration', () => {
     };
     await pointer(owner, 'pointerdown', 100, 100);
     await pointer(window, 'pointermove', 112, 95);
+    await act(async () => vi.advanceTimersByTime(16));
     expect(obs().searchParams.get('kikuNameplateOffsetX')).toBe('24');
     expect(obs().searchParams.get('kikuNameplateOffsetY')).toBe('-10');
     expect(field<HTMLInputElement>('Плашка имени: X').value).toBe('24');
     const artwork = [...preview().querySelectorAll('.kiku-nameplate-artwork')];
     expect(artwork.length).toBeGreaterThan(1);
     expect(artwork.every(element => element.getAttribute('transform') === 'translate(24 -10)')).toBe(true);
+    await pointer(window, 'pointermove', 140, 120);
     await click('Редактировать композицию');
     await pointer(window, 'pointermove', 150, 150);
+    await act(async () => vi.advanceTimersByTime(16));
     expect(obs().searchParams.get('kikuNameplateOffsetX')).toBe('24');
     await reload();
     expect(preview().querySelector('.kiku-nameplate-artwork')?.getAttribute('transform')).toBe('translate(24 -10)');

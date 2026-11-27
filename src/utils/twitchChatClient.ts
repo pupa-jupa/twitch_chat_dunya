@@ -29,7 +29,6 @@ function messageLimit(value: number | undefined): number {
   return value !== undefined && Number.isFinite(value) ? Math.max(1, Math.min(200, Math.floor(value))) : 50;
 }
 
-/** Owns one anonymous, read-only Twitch IRC session, including retry and cleanup. */
 export function createTwitchChatClient(
   initialOptions: TwitchChatOptions,
   onChange: (snapshot: TwitchChatSnapshot) => void,
@@ -40,6 +39,7 @@ export function createTwitchChatClient(
   let channel = normalizeChannel(options.channel);
   let socket: TwitchSocket | null = null;
   let snapshot: TwitchChatSnapshot = { messages: [], status: 'disconnected' };
+  let lastPublished = snapshot;
   let wanted = false;
   let disposed = false;
   let retryAttempt = 0;
@@ -49,14 +49,39 @@ export function createTwitchChatClient(
   let pongTimer: ReturnType<typeof setTimeout> | null = null;
   let pingTimer: ReturnType<typeof setInterval> | null = null;
   const seenIds = new Set<string>();
+  const retainedIds = new Map<string, number>();
 
-  const publish = (patch: Partial<TwitchChatSnapshot>) => {
-    snapshot = { ...snapshot, ...patch };
-    if (!disposed) onChange(snapshot);
+  const notify = () => {
+    if (disposed || lastPublished === snapshot) return;
+    lastPublished = snapshot;
+    onChange(snapshot);
+  };
+  const replaceHistory = (messages: ChatMessage[]) => {
+    retainedIds.clear();
+    for (const { id } of messages) retainedIds.set(id, (retainedIds.get(id) ?? 0) + 1);
+    snapshot = { ...snapshot, messages };
+  };
+  const appendMessage = (message: ChatMessage) => {
+    const previous = snapshot.messages;
+    const firstKept = Math.max(0, previous.length + 1 - messageLimit(options.maxMessages));
+    for (let index = 0; index < firstKept; index++) {
+      const { id } = previous[index];
+      const count = retainedIds.get(id) ?? 0;
+      if (count <= 1) retainedIds.delete(id);
+      else retainedIds.set(id, count - 1);
+    }
+    const messages = previous.slice(firstKept);
+    messages.push(message);
+    retainedIds.set(message.id, 1);
+    snapshot = { ...snapshot, messages };
   };
   const remember = (id: string) => {
     seenIds.add(id);
     if (seenIds.size > MAX_SEEN_IDS) seenIds.delete(seenIds.values().next().value!);
+  };
+  const rememberRemoved = (id: string) => {
+    seenIds.delete(id);
+    remember(id);
   };
   const clearSocketTimers = () => {
     if (joinTimer !== null) clearTimeout(joinTimer);
@@ -82,17 +107,19 @@ export function createTwitchChatClient(
     wanted = false;
     clearRetry();
     closeSocket();
-    publish({ status: 'error' });
+    snapshot = { ...snapshot, status: 'error' };
+    notify();
   };
   const retry = (status: ConnectionStatus = 'disconnected') => {
     closeSocket();
     if (!wanted || disposed || !channel || retryTimer !== null) return;
-    publish({ status });
     const delay = Math.min(30000, 1000 * 2 ** Math.min(retryAttempt++, 5));
     retryTimer = setTimeout(() => {
       retryTimer = null;
       if (wanted && !disposed) openSocket();
     }, delay);
+    snapshot = { ...snapshot, status };
+    notify();
   };
   const send = (ws: TwitchSocket, value: string): boolean => {
     if (socket !== ws || ws.readyState !== 1) return false;
@@ -102,7 +129,6 @@ export function createTwitchChatClient(
 
   function openSocket() {
     if (!wanted || disposed || !channel) return;
-    publish({ status: 'connecting' });
     let ws: TwitchSocket;
     try { ws = deps.createSocket(IRC_URL); }
     catch { retry('error'); return; }
@@ -116,7 +142,7 @@ export function createTwitchChatClient(
       retryAttempt = 0;
       if (joinTimer !== null) clearTimeout(joinTimer);
       joinTimer = null;
-      publish({ status: 'connected' });
+      snapshot = { ...snapshot, status: 'connected' };
       pingTimer = setInterval(() => {
         if (!send(ws, 'PING :tmi.twitch.tv')) return;
         pongTimer = setTimeout(() => { if (socket === ws) retry('error'); }, 15000);
@@ -124,8 +150,6 @@ export function createTwitchChatClient(
     };
     joinTimer = setTimeout(() => {
       if (socket !== ws) return;
-      // Silence is also possible during a transient outage. Only an explicit
-      // fatal NOTICE proves that retrying this channel cannot help.
       retry('error');
     }, 15000);
 
@@ -135,9 +159,8 @@ export function createTwitchChatClient(
         if (!send(ws, command)) break;
       }
     };
-    ws.onmessage = event => {
-      if (socket !== ws || typeof event.data !== 'string') return;
-      for (const line of event.data.split('\r\n')) {
+    const receiveFrame = (data: string) => {
+      for (const line of data.split('\r\n')) {
         if (socket !== ws) break;
         const parsed = parseIRCLine(line);
         if (!parsed) continue;
@@ -162,28 +185,52 @@ export function createTwitchChatClient(
           continue;
         }
         if (command === 'CLEARCHAT') {
-          const target = params[1];
-          publish({ messages: target ? snapshot.messages.filter(message => message.username !== target.toLowerCase()) : [] });
+          const target = params[1]?.toLowerCase();
+          const previous = snapshot.messages;
+          if (previous.length > 0 && (!target || previous.some(message => message.username === target))) {
+            const remaining: ChatMessage[] = [];
+            for (const message of previous) {
+              if (!target || message.username === target) rememberRemoved(message.id);
+              else remaining.push(message);
+            }
+            replaceHistory(remaining);
+          }
           continue;
         }
         if (command === 'CLEARMSG') {
           const id = tags['target-msg-id'];
-          if (id) { remember(id); publish({ messages: snapshot.messages.filter(message => message.id !== id) }); }
+          if (id) {
+            rememberRemoved(id);
+            if (retainedIds.has(id)) replaceHistory(snapshot.messages.filter(message => message.id !== id));
+          }
           continue;
         }
-        const message = toChatMessage(parsed, deps.now(), `msg_${deps.now()}_${counter++}`);
+        if (command !== 'PRIVMSG' && command !== 'USERNOTICE') continue;
+        if (joined && tags.id && (seenIds.has(tags.id) || retainedIds.has(tags.id))) continue;
+        const now = deps.now();
+        const message = toChatMessage(parsed, now, tags.id || `msg_${now}_${counter++}`);
         if (!message) continue;
         markJoined();
-        if (seenIds.has(message.id)) continue;
+        if (seenIds.has(message.id) || retainedIds.has(message.id)) continue;
         remember(message.id);
         if (options.hideBots && BOTS.includes(message.username)) continue;
         if (options.hideCommands && message.message.startsWith('!')) continue;
-        publish({ messages: [...snapshot.messages, message].slice(-messageLimit(options.maxMessages)) });
+        appendMessage(message);
         options.onMessage?.(message);
+      }
+    };
+    ws.onmessage = event => {
+      if (socket !== ws || typeof event.data !== 'string') return;
+      try {
+        receiveFrame(event.data);
+      } finally {
+        if (socket === ws) notify();
       }
     };
     ws.onerror = () => { if (socket === ws) retry('error'); };
     ws.onclose = () => { if (socket === ws) retry(); };
+    snapshot = { ...snapshot, status: 'connecting' };
+    notify();
   }
 
   const connect = () => {
@@ -193,19 +240,27 @@ export function createTwitchChatClient(
     retryAttempt = 0;
     seenIds.clear();
     wanted = Boolean(channel);
-    publish({ messages: [], status: channel === null ? 'error' : channel ? 'connecting' : 'disconnected' });
+    replaceHistory([]);
+    snapshot = { ...snapshot, status: channel === null ? 'error' : channel ? 'connecting' : 'disconnected' };
     if (wanted) openSocket();
+    else notify();
   };
   const disconnect = () => {
     wanted = false;
     clearRetry();
     closeSocket();
     seenIds.clear();
-    publish({ status: 'disconnected', messages: [] });
+    replaceHistory([]);
+    snapshot = { ...snapshot, status: 'disconnected' };
+    notify();
   };
   return {
     connect, disconnect,
-    dispose() { disposed = true; disconnect(); },
+    dispose() {
+      disposed = true;
+      disconnect();
+      lastPublished = snapshot;
+    },
     updateOptions(next: TwitchChatOptions) {
       const nextChannel = normalizeChannel(next.channel);
       const channelChanged = nextChannel !== channel;
@@ -213,11 +268,19 @@ export function createTwitchChatClient(
       channel = nextChannel;
       if (disposed) return;
       if (channelChanged) connect();
-      else if (snapshot.messages.length > messageLimit(next.maxMessages)) publish({ messages: snapshot.messages.slice(-messageLimit(next.maxMessages)) });
+      else if (snapshot.messages.length > messageLimit(next.maxMessages)) {
+        replaceHistory(snapshot.messages.slice(-messageLimit(next.maxMessages)));
+        notify();
+      }
     },
     getSnapshot: () => snapshot,
     setMessages(next: ChatMessage[] | ((messages: ChatMessage[]) => ChatMessage[])) {
-      if (!disposed) publish({ messages: (typeof next === 'function' ? next(snapshot.messages) : next).slice(-messageLimit(options.maxMessages)) });
+      if (disposed) return;
+      const base = snapshot;
+      const messages = typeof next === 'function' ? next(base.messages) : next;
+      if (base !== snapshot) return;
+      replaceHistory(messages.slice(-messageLimit(options.maxMessages)));
+      notify();
     },
   };
 }

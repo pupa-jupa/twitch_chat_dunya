@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG } from '../types/chat';
 import { normalizeOverlayConfig } from './normalizeOverlayConfig';
 import { parseConfigFromSearch } from '../components/OverlayPage';
@@ -7,6 +7,17 @@ import { resolveEffectiveOverlayConfig } from './kikuPreset';
 import * as composition from './kikuComposition';
 
 describe('Kiku editable composition coordinates', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => setTimeout(() => callback(16), 16));
+    vi.stubGlobal('cancelAnimationFrame', clearTimeout);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
   it('supports an independent flower offset without changing the message or paw', () => {
     expect(composition.KIKU_EDIT_TARGETS.some(target => target.id === 'flower')).toBe(true);
     expect(composition.getKikuTargetPatch(DEFAULT_CONFIG, 'flower', 35, -12)).toEqual({ kikuFlowerOffsetX: 35, kikuFlowerOffsetY: -12 });
@@ -25,10 +36,13 @@ describe('Kiku editable composition coordinates', () => {
     dispatch('pointermove', 8);
     expect(patches).toEqual([]);
     dispatch('pointermove', 7);
+    vi.advanceTimersByTime(16);
     expect(patches).toEqual([{ kikuBodyOffsetX: 20, kikuBodyOffsetY: 30 }]);
+    dispatch('pointermove', 7, 120, 225);
     dispatch('pointercancel', 7);
     dispatch('pointermove', 7, 200, 300);
     cleanup();
+    vi.advanceTimersByTime(16);
     expect(patches).toHaveLength(1);
     expect(released).toEqual([7]);
   });
@@ -41,6 +55,7 @@ describe('Kiku editable composition coordinates', () => {
     const second = composition.startKikuCompositionDrag(events, owner, { pointerId: 2, clientX: 0, clientY: 0 }, matrix, DEFAULT_CONFIG, 'paw', patch => patches.push(patch));
     events.dispatchEvent(Object.assign(new Event('pointermove'), { pointerId: 1, clientX: 12, clientY: 8 }));
     events.dispatchEvent(Object.assign(new Event('pointermove'), { pointerId: 2, clientX: 4, clientY: 3 }));
+    vi.advanceTimersByTime(16);
     expect(patches).toEqual([{ kikuPawOffsetX: 4, kikuPawOffsetY: 3 }]);
     first(); second();
   });

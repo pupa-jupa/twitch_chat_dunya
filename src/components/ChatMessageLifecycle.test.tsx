@@ -37,6 +37,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => { root.unmount(); });
   container.remove();
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -188,6 +189,19 @@ describe('message card visibility lifecycle', () => {
     expect(state()).toBe('visible');
   });
 
+  it('does not read the frozen exit geometry when a card expires while hidden', async () => {
+    await render();
+    await enter();
+    const offsets = (['offsetTop', 'offsetLeft', 'offsetWidth', 'offsetHeight'] as const).map(offset =>
+      vi.spyOn(HTMLElement.prototype, offset, 'get'));
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await advance(1000);
+    expect(state()).toBe('exiting');
+    for (const offset of offsets) expect(offset).not.toHaveBeenCalled();
+    await advance(250);
+    expect(shell()).toBeNull();
+  });
+
   it('restores an exiting card to normal flow when the hide duration changes', async () => {
     const flow = vi.fn();
     await render({}, message, flow);
@@ -291,6 +305,25 @@ describe('message burst lifetimes', () => {
     await render({ ...bursts, enableParticles: false, enableBitsStyles: false }, bits);
     expect(container.querySelectorAll('.chat-particle, .confetti-piece')).toHaveLength(0);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('clears active bursts and prevents new ones while explicit reduced motion is enabled', async () => {
+    const effectNodes = () => container.querySelectorAll('.chat-particle, .confetti-piece');
+    await render(bursts, bits);
+    await enter();
+    expect(effectNodes()).toHaveLength(33);
+    await render({ ...bursts, reducedMotion: true }, bits);
+    expect(effectNodes()).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(0);
+    await act(async () => { root.render(null); });
+    await render({ ...bursts, reducedMotion: true }, { ...bits, id: 'reduced-bits' });
+    await enter();
+    expect(effectNodes()).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(0);
+    await act(async () => { root.render(null); });
+    await render({ ...bursts, reducedMotion: false }, { ...bits, id: 'full-motion-bits' });
+    await enter();
+    expect(effectNodes()).toHaveLength(33);
   });
 
   it('stops burst work when the card disappears without an exit animation', async () => {

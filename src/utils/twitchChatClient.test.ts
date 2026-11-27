@@ -73,6 +73,126 @@ describe('Twitch chat session', () => {
     client.dispose();
   });
 
+  it('deduplicates a retained ID even when hidden traffic ages it out of the replay window', () => {
+    const onMessage = vi.fn();
+    const { client, sockets } = setup({ hideCommands: true, onMessage });
+    sockets[0].receive(privmsg('kept'));
+    sockets[0].receive(Array.from({ length: 2000 }, (_, index) => privmsg(`hidden-${index}`, '!hide')).join('\r\n'));
+    sockets[0].receive(privmsg('kept'));
+    expect(client.getSnapshot().messages.map(message => message.id)).toEqual(['kept']);
+    expect(onMessage).toHaveBeenCalledTimes(1);
+    client.dispose();
+  });
+
+  it('keeps moderation tombstones without publishing unchanged history', () => {
+    const { client, sockets, emissions } = setup();
+    sockets[0].receive(privmsg('kept'));
+    const before = client.getSnapshot();
+    emissions.length = 0;
+    sockets[0].receive([
+      ':tmi.twitch.tv CLEARCHAT #test :BoB',
+      '@target-msg-id=missing :tmi.twitch.tv CLEARMSG #test :Deleted',
+      privmsg('missing'),
+    ].join('\r\n'));
+    expect(client.getSnapshot()).toBe(before);
+    expect(emissions).toEqual([]);
+    sockets[0].receive(':tmi.twitch.tv CLEARCHAT #test');
+    sockets[0].receive(':tmi.twitch.tv CLEARCHAT #test');
+    expect(emissions).toEqual([0]);
+    client.dispose();
+  });
+
+  it.each([':Alice', ''])('keeps cleared retained IDs through automatic reconnect (%s)', target => {
+    const { client, sockets } = setup({ hideCommands: true });
+    sockets[0].receive(privmsg('cleared'));
+    sockets[0].receive(Array.from({ length: 2000 }, (_, index) => privmsg(`hidden-${index}`, '!hide')).join('\r\n'));
+    const clear = target ? `:tmi.twitch.tv CLEARCHAT #test ${target}` : ':tmi.twitch.tv CLEARCHAT #test';
+    sockets[0].receive(`${clear}\r\n${privmsg('cleared')}`);
+    expect(client.getSnapshot().messages).toEqual([]);
+    sockets[0].close();
+    vi.advanceTimersByTime(1000);
+    sockets[1].open();
+    sockets[1].receive(privmsg('cleared'));
+    expect(client.getSnapshot().status).toBe('connected');
+    expect(client.getSnapshot().messages).toEqual([]);
+    client.dispose();
+  });
+
+  it('refreshes a moderation tombstone independently of its original message age', () => {
+    const { client, sockets, emissions } = setup({ hideCommands: true });
+    const socket = sockets[0];
+    socket.receive(privmsg('cleared'));
+    socket.receive(Array.from({ length: 1999 }, (_, index) => privmsg(`old-${index}`, '!hide')).join('\r\n'));
+    socket.receive('@target-msg-id=cleared :tmi.twitch.tv CLEARMSG #test :Deleted');
+    socket.receive(privmsg('fresh-hidden', '!hide'));
+    emissions.length = 0;
+    socket.receive(privmsg('cleared'));
+    expect(client.getSnapshot().messages).toEqual([]);
+    expect(emissions).toEqual([]);
+
+    socket.receive(Array.from({ length: 1999 }, (_, index) => privmsg(`new-${index}`, '!hide')).join('\r\n'));
+    socket.receive(privmsg('cleared'));
+    expect(client.getSnapshot().messages.map(message => message.id)).toEqual(['cleared']);
+    socket.receive('@target-msg-id=cleared :tmi.twitch.tv CLEARMSG #test :Deleted again');
+    client.updateOptions({ channel: 'other' });
+    sockets[1].open();
+    sockets[1].receive(privmsg('cleared').replace('#test', '#other'));
+    expect(client.getSnapshot().messages.map(message => message.id)).toEqual(['cleared']);
+    client.dispose();
+  });
+
+  it('publishes a frame once while applying lines and callbacks in order', () => {
+    const delivered: string[][] = [];
+    const { client, sockets, emissions } = setup({
+      maxMessages: 2,
+      onMessage: () => { delivered.push(client.getSnapshot().messages.map(message => message.id)); },
+    });
+    sockets[0].receive(':tmi.twitch.tv ROOMSTATE #test');
+    emissions.length = 0;
+    sockets[0].receive([
+      privmsg('one'),
+      privmsg('two'),
+      '@target-msg-id=one :tmi.twitch.tv CLEARMSG #test :Deleted',
+      'PING :custom.twitch.tv',
+      privmsg('three'),
+      privmsg('four'),
+    ].join('\r\n'));
+    expect(delivered).toEqual([['one'], ['one', 'two'], ['two', 'three'], ['three', 'four']]);
+    expect(sockets[0].sent).toContain('PONG :custom.twitch.tv');
+    expect(emissions).toEqual([2]);
+    client.dispose();
+  });
+
+  it.each(['switch', 'dispose'])('stops an old frame when a message callback requests %s', action => {
+    const delivered: string[] = [];
+    const { client, sockets, emissions } = setup({
+      onMessage: message => {
+        delivered.push(message.id);
+        if (action === 'switch') client.updateOptions({ channel: 'other' });
+        else client.dispose();
+      },
+    });
+    sockets[0].receive(':tmi.twitch.tv ROOMSTATE #test');
+    emissions.length = 0;
+    sockets[0].receive([privmsg('one'), privmsg('stale')].join('\r\n'));
+    expect(delivered).toEqual(['one']);
+    expect(client.getSnapshot().messages).toEqual([]);
+    expect(emissions).toEqual(action === 'switch' ? [0] : []);
+    client.dispose();
+  });
+
+  it('does not restore stale history when a message updater switches channels', () => {
+    const { client, sockets } = setup();
+    sockets[0].receive(privmsg('old'));
+    client.setMessages(messages => {
+      client.updateOptions({ channel: 'other' });
+      return messages;
+    });
+    expect(client.getSnapshot().messages).toEqual([]);
+    expect(sockets[0].readyState).toBe(3);
+    client.dispose();
+  });
+
   it('keeps the connection and history when filter, limit and callback options change', () => {
     const { client, sockets } = setup();
     const delivered: string[] = [];

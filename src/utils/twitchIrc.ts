@@ -2,6 +2,11 @@ import type { Badge, ChatMessage, EmoteData } from '../types/chat';
 
 export interface IRCMessage { tags: Record<string, string>; prefix: string; command: string; params: string[] }
 
+const tagEscapes: Record<string, string> = { ':': ';', s: ' ', '\\': '\\', r: '\r', n: '\n' };
+const noticeEvents: Record<string, ChatMessage['systemEvent']> = {
+  sub: 'sub', resub: 'resub', subgift: 'giftsub', submysterygift: 'massgift', raid: 'raid',
+};
+
 export function parseIRCLine(line: string): IRCMessage | null {
   let rest = line.replace(/[\r\n]+$/u, '').trimStart();
   if (!rest) return null;
@@ -15,8 +20,7 @@ export function parseIRCLine(line: string): IRCMessage | null {
       const key = separator < 0 ? pair : pair.slice(0, separator);
       const value = separator < 0 ? '' : pair.slice(separator + 1);
       if (key) tags[key] = value.replace(/\\([\s\S])|\\$/gu, (_match, escaped: string | undefined) => {
-        const replacements: Record<string, string> = { ':': ';', s: ' ', '\\': '\\', r: '\r', n: '\n' };
-        return escaped === undefined ? '' : replacements[escaped] ?? escaped;
+        return escaped === undefined ? '' : tagEscapes[escaped] ?? escaped;
       });
     }
     rest = rest.slice(space + 1).trimStart();
@@ -52,9 +56,6 @@ export function parseEmotes(value: string, length: number): EmoteData[] {
 export function toChatMessage(parsed: IRCMessage, now: number, fallbackId: string): ChatMessage | null {
   if (parsed.command !== 'PRIVMSG' && parsed.command !== 'USERNOTICE') return null;
   const { tags, params, prefix, command } = parsed;
-  const noticeEvents: Record<string, ChatMessage['systemEvent']> = {
-    sub: 'sub', resub: 'resub', subgift: 'giftsub', submysterygift: 'massgift', raid: 'raid',
-  };
   const systemEvent = command === 'USERNOTICE' && Object.prototype.hasOwnProperty.call(noticeEvents, tags['msg-id'])
     ? noticeEvents[tags['msg-id']] : undefined;
   if (command === 'USERNOTICE' && !systemEvent) return null;
@@ -69,8 +70,9 @@ export function toChatMessage(parsed: IRCMessage, now: number, fallbackId: strin
   const serverTime = Number(tags['tmi-sent-ts']);
   const bits = positiveNumber(tags.bits);
   const plan = tags['msg-param-sub-plan'];
+  const emotes = tags.emotes ? parseEmotes(tags.emotes, [...message].length) : [];
   return { id: tags.id || fallbackId, username, displayName: tags['display-name'] || username,
-    color: tags.color || defaultColor(username), message, badges, emotes: parseEmotes(tags.emotes || '', [...message].length),
+    color: tags.color || defaultColor(username), message, badges, emotes,
     timestamp: Number.isFinite(serverTime) && serverTime > 0 ? serverTime : now,
     isSubscriber: badges.some(b => b.type === 'subscriber') || tags.subscriber === '1',
     isMod: badges.some(b => b.type === 'moderator') || tags.mod === '1', isVip: badges.some(b => b.type === 'vip'),
