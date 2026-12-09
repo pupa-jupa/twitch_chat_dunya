@@ -1,5 +1,6 @@
 import { commonSelectChoices } from './commonSelectChoices';
 import { bindConfigFields } from './boundConfigFields';
+import { presetPickers, THEME_OPTIONS } from './presetPickers';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useSyncExternalStore, useRef, useState, type SetStateAction } from 'react';
 import { ChatMessage, DEFAULT_CONFIG, OverlayConfig } from '../types/chat';
 import { ChatOverlay } from './ChatOverlay';
@@ -8,11 +9,9 @@ import { useTwitchChat } from '../hooks/useTwitchChat';
 import { useChatFonts } from '../hooks/useChatFonts';
 import { usePreviewAssetUrls, type PreviewAssetUrlKey } from '../hooks/usePreviewAssetUrls';
 import {
-  applyVisualAssetPack,
   BUBBLE_SKIN_OPTIONS,
   CHAT_FRAME_DECORATION_OPTIONS,
   MESSAGE_DECORATION_OPTIONS,
-  VISUAL_ASSET_PACK_OPTIONS,
 } from '../utils/chatSkinAssets';
 import {
   getDefaultConfiguratorTab,
@@ -22,8 +21,7 @@ import {
   type ConfiguratorThemeTransition,
   type StarterRecipeId,
 } from '../utils/configuratorModel';
-import { applyMessageStylePreset } from '../utils/messageStyleEngine';
-import { applySceneProfile, applyStylePack, buildConfigDiagnostics } from '../utils/overlayConfigTools';
+import { buildConfigDiagnostics } from '../utils/overlayConfigTools';
 import { applyKikuSceneMode, resolveEffectiveOverlayConfig } from '../utils/kikuPreset';
 import { KikuStage } from './KikuStage';
 import { createConfiguratorEditStore } from '../utils/configuratorEditStore';
@@ -46,16 +44,7 @@ interface Props {
 type PreviewBg = 'checker' | 'dark' | 'bright' | 'chroma' | 'game' | 'noise';
 const EMPTY_PREVIEW_MESSAGES: ChatMessage[] = [];
 
-export const CONFIGURATOR_THEME_OPTIONS: Array<{ value: OverlayConfig['theme']; label: string }> = [
-  { value: 'dark', label: 'Dark' },
-  { value: 'glass', label: 'Glass' },
-  { value: 'neon', label: 'Neon' },
-  { value: 'minimal', label: 'Minimal' },
-  { value: 'retro', label: 'Retro' },
-  { value: 'light', label: 'Light' },
-  { value: 'kawaii', label: 'Kawaii' },
-  { value: 'kiku', label: 'Kiku' },
-];
+export const CONFIGURATOR_THEME_OPTIONS = THEME_OPTIONS;
 
 const PREVIEW_BG_STYLES: Record<PreviewBg, React.CSSProperties> = {
   checker: {},
@@ -343,22 +332,6 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
   const applyTheme = useCallback((theme: OverlayConfig['theme']) => {
     setActiveRecipe(null);
     dispatchConfig({ type: 'theme', theme });
-  }, []);
-
-  const applyPack = useCallback((pack: OverlayConfig['stylePack']) => {
-    setConfig(prev => applyStylePack(prev, pack));
-  }, []);
-
-  const applyScene = useCallback((profile: OverlayConfig['sceneProfile']) => {
-    setConfig(prev => applySceneProfile(prev, profile));
-  }, []);
-
-  const applyVisualAssets = useCallback((pack: OverlayConfig['visualAssetPack']) => {
-    setConfig(prev => applyVisualAssetPack(prev, pack));
-  }, []);
-
-  const applyMessagePreset = useCallback((preset: OverlayConfig['messageStylePreset']) => {
-    setConfig(prev => applyMessageStylePreset(prev, preset));
   }, []);
 
   const applyStarterRecipe = useCallback((recipeId: StarterRecipeId) => {
@@ -822,23 +795,13 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
 
             {showStandardSection('scene') && (
               <Section title="Сцена">
-                <ButtonGrid
-                  value={config.sceneProfile}
-                  onChange={applyScene}
-                  options={[
-                    { value: 'custom', label: 'Custom' },
-                    { value: 'gameplay', label: 'Gameplay' },
-                    { value: 'chatting', label: 'Chatting' },
-                    { value: 'brb', label: 'BRB' },
-                    { value: 'horizontal', label: 'Ticker' },
-                  ]}
-                />
+                {presetPickers.scene(config, setConfig)}
               </Section>
             )}
 
             {showStandardSection('asset-pack') && (
               <Section title="Asset pack">
-                <ButtonGrid value={config.visualAssetPack} onChange={applyVisualAssets} options={VISUAL_ASSET_PACK_OPTIONS} />
+                {presetPickers.assets(config, setConfig)}
               </Section>
             )}
 
@@ -856,34 +819,10 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
             {showStandardSection('message-preset') && (
               <Section title="Vibe и пресет пузыря">
                 <Field label="Vibe pack">
-                  <ButtonGrid
-                    value={config.stylePack}
-                    onChange={applyPack}
-                    options={[
-                      { value: 'none', label: 'None' },
-                      { value: 'softStudio', label: 'Studio' },
-                      { value: 'sterileBroadcast', label: 'Sterile' },
-                      { value: 'cozyCafe', label: 'Cafe' },
-                      { value: 'lofiDusk', label: 'Lo-fi' },
-                      { value: 'botanicalGlass', label: 'Botanic' },
-                      { value: 'editorialInk', label: 'Editorial' },
-                      { value: 'pastelCloud', label: 'Pastel' },
-                    ]}
-                  />
+                  {presetPickers.style(config, setConfig)}
                 </Field>
                 <Field label="Message preset">
-                  <ButtonGrid
-                    value={config.messageStylePreset}
-                    onChange={applyMessagePreset}
-                    options={[
-                      { value: 'classic', label: 'Classic' },
-                      { value: 'glassRibbon', label: 'Glass' },
-                      { value: 'neonFrame', label: 'Glow' },
-                      { value: 'softPill', label: 'Soft' },
-                      { value: 'minimalInk', label: 'Ink' },
-                      { value: 'terminal', label: 'Mono' },
-                    ]}
-                  />
+                  {presetPickers.bubble(config, setConfig)}
                 </Field>
               </Section>
             )}
@@ -1066,7 +1005,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
             {showStandardSection('bubble-skin') && (
               <Section title="Bubble skin">
                 <Field label="Asset pack">
-                  <ButtonGrid value={config.visualAssetPack} onChange={applyVisualAssets} options={VISUAL_ASSET_PACK_OPTIONS} />
+                  {presetPickers.assets(config, setConfig)}
                 </Field>
                 {selectField('bubbleSkinPreset', 'Bubble skin', BUBBLE_SKIN_OPTIONS)}
                 {config.bubbleSkinPreset === 'custom' && assetInputs('bubbleSkinCustomUrl', 'Custom bubble URL', 'Upload bubble')}

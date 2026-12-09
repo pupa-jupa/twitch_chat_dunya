@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { DEFAULT_CONFIG, THEMES, type ChatMessage, type OverlayConfig } from '../types/chat';
@@ -169,4 +170,12 @@ describe('config compatibility matrix', () => {
     expect(source).toContain('zIndex: 1');
     expect(source).not.toContain("pointerEvents: 'auto', cursor: 'grab', zIndex: 8");
   });
+});
+
+it('keeps each published partial preset: own keys, order and values for URL/JSON consumers', () => {
+  const families = { THEMES, MESSAGE_STYLE_PRESETS, STYLE_PACKS, SCENE_PROFILES };
+  const wire = Object.fromEntries(Object.entries(families).map(([kind, rows]) =>
+    [kind, Object.entries(rows).map(([name, patch]) => [name, Object.entries(patch)])]));
+  // Golden result from RC19. A removed optional field differs from one reset to its default.
+  expect(createHash('sha256').update(JSON.stringify(wire)).digest('hex')).toBe('c69b8cdb662fd46d4fd57ff66251de84573d2216df2a15e80f2469160bebbf5f');
 });
