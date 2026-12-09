@@ -25,11 +25,12 @@ export function readSavedConfiguratorState(storage?: Pick<Storage, 'getItem'>): 
 
 export function readConfiguratorStartup(storage?: Pick<Storage, 'getItem'>): {
   state: ConfiguratorThemeTransition;
-  storedValue: string | null | undefined;
+  storedValue: string | null;
 } {
-  let storedValue: string | null | undefined;
+  // An unreadable workspace is not permission to overwrite a nonempty one.
+  let storedValue: string | null = null;
   try {
-    storedValue = storage?.getItem(STORAGE_KEY);
+    storedValue = storage?.getItem(STORAGE_KEY) ?? null;
     const parsed: unknown = storedValue ? JSON.parse(storedValue) : null;
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && Object.prototype.hasOwnProperty.call(parsed, 'config')) {
       const envelope = parsed as Record<string, unknown>;

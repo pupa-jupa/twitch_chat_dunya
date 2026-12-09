@@ -51,6 +51,56 @@ describe('configurator controls in React DOM', () => {
     expect(container.querySelector('output')!.textContent).toBe('16');
   });
 
+  it.each(['pointerup', 'pointercancel', 'keyup', 'blur'] as const)(
+    'shows the draft, coalesces a continuous drag and flushes on %s', async finish => {
+      const commits: number[] = [];
+      function Harness() {
+        const [value, setValue] = useState(0);
+        return <><InputRange value={value} onChange={next => { commits.push(next); setValue(next); }}
+          min={0} max={100} /><output>{value}</output></>;
+      }
+      await act(async () => root.render(<StrictMode><Harness /></StrictMode>));
+      const input = container.querySelector<HTMLInputElement>('input[type="range"]')!;
+      await act(async () => {
+        input.focus();
+        if (finish !== 'keyup') input.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      });
+      for (let frame = 0; frame < 12; frame++) {
+        const end = (frame + 1) * 4;
+        await act(async () => {
+          for (let value = end - 3; value <= end; value++) inputValue(input, String(value));
+        });
+        expect(input.nextElementSibling?.textContent).toBe(String(end));
+        expect(commits).toHaveLength(frame);
+        await act(async () => vi.advanceTimersByTime(16));
+        expect(commits).toHaveLength(frame + 1);
+        expect(container.querySelector('output')!.textContent).toBe(String(end));
+      }
+      await act(async () => {
+        inputValue(input, '49');
+        if (finish === 'blur') input.blur();
+        else input.dispatchEvent(new Event(finish, { bubbles: true }));
+      });
+      await act(async () => vi.advanceTimersByTime(32));
+      expect(commits).toEqual([4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 49]);
+    },
+  );
+
+  it('does not commit an obsolete drag value over an external edit', async () => {
+    const emit = vi.fn();
+    const view = (value: number) => <InputRange value={value} onChange={emit} min={0} max={100} />;
+    await act(async () => root.render(view(20)));
+    const input = container.querySelector<HTMLInputElement>('input[type="range"]')!;
+    await act(async () => {
+      input.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      inputValue(input, '23');
+    });
+    await act(async () => root.render(view(70)));
+    await act(async () => vi.advanceTimersByTime(16));
+    expect(emit).not.toHaveBeenCalled();
+    expect(input.value).toBe('70');
+  });
+
   it('preserves RGBA on blur and applies a native color change', async () => {
     await act(async () => root.render(<ColorHarness />));
     const text = container.querySelector<HTMLInputElement>('input[type="text"]')!;

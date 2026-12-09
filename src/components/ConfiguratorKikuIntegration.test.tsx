@@ -94,6 +94,25 @@ async function key(target: string, key: string, shiftKey = false) {
   await act(async () => handle(target).dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true })));
 }
 
+describe('configurator slider handoff', () => {
+  it('updates the OBS URL while dragging and persists the release value before the next frame', async () => {
+    window.history.replaceState({}, '', '/editor?theme=kiku&maxMessages=20&channel=one');
+    await mount();
+    const input = field<HTMLInputElement>('Макс. сообщений', 'range');
+    await act(async () => input.dispatchEvent(new Event('pointerdown', { bubbles: true })));
+    for (const next of ['21', '22', '23']) await edit(input, next);
+    expect(input.nextElementSibling?.textContent).toBe('23');
+    expect(obs().searchParams.get('maxMessages')).toBe('20');
+    await act(async () => vi.advanceTimersByTime(16));
+    expect(obs().searchParams.get('maxMessages')).toBe('23');
+    await edit(input, '24');
+    await act(async () => input.dispatchEvent(new Event('pointerup', { bubbles: true })));
+    expect(obs().searchParams.get('maxMessages')).toBe('24');
+    await reload();
+    expect(obs().searchParams.get('maxMessages')).toBe('24');
+  });
+});
+
 describe('Kiku workspace integration and restoration', () => {
   it('persists independent flower offsets and preserves them in partial imports and OBS URLs', async () => {
     window.history.replaceState({}, '', '/editor?theme=kiku&kikuFlowerOffsetX=25&kikuFlowerOffsetY=-12&hideAfter=0&animationIn=none');
@@ -325,5 +344,52 @@ describe('Kiku workspace integration and restoration', () => {
     expect(obs().searchParams.get('channel')).toBe('replacement');
     expect(obs().searchParams.get('layoutTemplate')).not.toBe('kikuChat');
     expect(preview().querySelector('[data-kiku-stage]')).toBeNull();
+  });
+});
+
+
+describe('workspace persistence ownership', () => {
+  const key = 'twitch-chat-overlay.config.v3';
+  const seed = JSON.stringify({ channel: 'previous_workspace', theme: 'neon' });
+
+  it.each(['idle timer', 'pagehide', 'storage temporarily unavailable'] as const)(
+    'preserves an unread workspace without an edit on %s', async cause => {
+      window.history.replaceState({}, '', '/editor');
+      const storage = window.localStorage;
+      storage.setItem(key, seed);
+      if (cause === 'storage temporarily unavailable') {
+        vi.spyOn(window, 'localStorage', 'get').mockImplementationOnce(() => { throw new Error('unavailable'); });
+      } else {
+        vi.spyOn(Storage.prototype, 'getItem').mockImplementationOnce(() => { throw new Error('unavailable'); });
+      }
+      await mount();
+      if (cause === 'idle timer') await act(async () => vi.advanceTimersByTime(301));
+      else await act(async () => window.dispatchEvent(new Event('pagehide')));
+      expect(storage.getItem(key)).toBe(seed);
+      await edit(field('Twitch канал'), 'intentional_edit');
+      await act(async () => window.dispatchEvent(new Event('pagehide')));
+      expect(JSON.parse(storage.getItem(key)!).config.channel).toBe('intentional_edit');
+    },
+  );
+
+  it('retains a newer saved workspace on close of the idle editor', async () => {
+    window.history.replaceState({}, '', '/editor');
+    window.localStorage.setItem(key, seed);
+    await mount();
+    const newer = JSON.stringify({ channel: 'saved_by_another_tab' });
+    window.localStorage.setItem(key, newer);
+    await act(async () => window.dispatchEvent(new Event('pagehide')));
+    expect(window.localStorage.getItem(key)).toBe(newer);
+  });
+
+  it('persists an explicit URL import and retries a failed write on close', async () => {
+    window.localStorage.setItem(key, seed);
+    window.history.replaceState({}, '', '/editor?channel=explicit_url');
+    await mount();
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('temporarily full'); });
+    await act(async () => vi.advanceTimersByTime(301));
+    expect(window.localStorage.getItem(key)).toBe(seed);
+    await act(async () => window.dispatchEvent(new Event('pagehide')));
+    expect(JSON.parse(window.localStorage.getItem(key)!).config.channel).toBe('explicit_url');
   });
 });
