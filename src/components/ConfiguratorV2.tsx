@@ -164,7 +164,7 @@ function PreviewMessageInput({ visible, onSubmit }: { visible: boolean; onSubmit
 }
 
 /** Read the editor workspace without retaining the potentially large parsed query. */
-export function readEditorStartup(params = new URLSearchParams(window.location.search)) {
+export function readEditorStartup(params = new URLSearchParams(window.location.search)): ReturnType<typeof readConfiguratorStartup> {
   return Object.keys(DEFAULT_CONFIG).some(key => params.has(key))
     ? { state: { config: parseConfigFromSearch(params), savedBeforeKiku: null }, storedValue: undefined }
     : readConfiguratorStartup(getBrowserStorage(window));
@@ -191,7 +191,8 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
   const [copied, setCopied] = useState(false);
   const [copyNotice, setCopyNotice] = useState('');
   const [showReadme, setShowReadme] = useState(false);
-  const [saveStatus, setSaveStatus] = useState<WorkspaceSaveStatus>('saved');
+  const [saveStatus, setSaveStatus] = useState<WorkspaceSaveStatus>(startup.malformed ? 'damaged' : 'saved');
+  const recoveryRaw = saveStatus.startsWith('damaged') ? startup.storedValue : undefined;
   const [workspaceSaver] = useState(() => createWorkspaceSaver(startup));
   const [transfer, setTransfer] = useState<{ kind: 'copy' | 'import'; title: string } | { kind: 'long-url'; title: string; href: string } | null>(null);
   const [transferText, setTransferText] = useState('');
@@ -706,8 +707,12 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
             </div>
             {copyNotice && <p role="status" className="mt-2 text-[11px] text-emerald-300">{copyNotice}</p>}
             {saveStatus === 'error' && <p role="status" className="mt-2 text-[11px] text-amber-200">Автосохранение недоступно. Текущие настройки работают; сохраните их через Export JSON.</p>}
-            {(saveStatus === 'conflict' || saveStatus === 'changed-again') && <div className="mt-2 text-xs text-amber-200">
-              <p role="status">{saveStatus === 'changed-again' ? 'Настройки в другой вкладке снова изменились.' : 'В другой вкладке сохранены новые настройки.'} Ваш черновик не сохранён.</p>
+            {(recoveryRaw != null || saveStatus === 'conflict' || saveStatus === 'changed-again') && <div className="mt-2 text-xs text-amber-200">
+              <p role="status">{saveStatus === 'damaged' ? 'Не удалось прочитать настройки. Автосохранение приостановлено.'
+                : saveStatus === 'damaged-error' ? 'Не удалось сохранить замену. Можно скопировать исходные данные или черновик.'
+                : saveStatus === 'conflict' ? 'В другой вкладке сохранены новые настройки. Ваш черновик не сохранён.'
+                : 'Настройки в другой вкладке снова изменились. Ваш черновик не сохранён.'}</p>
+              {recoveryRaw != null && <button type="button" className="mr-3 underline" onClick={() => void copyText(recoveryRaw, 'Исходный текст')}>Скопировать исходные данные</button>}
               <button type="button" className="mr-3 underline" onClick={exportJson}>Копировать JSON черновика</button>
               <button type="button" className="underline" onClick={() => saveWorkspace(edits.current(), true)}>Заменить сохранённые настройки</button>
             </div>}
@@ -1354,6 +1359,15 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
             rows={12}
             className="w-full rounded-md border border-white/20 bg-black/30 p-3 font-mono text-xs text-white outline-none focus:border-violet-400"
           />
+          {transfer.kind === 'copy' && recoveryRaw != null && transferText === recoveryRaw && (
+            <button type="button" className="mt-2 underline" onClick={() => {
+              // Textareas normalize CRLF. The downloaded source keeps the original line endings.
+              const url = URL.createObjectURL(new Blob([recoveryRaw], { type: 'text/plain;charset=utf-8' }));
+              const link = document.createElement('a');
+              link.href = url; link.download = 'twitch-overlay-source.txt'; link.click();
+              setTimeout(() => URL.revokeObjectURL(url), 0);
+            }}>Скачать исходный текст</button>
+          )}
           {transferError && <p role="status" className="mt-2 text-xs text-amber-200">{transferError}</p>}
           {transfer.kind === 'import' && (
             <button type="button" onClick={applyImportedJson} disabled={!transferText.trim()} className="mt-3 rounded-md bg-violet-600 px-4 py-2 text-sm disabled:opacity-40">Применить настройки</button>

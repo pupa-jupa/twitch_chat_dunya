@@ -26,13 +26,18 @@ export function readSavedConfiguratorState(storage?: Pick<Storage, 'getItem'>): 
 interface WorkspaceStart {
   state: ConfiguratorThemeTransition;
   storedValue: string | null | undefined; // undefined is an explicit URL import
+  malformed?: true; // Retain the exact source for manual recovery, not just normalized defaults.
 }
 export function readConfiguratorStartup(storage?: Pick<Storage, 'getItem'>): WorkspaceStart {
   // An unreadable workspace is not permission to overwrite a nonempty one.
   let storedValue: string | null = null;
   try {
     storedValue = storage?.getItem(STORAGE_KEY) ?? null;
-    const parsed: unknown = storedValue ? JSON.parse(storedValue) : null;
+    let parsed: unknown = null;
+    if (storedValue) {
+      try { parsed = JSON.parse(storedValue); }
+      catch { return { state: { config: DEFAULT_CONFIG, savedBeforeKiku: null }, storedValue, malformed: true }; }
+    }
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && Object.prototype.hasOwnProperty.call(parsed, 'config')) {
       const envelope = parsed as Record<string, unknown>;
       const config = normalizeOverlayConfig(envelope.config);
@@ -65,23 +70,27 @@ export function saveOverlayConfig(
   return writeWorkspace(storage, { config, savedBeforeKiku }, expectedStoredValue).kind !== 'error';
 }
 
-export type WorkspaceSaveStatus = 'saved' | 'conflict' | 'changed-again' | 'error';
+type RecoveryStatus = 'damaged' | 'damaged-changed' | 'damaged-error';
+export type WorkspaceSaveStatus = 'saved' | 'conflict' | 'changed-again' | 'error' | RecoveryStatus;
 /** Preserve the entire observed envelope, including Kiku's return snapshot. This is not a cross-tab transaction. */
 export function createWorkspaceSaver(startup: WorkspaceStart) {
+  let recovery: RecoveryStatus | undefined = startup.malformed ? 'damaged' : undefined;
   let expected = startup.storedValue;
   let offered: string | null | undefined;
   return (storage: WorkspaceStorage | undefined, state: ConfiguratorThemeTransition, replace = false): WorkspaceSaveStatus => {
+    if (recovery && !replace) return recovery; // A default or edited draft does not own the damaged source.
     const dirty = state !== startup.state;
     const compare = replace && offered !== undefined ? offered : expected;
     const result = writeWorkspace(storage, state, compare);
     if (result.kind === 'saved') {
+      recovery = undefined;
       expected = result.raw;
       offered = undefined;
     } else if (result.kind === 'conflict') {
-      if (!dirty) return 'saved'; // An idle editor does not claim the other tab's version.
+      if (!dirty && !recovery) return 'saved'; // An idle editor does not claim the other tab's version.
       if (replace || offered === undefined) offered = result.raw;
-      if (replace) return 'changed-again';
-    }
+      if (replace) return recovery ? (recovery = 'damaged-changed') : 'changed-again';
+    } else if (recovery) return (recovery = 'damaged-error');
     return result.kind;
   };
 }

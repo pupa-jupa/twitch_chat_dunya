@@ -219,6 +219,44 @@ describe('workspace revisions in a stale editing tab', () => {
     },
   );
 
+  it('preserves malformed source until an explicit replacement and retries a refused write', () => {
+    const source = '{"channel":"первый"\n';
+    let raw = source, deny = true;
+    const storage = { getItem: () => raw, setItem: vi.fn((_k: string, value: string) => {
+      if (deny) throw Error('quota');
+      raw = value;
+    }) };
+    const start = persistence.readConfiguratorStartup(storage), save = persistence.createWorkspaceSaver(start);
+    const draft = { ...start.state, config: { ...start.state.config, channel: 'draft' } };
+    expect(start).toMatchObject({ malformed: true, storedValue: source });
+    expect(save(storage, start.state)).toBe('damaged');
+    expect(save(storage, draft)).toBe('damaged');
+    expect(storage.setItem).not.toHaveBeenCalled();
+    expect(save(storage, draft, true)).toBe('damaged-error');
+    deny = false;
+    expect(save(storage, draft)).toBe('damaged-error');
+    expect(raw).toBe(source);
+    expect(save(storage, draft, true)).toBe('saved');
+    expect(JSON.parse(raw).config.channel).toBe('draft');
+    expect(save(storage, { ...draft, config: { ...draft.config, channel: 'next' } })).toBe('saved');
+    expect(JSON.parse(raw).config.channel).toBe('next');
+  });
+
+  it('does not replace a repaired workspace until its new revision has been explicitly confirmed, even for an untouched draft', () => {
+    let raw = '{broken';
+    const storage = { getItem: () => raw, setItem: vi.fn((_k: string, value: string) => { raw = value; }) };
+    const start = persistence.readConfiguratorStartup(storage), save = persistence.createWorkspaceSaver(start);
+    raw = '{"channel":"repaired"}';
+    expect(save(storage, start.state, true)).toBe('damaged-changed');
+    expect(save(storage, start.state)).toBe('damaged-changed');
+    raw = '{"channel":"repaired_again"}';
+    expect(save(storage, start.state, true)).toBe('damaged-changed');
+    expect(storage.setItem).not.toHaveBeenCalled();
+    expect(start.storedValue).toBe('{broken');
+    expect(save(storage, start.state, true)).toBe('saved');
+    expect(JSON.parse(raw).config).toEqual(start.state.config);
+  });
+
   it('acknowledges an identical full envelope from another tab without rewriting it', () => {
     const { storage, start, save } = fixture();
     const newest = { ...start.state, config: { ...start.state.config, channel: 'same' } };
