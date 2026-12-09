@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OverlayConfig } from '../types/chat';
@@ -95,6 +95,47 @@ async function key(target: string, key: string, shiftKey = false) {
 }
 
 describe('configurator slider handoff', () => {
+  it('copies, opens and saves the last input before any frame (StrictMode, repeated values)', async () => {
+    const copied: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: async (v: string) => { copied.push(v); },
+    } });
+    await act(async () => root.render(<StrictMode><ConfiguratorV2 onLaunchOverlay={v => launched.push(v)} /></StrictMode>));
+    await enterKiku();
+    await act(async () => vi.advanceTimersByTime(301));
+    const input = field<HTMLInputElement>('Макс. сообщений', 'range');
+    for (const value of ['21', '22', '21']) await edit(input, value);
+    await click('Copy URL');
+    await click('Открыть', container.querySelector('aside')!);
+    await click('Export JSON');
+    await act(async () => window.dispatchEvent(new Event('pagehide')));
+    const saved = JSON.parse(window.localStorage.getItem('twitch-chat-overlay.config.v3')!);
+    expect({
+      copy: new URL(copied[0]).searchParams.get('maxMessages'),
+      open: launched[0].maxMessages, json: JSON.parse(copied[1]).maxMessages,
+      saved: saved.config.maxMessages, savedWorkspace: saved.savedBeforeKiku.fontSize,
+    }).toEqual({ copy: '21', open: 21, json: 21, saved: 21, savedWorkspace: 22 });
+  });
+
+  it('lets a partial import supersede only its own pending field, even at a repeated numeric value', async () => {
+    await mount();
+    await enterKiku();
+    await click('Import JSON');
+    await edit(field<HTMLTextAreaElement>('JSON для импорта'), '{"maxMessages":21}');
+    const count = field<HTMLInputElement>('Макс. сообщений', 'range');
+    const size = field<HTMLInputElement>('Размер текста', 'range');
+    for (const value of ['21', '22']) await edit(count, value);
+    await edit(size, '18');
+    await click('Применить настройки');
+    await act(async () => { count.dispatchEvent(new Event('pointerup', { bubbles: true })); vi.advanceTimersByTime(32); });
+    expect([count.value, obs().searchParams.get('maxMessages'), size.value, obs().searchParams.get('fontSize')])
+      .toEqual(['21', '21', '18', '18']);
+    await reload();
+    expect([obs().searchParams.get('maxMessages'), obs().searchParams.get('fontSize')]).toEqual(['21', '18']);
+    await click('Другие темы');
+    expect([obs().searchParams.get('theme'), obs().searchParams.get('fontSize')]).toEqual(['custom', '22']);
+  });
+
   it('updates the OBS URL while dragging and persists the release value before the next frame', async () => {
     window.history.replaceState({}, '', '/editor?theme=kiku&maxMessages=20&channel=one');
     await mount();

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG } from '../types/chat';
 import * as persistence from './configuratorPersistence';
-import { configuratorConfigReducer } from './configuratorModel';
+import { configuratorConfigReducer, type ConfiguratorThemeTransition } from './configuratorModel';
 
 afterEach(() => vi.useRealTimers());
 
@@ -60,6 +60,27 @@ describe('configurator clipboard and storage boundaries', () => {
     visibility.dispatchEvent(new Event('visibilitychange'));
     page.dispatchEvent(new Event('pagehide'));
     expect(save).toHaveBeenCalledExactlyOnceWith(latest);
+    autosave.dispose();
+  });
+
+  it('does not overwrite another tab when a frame publishes an edit already saved on hide', () => {
+    vi.useFakeTimers();
+    const page = new EventTarget(), visibility = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
+    let current: ConfiguratorThemeTransition = { config: DEFAULT_CONFIG, savedBeforeKiku: null };
+    let stored = '';
+    const put = vi.fn((s: ConfiguratorThemeTransition) => { stored = s.config.channel; return true; });
+    const autosave = persistence.startConfiguratorAutosave(put, page, visibility, () => current);
+    autosave.schedule(current);
+    vi.advanceTimersByTime(300);
+    current = { ...current, config: { ...current.config, channel: 'last_local_input' } };
+    page.dispatchEvent(new Event('pagehide'));
+    expect(stored).toBe('last_local_input');
+    stored = 'other_tab';
+    autosave.schedule(current);
+    vi.advanceTimersByTime(300);
+    page.dispatchEvent(new Event('pagehide'));
+    expect(stored).toBe('other_tab');
+    expect(put).toHaveBeenCalledTimes(2);
     autosave.dispose();
   });
 

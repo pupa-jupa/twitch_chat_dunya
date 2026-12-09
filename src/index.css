@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+/* Large inline images make shaping a full URL every drag frame expensive.
+   The native textbox still owns its complete value, focus and selection. */
+@supports (content-visibility: hidden) {
+  input[data-long-obs-url]:not(:focus) { content-visibility: hidden; }
+  input[data-long-obs-url]:not(:focus) + .obs-url-prefix { display: block; }
+}
+
 /* ================================
    CHAT OVERLAY ANIMATIONS
    ================================ */

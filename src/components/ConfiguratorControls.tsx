@@ -1,6 +1,13 @@
-import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import type { ConfiguratorEditStore } from '../utils/configuratorEditStore';
 import { useFrameCoalescer } from '../hooks/useFrameCoalescer';
 import { normalizeAssetUrl, normalizeCssColor } from '../utils/normalizeOverlayConfig';
+
+export const ConfiguratorRangeContext = createContext<{
+  edits: ConfiguratorEditStore;
+  snapshot: ReturnType<ConfiguratorEditStore['getSnapshot']>;
+} | null>(null);
 
 const FieldLabelContext = createContext<string | undefined>(undefined);
 
@@ -85,6 +92,7 @@ export function InputRange({
   unit?: string;
 }) {
   const labelId = useContext(FieldLabelContext);
+  const editor = useContext(ConfiguratorRangeContext);
   const [draft, setDraft] = useState(value);
   const isInteractingRef = useRef(false);
   const lastCommittedValueRef = useRef(value);
@@ -93,15 +101,19 @@ export function InputRange({
     lastCommittedValueRef.current = pending.next;
     onChange(pending.next);
   });
-  const schedule = (next: number) => queue({ next, sourceValue: value });
+  const schedule = (next: number) => editor
+    ? editor.edits.range(() => onChange(next))
+    : queue({ next, sourceValue: value });
 
-  useEffect(() => {
-    if (!isInteractingRef.current || value !== lastCommittedValueRef.current) setDraft(value);
+  useLayoutEffect(() => {
+    if (editor || !isInteractingRef.current || value !== lastCommittedValueRef.current) setDraft(value);
     lastCommittedValueRef.current = value;
-  }, [value]);
+  }, [value, editor]);
 
   const finishInteraction = () => {
-    flush();
+    if (editor) {
+      if (editor.edits.current() !== editor.edits.getSnapshot()) flushSync(editor.edits.publish);
+    } else flush();
     isInteractingRef.current = false;
   };
 

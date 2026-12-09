@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type SetStateAction } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useSyncExternalStore, useRef, useState, type SetStateAction } from 'react';
 import { ChatMessage, DEFAULT_CONFIG, OverlayConfig } from '../types/chat';
 import { ChatOverlay } from './ChatOverlay';
 import { applyDemoMessageOverrides, DEMO_MESSAGES, getRandomDemoMessage, makeSpecialEvent, parseDemoEmotes } from './DemoMessages';
@@ -13,7 +13,6 @@ import {
   VISUAL_ASSET_PACK_OPTIONS,
 } from '../utils/chatSkinAssets';
 import {
-  configuratorConfigReducer,
   getDefaultConfiguratorTab,
   getVisibleConfiguratorTabs,
   STARTER_RECIPES,
@@ -24,7 +23,8 @@ import { applyMessageStylePreset } from '../utils/messageStyleEngine';
 import { applySceneProfile, applyStylePack, buildConfigDiagnostics } from '../utils/overlayConfigTools';
 import { applyKikuSceneMode, resolveEffectiveOverlayConfig } from '../utils/kikuPreset';
 import { KikuStage } from './KikuStage';
-import { Section, Field, InputText, AssetUrlInput, InputRange, InputColor, Select, RowToggle, ButtonGrid, AssetFileInput, OffsetReset } from './ConfiguratorControls';
+import { createConfiguratorEditStore } from '../utils/configuratorEditStore';
+import { ConfiguratorRangeContext, Section, Field, InputText, AssetUrlInput, InputRange, InputColor, Select, RowToggle, ButtonGrid, AssetFileInput, OffsetReset } from './ConfiguratorControls';
 import { KikuSettingsPanel } from './KikuSettingsPanel';
 import { QuickSettingsPanel } from './QuickSettingsPanel';
 import { EventLabelControls, RepeatBadgeControls, TimestampControls } from './MessageMetaControls';
@@ -167,7 +167,10 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
       ? { state: { config: parseConfigFromSearch(window.location.search), savedBeforeKiku: null }, storedValue: undefined }
       : readConfiguratorStartup(getBrowserStorage(window));
   });
-  const [configState, dispatchConfig] = useReducer(configuratorConfigReducer, startup.state);
+  const [edits] = useState(() => createConfiguratorEditStore(startup.state));
+  const dispatchConfig = edits.dispatch;
+  const configState = useSyncExternalStore(edits.subscribe, edits.getSnapshot, edits.getSnapshot);
+  const rangeContext = useMemo(() => ({ edits, snapshot: configState }), [edits, configState]);
   const { config } = configState;
   const [activeTab, setActiveTab] = useState<ConfiguratorTabId>(getDefaultConfiguratorTab().id);
   const [activeRecipe, setActiveRecipe] = useState<StarterRecipeId | null>(null);
@@ -208,13 +211,13 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
       const saved = saveOverlayConfig(getBrowserStorage(window), state.config, state.savedBeforeKiku, initialValue);
       setStorageWarning(!saved);
       return saved;
-    }, window, document);
+    }, window, document, edits.current);
     autosaveRef.current = autosave;
     return () => {
       autosave.dispose();
       autosaveRef.current = null;
     };
-  }, [startup]);
+  }, [edits, startup]);
 
   useLayoutEffect(() => {
     autosaveRef.current?.schedule(configState);
@@ -374,11 +377,19 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
     setTransfer({ kind: 'copy', title });
   }, [showCopiedState]);
 
-  const copyUrl = useCallback(() => copyText(overlayUrl, 'URL для OBS'), [overlayUrl, copyText]);
+  const currentEffective = () => {
+    const current = edits.current().config;
+    return current === config ? effectiveConfig : resolveEffectiveOverlayConfig(current);
+  };
+  const openOverlay = () => onLaunchOverlay(currentEffective());
+  const copyUrl = () => {
+    const current = currentEffective();
+    return copyText(current === effectiveConfig ? overlayUrl : buildOverlayUrl(window.location.href, current), 'URL для OBS');
+  };
 
   const exportJson = useCallback(async () => {
-    await copyText(JSON.stringify(config, null, 2), 'Экспорт JSON');
-  }, [config, copyText]);
+    await copyText(JSON.stringify(edits.current().config, null, 2), 'Экспорт JSON');
+  }, [edits, copyText]);
 
   const importJson = useCallback(async () => {
     const version = ++importReadVersionRef.current;
@@ -434,6 +445,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
   }, [config.maxMessages]);
 
   return (
+    <ConfiguratorRangeContext.Provider value={rangeContext}>
     <div className="configurator-app flex min-h-screen w-screen min-w-0 flex-col bg-slate-950 text-white sm:h-screen">
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-black/35 px-5 py-3">
         <div className="min-w-0">
@@ -450,7 +462,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
           </button>
           <button
             type="button"
-            onClick={() => onLaunchOverlay(effectiveConfig)}
+            onClick={openOverlay}
             className="rounded-md bg-violet-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-violet-500"
           >
             Открыть оверлей
@@ -651,13 +663,21 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
           <div className="shrink-0 border-t border-white/10 bg-black/30 px-3 py-3">
             <p className="mb-1.5 text-[10px] font-semibold uppercase text-white/38">URL для OBS Browser Source</p>
             <div className="flex gap-2">
-              <input
-                readOnly
-                aria-label="URL для OBS Browser Source"
-                value={overlayUrl}
-                onClick={event => event.currentTarget.select()}
-                className="min-w-0 flex-1 rounded-md border border-white/10 bg-black/35 px-2.5 py-2 font-mono text-[11px] text-white/55 outline-none"
-              />
+              <span className="relative flex min-w-0 flex-1">
+                <input
+                  readOnly
+                  data-long-obs-url={overlayUrl.length > 8192 || undefined}
+                  aria-label="URL для OBS Browser Source"
+                  value={overlayUrl}
+                  onClick={event => event.currentTarget.select()}
+                  className="min-w-0 flex-1 rounded-md border border-white/10 bg-black/35 px-2.5 py-2 font-mono text-[11px] text-white/55 outline-none"
+                />
+                {overlayUrl.length > 8192 && (
+                  <span aria-hidden="true" className="obs-url-prefix pointer-events-none absolute inset-x-2.5 top-1/2 hidden -translate-y-1/2 truncate font-mono text-[11px] text-white/55">
+                    {overlayUrl.slice(0, 256)}…
+                  </span>
+                )}
+              </span>
               <button
                 type="button"
                 onClick={copyUrl}
@@ -727,7 +747,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                 onSelectTarget={setKikuEditTarget}
                 onExit={() => { setKikuEditing(false); applyTheme(configState.savedBeforeKiku?.theme ?? 'dark'); }}
                 onCopyUrl={copyUrl}
-                onOpen={() => onLaunchOverlay(effectiveConfig)}
+                onOpen={openOverlay}
                 onExportJson={exportJson}
                 onImportJson={importJson}
               />
@@ -1495,7 +1515,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
               <Section title="Экспорт">
                 <div className="grid grid-cols-2 gap-2">
                   <button type="button" onClick={copyUrl} className="rounded-md bg-violet-600 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-500">Copy URL</button>
-                  <button type="button" onClick={() => onLaunchOverlay(effectiveConfig)} className="rounded-md border border-white/14 px-3 py-2 text-xs text-white/75 hover:border-white/30 hover:text-white">Open</button>
+                  <button type="button" onClick={openOverlay} className="rounded-md border border-white/14 px-3 py-2 text-xs text-white/75 hover:border-white/30 hover:text-white">Open</button>
                   <button type="button" onClick={exportJson} className="rounded-md border border-white/14 px-3 py-2 text-xs text-white/75 hover:border-white/30 hover:text-white">Export JSON</button>
                   <button type="button" onClick={importJson} className="rounded-md border border-white/14 px-3 py-2 text-xs text-white/75 hover:border-white/30 hover:text-white">Import JSON</button>
                 </div>
@@ -1569,5 +1589,6 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
         </ConfiguratorDialog>
       )}
     </div>
+    </ConfiguratorRangeContext.Provider>
   );
 }

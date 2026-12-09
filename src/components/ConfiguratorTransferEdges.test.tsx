@@ -72,6 +72,29 @@ async function type(element: HTMLInputElement | HTMLTextAreaElement, value: stri
 }
 
 describe('editor transfer ownership', () => {
+  it('keeps the full OBS address targetable, selectable and copyable behind the large URL prefix', async () => {
+    const asset = 'data:image/webp;base64,' + 'Abc+/345'.repeat(2048);
+    const query = new URLSearchParams({ channel: 'original', bubbleSkinCustomUrl: asset });
+    window.history.replaceState({}, '', '/editor?' + query);
+    const written: string[] = [];
+    clipboard({ writeText: async (text: string) => { written.push(text); } });
+    await mount();
+    const input = obsInput();
+    const prefix = input.nextElementSibling!;
+    expect(prefix.getAttribute('aria-hidden')).toBe('true');
+    expect(prefix.textContent).toBe(input.value.slice(0, 256) + '…');
+    expect(new URL(input.value).searchParams.get('bubbleSkinCustomUrl')).toBe(asset);
+    input.focus();
+    input.click();
+    expect(document.activeElement).toBe(input);
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, input.value.length]);
+    await type(container.querySelector<HTMLInputElement>('[placeholder="например: xqc"]')!, 'updated');
+    await click('Копировать');
+    expect(written).toEqual([input.value]);
+    expect(new URL(written[0]).searchParams.get('channel')).toBe('updated');
+    expect(new URL(written[0]).searchParams.get('bubbleSkinCustomUrl')).toBe(asset);
+  });
+
   it.each(['resolved', 'rejected'] as const)('preserves a newer manual import when an earlier clipboard write is %s', async outcome => {
     const write = deferred<void>();
     clipboard({ writeText: () => write.promise, readText: async () => '{"channel":"clipboard_import"}' });

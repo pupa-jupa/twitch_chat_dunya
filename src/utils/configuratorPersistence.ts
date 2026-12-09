@@ -73,26 +73,28 @@ export function startConfiguratorAutosave(
   save: (state: ConfiguratorThemeTransition) => boolean,
   page: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>,
   visibility: Pick<EventTarget, 'addEventListener' | 'removeEventListener'> & { readonly visibilityState: DocumentVisibilityState },
+  current?: () => ConfiguratorThemeTransition,
 ) {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let pending: ConfiguratorThemeTransition | undefined;
+  let scheduled: ConfiguratorThemeTransition | undefined, saved: ConfiguratorThemeTransition | undefined;
   const flush = () => {
     clearTimeout(timer);
     timer = undefined;
-    if (pending && save(pending)) pending = undefined;
+    const latest = current?.() ?? scheduled;
+    if (latest && latest !== saved && save(latest)) saved = latest;
   };
   const onVisibilityChange = () => { if (visibility.visibilityState === 'hidden') flush(); };
   page.addEventListener('pagehide', flush);
   visibility.addEventListener('visibilitychange', onVisibilityChange);
   return {
     schedule(state: ConfiguratorThemeTransition) {
-      pending = state;
+      scheduled = state;
       clearTimeout(timer);
-      timer = setTimeout(flush, 300);
+      if (state !== saved) timer = setTimeout(flush, 300);
     },
     dispose() {
       clearTimeout(timer);
-      pending = undefined;
+      scheduled = saved = undefined;
       page.removeEventListener('pagehide', flush);
       visibility.removeEventListener('visibilitychange', onVisibilityChange);
     },
