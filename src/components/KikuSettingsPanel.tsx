@@ -1,3 +1,4 @@
+import { commonSelectChoices } from './commonSelectChoices';
 import { bindConfigFields } from './boundConfigFields';
 import { useEffect, useState } from 'react';
 import type { OverlayConfig } from '../types/chat';
@@ -5,7 +6,7 @@ import {
   KIKU_EDIT_TARGETS, getKikuResetPatch, getKikuTargetAvailability, getKikuTargetOffsets,
   getKikuTargetPatch, type KikuEditTarget,
 } from '../utils/kikuComposition';
-import { ButtonGrid, Field, InputText, RowToggle, Section, Select } from './ConfiguratorControls';
+import { ButtonGrid, Field, InputText, RowToggle, Section } from './ConfiguratorControls';
 import { KikuLayerPanel } from './KikuLayerPanel';
 import { EventLabelControls, RepeatBadgeControls, TimestampControls } from './MessageMetaControls';
 import { QuickSettingsPanel, type QuickSettingsView } from './QuickSettingsPanel';
@@ -55,7 +56,7 @@ export function KikuSettingsPanel({
   selectedTarget = 'chat', onSelectTarget, onExit, onCopyUrl, onOpen, onExportJson, onImportJson,
 }: Props) {
   const [quickView, setQuickView] = useState<QuickSettingsView | null>(null);
-  const { rangeField, colorField } = bindConfigFields(config, onUpdate);
+  const { rangeField, colorField, selectField, toggleField } = bindConfigFields(config, onUpdate);
   const patch = (values: Partial<OverlayConfig>) => {
     if (onPatch) onPatch(values);
     else for (const [key, value] of Object.entries(values)) onUpdate(key as keyof OverlayConfig, value);
@@ -120,11 +121,11 @@ export function KikuSettingsPanel({
         </div>
         <p className="kiku-control-hint">Плашки имени и сообщения, значок, лапка и цветочек меняются во всех карточках. Цветочек следует за плашкой сообщения; его собственные X/Y задают дополнительное смещение. Во время перетаскивания остальные контуры скрываются. {config.kikuSceneMode === 'room' ? 'Рамка комнаты встроена в фон; область чата можно двигать отдельно.' : 'Рисунок и пропорции исходных элементов сохраняются.'}</p>
         {modeHasAnchor && <>
-          <Field label="Якорь чата"><Select value={config.chatAnchor} onChange={value => onUpdate('chatAnchor', value)} options={[
+          {selectField('chatAnchor', 'Якорь чата', [
             { value: 'top-left', label: 'Слева сверху' }, { value: 'top-right', label: 'Справа сверху' },
             { value: 'bottom-left', label: 'Слева снизу' }, { value: 'bottom-right', label: 'Справа снизу' },
             { value: 'center-left', label: 'Слева по центру' }, { value: 'center-right', label: 'Справа по центру' },
-          ]} /></Field>
+          ])}
           {rangeField('safeAreaX', 'Отступ по горизонтали', 0, 80, 1, 'px')}
           {rangeField('safeAreaY', 'Отступ по вертикали', 0, 80, 1, 'px')}
         </>}
@@ -145,33 +146,33 @@ export function KikuSettingsPanel({
           {colorField('textColor', 'Цвет текста')}
           {colorField('customUsernameColor', 'Цвет имени')}
         </div>
-        <Field label="Выравнивание текста"><Select value={config.textAlign} onChange={value => onUpdate('textAlign', value)} options={[
+        {selectField('textAlign', 'Выравнивание текста', [
           { value: 'left', label: 'Слева' }, { value: 'center', label: 'По центру' }, { value: 'right', label: 'Справа' },
-        ]} /></Field>
-        <Field label="Акцент в тексте"><Select value={config.bodyEmphasis} onChange={value => onUpdate('bodyEmphasis', value)} options={[
+        ])}
+        {selectField('bodyEmphasis', 'Акцент в тексте', [
           { value: 'none', label: 'Без акцента' }, { value: 'firstWord', label: 'Первое слово' }, { value: 'mentions', label: 'Упоминания' },
-        ]} /></Field>
+        ])}
       </Section>
 
       <Section title="Эмоуты">
-        <RowToggle label="Показывать эмоуты" value={config.showEmotes} onChange={value => onUpdate('showEmotes', value)} />
+        {toggleField('showEmotes', 'Показывать эмоуты')}
         {rangeField('emoteSize', 'Размер эмоутов', 14, 24, 1, 'px')}
         {rangeField('emoteOnlyScale', 'Множитель emote-only', 1, 42 / config.emoteSize, 0.05, '', 'сообщение из эмоутов, до 42 px')}
         <p className="kiku-control-hint">Если изображение недоступно, остаётся название эмоута. Его можно безопасно включать и выключать.</p>
       </Section>
 
       <Section title="Поток сообщений" id="kiku-section-flow">
-        <Field label="Направление"><Select value={config.direction} onChange={value => onUpdate('direction', value)} options={[
+        {selectField('direction', 'Направление', [
           { value: 'top-to-bottom', label: 'Сверху вниз' }, { value: 'bottom-to-top', label: 'Снизу вверх' },
-        ]} /></Field>
+        ])}
         {rangeField('maxMessages', 'Макс. сообщений', 3, 50)}
         {rangeField('hideAfter', 'Скрывать через', 0, 120, 1, 'с', '0 = никогда')}
-        <RowToggle label="Показывать время" value={config.showTimestamp} onChange={value => onUpdate('showTimestamp', value)} />
+        {toggleField('showTimestamp', 'Показывать время')}
         {config.showTimestamp && <TimestampControls config={config} onUpdate={onUpdate} />}
-        <RowToggle label="Сжатие повторов" value={config.enableSpamCollapse} onChange={value => onUpdate('enableSpamCollapse', value)} />
+        {toggleField('enableSpamCollapse', 'Сжатие повторов')}
         {config.enableSpamCollapse && <RepeatBadgeControls config={config} onUpdate={onUpdate} />}
-        <RowToggle label="Объединять сообщения автора" value={config.collapseSameUser} onChange={value => onUpdate('collapseSameUser', value)} />
-        <RowToggle label="Приоритет событий и ролей" value={config.priorityMode} onChange={value => onUpdate('priorityMode', value)} />
+        {toggleField('collapseSameUser', 'Объединять сообщения автора')}
+        {toggleField('priorityMode', 'Приоритет событий и ролей')}
       </Section>
 
       <Section title="Эффекты текста и карточки" id="kiku-section-effects">
@@ -179,44 +180,39 @@ export function KikuSettingsPanel({
         {rangeField('messageTextOpacity', 'Прозрачность текста', 20, 100, 1, '%')}
         {rangeField('messageTextStrokeWidth', 'Обводка текста', 0, 2, 0.1, 'px')}
         {colorField('messageTextStrokeColor', 'Цвет обводки')}
-        <RowToggle label="Градиент имени" value={config.nicknameGradient} onChange={value => onUpdate('nicknameGradient', value)} />
+        {toggleField('nicknameGradient', 'Градиент имени')}
         {colorField('usernameGradientEnd', 'Второй цвет имени')}
-        <RowToggle label="Блик на карточках" value={config.enableShimmer} onChange={value => onUpdate('enableShimmer', value)} />
+        {toggleField('enableShimmer', 'Блик на карточках')}
       </Section>
 
       <Section title="Подписи событий" id="kiku-section-events">
         <p className="kiku-control-hint">Оформление подписей Bits, подписок, подарков и рейдов. Цвет, размер и эффекты подписи задаются отдельно от текста сообщения.</p>
-        <RowToggle label="Подписи подписок и подарков" value={config.enableSubStyles} onChange={value => onUpdate('enableSubStyles', value)} />
-        <RowToggle label="Подписи Bits" value={config.enableBitsStyles} onChange={value => onUpdate('enableBitsStyles', value)} />
-        <Field label="Вид подписи события"><Select value={config.eventLabelMode} onChange={value => onUpdate('eventLabelMode', value)} options={[
+        {toggleField('enableSubStyles', 'Подписи подписок и подарков')}
+        {toggleField('enableBitsStyles', 'Подписи Bits')}
+        {selectField('eventLabelMode', 'Вид подписи события', [
           { value: 'iconText', label: 'Значок и текст' }, { value: 'text', label: 'Только текст' }, { value: 'icon', label: 'Только значок' },
-        ]} /></Field>
+        ])}
         <EventLabelControls config={config} onUpdate={onUpdate} />
         {rangeField('eventDurationMultiplier', 'Время показа событий', 1, 3, 0.1, '', 'множитель')}
       </Section>
 
       <Section title="Движение">
-        <Field label="Появление"><Select value={config.animationIn} onChange={value => onUpdate('animationIn', value)} options={[
+        {selectField('animationIn', 'Появление', [
           { value: 'none', label: 'Нет' }, { value: 'fadeIn', label: 'Проявление' }, { value: 'slideLeft', label: 'Слева' },
           { value: 'slideRight', label: 'Справа' }, { value: 'slideUp', label: 'По направлению потока' }, { value: 'popIn', label: 'Увеличение' }, { value: 'bounceIn', label: 'Пружина' },
-        ]} /></Field>
-        <Field label="Исчезновение"><Select value={config.animationOut} onChange={value => onUpdate('animationOut', value)} options={[
-          { value: 'none', label: 'Нет' }, { value: 'fadeOut', label: 'Затухание' }, { value: 'slideOutLeft', label: 'Влево' },
-          { value: 'slideOutRight', label: 'Вправо' }, { value: 'shrinkOut', label: 'Сжатие' },
-        ]} /></Field>
+        ])}
+        {selectField('animationOut', 'Исчезновение', commonSelectChoices.animationOut)}
         {rangeField('animationSpeed', 'Длительность анимации', 100, 1000, 20, 'мс')}
-        <RowToggle label="Уменьшить движение" value={config.reducedMotion} onChange={value => onUpdate('reducedMotion', value)} />
+        {toggleField('reducedMotion', 'Уменьшить движение')}
         <p className="kiku-control-hint">Уменьшение движения отключает декоративный блик и сводит анимации сообщений к минимуму.</p>
       </Section>
 
       <Section title="Фильтры и упоминания">
-        <RowToggle label="Скрывать ботов" value={config.hideBots} onChange={value => onUpdate('hideBots', value)} />
-        <RowToggle label="Скрывать команды (!)" value={config.hideCommands} onChange={value => onUpdate('hideCommands', value)} />
-        <Field label="Ссылки"><Select value={config.linkHandling} onChange={value => onUpdate('linkHandling', value)} options={[
-          { value: 'show', label: 'Показывать' }, { value: 'hide', label: 'Скрывать' }, { value: 'replace', label: 'Заменять' },
-        ]} /></Field>
+        {toggleField('hideBots', 'Скрывать ботов')}
+        {toggleField('hideCommands', 'Скрывать команды (!)')}
+        {selectField('linkHandling', 'Ссылки', commonSelectChoices.linkHandling)}
         <Field label="Текст замены ссылки"><InputText value={config.linkReplacement} onChange={value => onUpdate('linkReplacement', value)} /></Field>
-        <RowToggle label="Подсвечивать упоминания" value={config.highlightMentions} onChange={value => onUpdate('highlightMentions', value)} />
+        {toggleField('highlightMentions', 'Подсвечивать упоминания')}
         <Field label="Ник для упоминаний"><InputText value={config.streamerName} onChange={value => onUpdate('streamerName', value.toLowerCase().replace(/[^a-z0-9_]/gu, '').slice(0, 25))} placeholder="имя канала" /></Field>
         {colorField('mentionColor', 'Цвет упоминания')}
       </Section>

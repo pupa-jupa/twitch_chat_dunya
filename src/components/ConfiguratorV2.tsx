@@ -1,3 +1,4 @@
+import { commonSelectChoices } from './commonSelectChoices';
 import { bindConfigFields } from './boundConfigFields';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useSyncExternalStore, useRef, useState, type SetStateAction } from 'react';
 import { ChatMessage, DEFAULT_CONFIG, OverlayConfig } from '../types/chat';
@@ -25,7 +26,7 @@ import { applySceneProfile, applyStylePack, buildConfigDiagnostics } from '../ut
 import { applyKikuSceneMode, resolveEffectiveOverlayConfig } from '../utils/kikuPreset';
 import { KikuStage } from './KikuStage';
 import { createConfiguratorEditStore } from '../utils/configuratorEditStore';
-import { ConfiguratorRangeContext, Section, Field, InputText, AssetUrlInput, Select, RowToggle, ButtonGrid, AssetFileInput, OffsetReset } from './ConfiguratorControls';
+import { ConfiguratorRangeContext, Section, Field, InputText, AssetUrlInput, ButtonGrid, AssetFileInput, OffsetReset } from './ConfiguratorControls';
 import { KikuSettingsPanel } from './KikuSettingsPanel';
 import { QuickSettingsPanel } from './QuickSettingsPanel';
 import { EventLabelControls, RepeatBadgeControls, TimestampControls } from './MessageMetaControls';
@@ -232,7 +233,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
     setConfig(prev => Object.is(prev[key], normalized) ? prev : { ...prev, [key]: normalized });
   }, []);
 
-  const { rangeField, colorField } = bindConfigFields(config, update);
+  const { rangeField, colorField, selectField, toggleField } = bindConfigFields(config, update);
   const handlePreviewConfigUpdate = useCallback((patch: Partial<OverlayConfig>) => {
     const keys = Object.keys(patch) as Array<keyof OverlayConfig>;
     setConfig(prev => keys.some(key => !Object.is(prev[key], patch[key])) ? { ...prev, ...patch } : prev);
@@ -862,18 +863,12 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
 
             {has('bubble-background') && !isKiku && (
               <Section title="Фон сообщения">
-                <Field label="Тип фона">
-                  <Select
-                    value={config.bubbleBackgroundMode}
-                    onChange={value => update('bubbleBackgroundMode', value)}
-                    options={[
-                      { value: 'solid', label: 'Заливка' },
-                      { value: 'gradient', label: 'Градиент' },
-                      { value: 'glass', label: 'Стекло' },
-                      { value: 'none', label: 'Без фона' },
-                    ]}
-                  />
-                </Field>
+                {selectField('bubbleBackgroundMode', 'Тип фона', [
+                  { value: 'solid', label: 'Заливка' },
+                  { value: 'gradient', label: 'Градиент' },
+                  { value: 'glass', label: 'Стекло' },
+                  { value: 'none', label: 'Без фона' },
+                ])}
                 {config.bubbleBackgroundMode !== 'gradient' && config.bubbleBackgroundMode !== 'none' && (
                   colorField('messageBg', 'Цвет фона')
                 )}
@@ -890,34 +885,11 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
                 {rangeField('messagePadding', 'Отступы', 4, 24, 1, 'px')}
                 {rangeField('messageGap', 'Расстояние', 0, 24, 1, 'px')}
                 {rangeField('maxMessageWidth', 'Макс. ширина', 40, 100, 1, '%')}
-                <Field label="Тень пузыря">
-                  <Select
-                    value={config.messageShadow}
-                    onChange={value => update('messageShadow', value)}
-                    options={[
-                      { value: 'none', label: 'Нет' },
-                      { value: 'soft', label: 'Мягкая' },
-                      { value: 'deep', label: 'Глубокая' },
-                      { value: 'glow', label: 'Свечение' },
-                      { value: 'whiteGlow', label: 'Белое свечение' },
-                    ]}
-                  />
-                </Field>
-                <RowToggle label="Наклон сообщений" value={config.enableMessageTilt} onChange={value => update('enableMessageTilt', value)} />
-                <RowToggle label="Зернистая текстура" value={config.messageBackgroundNoise} onChange={value => update('messageBackgroundNoise', value)} />
-                <Field label="Паттерн">
-                  <Select
-                    value={config.messagePattern}
-                    onChange={value => update('messagePattern', value)}
-                    options={[
-                      { value: 'none', label: 'Нет' },
-                      { value: 'dots', label: 'Точки' },
-                      { value: 'scanlines', label: 'Scanlines' },
-                      { value: 'diagonal', label: 'Диагональ' },
-                    ]}
-                  />
-                </Field>
-                <RowToggle label="Анимировать градиент" value={config.animatedGradient} onChange={value => update('animatedGradient', value)} />
+                {selectField('messageShadow', 'Тень пузыря', commonSelectChoices.messageShadow)}
+                {toggleField('enableMessageTilt', 'Наклон сообщений')}
+                {toggleField('messageBackgroundNoise', 'Зернистая текстура')}
+                {selectField('messagePattern', 'Паттерн', commonSelectChoices.messagePattern)}
+                {toggleField('animatedGradient', 'Анимировать градиент')}
                 {config.bubbleBackgroundMode === 'gradient' && config.animatedGradient && (
                   rangeField('messageGradientSpeed', 'Длительность цикла', 4, 40, 1, 'с')
                 )}
@@ -926,39 +898,27 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
 
             {has('typography') && !isKiku && (
               <Section title="Текст и ник" defaultOpen={false}>
-                <Field label="Шрифт">
-                  <Select
-                    value={config.fontFamily}
-                    onChange={value => update('fontFamily', value)}
-                    options={[
-                      { value: 'Inter', label: 'Inter' },
-                      { value: 'Roboto', label: 'Roboto' },
-                      { value: 'Open Sans', label: 'Open Sans' },
-                      { value: 'Nunito', label: 'Nunito' },
-                      { value: 'Poppins', label: 'Poppins' },
-                      { value: 'Georgia', label: 'Georgia' },
-                      { value: 'Exo 2', label: 'Exo 2' },
-                      { value: 'Orbitron', label: 'Orbitron' },
-                      { value: 'Press Start 2P', label: 'Press Start 2P' },
-                      { value: '"Courier New"', label: 'Courier New' },
-                    ]}
-                  />
-                </Field>
+                {selectField('fontFamily', 'Шрифт', [
+                  { value: 'Inter', label: 'Inter' },
+                  { value: 'Roboto', label: 'Roboto' },
+                  { value: 'Open Sans', label: 'Open Sans' },
+                  { value: 'Nunito', label: 'Nunito' },
+                  { value: 'Poppins', label: 'Poppins' },
+                  { value: 'Georgia', label: 'Georgia' },
+                  { value: 'Exo 2', label: 'Exo 2' },
+                  { value: 'Orbitron', label: 'Orbitron' },
+                  { value: 'Press Start 2P', label: 'Press Start 2P' },
+                  { value: '"Courier New"', label: 'Courier New' },
+                ])}
                 {rangeField('fontSize', 'Размер', 10, 32, 1, 'px')}
-                <Field label="Жирность">
-                  <Select
-                    value={config.fontWeight}
-                    onChange={value => update('fontWeight', value)}
-                    options={[
-                      { value: '300', label: 'Light' },
-                      { value: '400', label: 'Normal' },
-                      { value: '500', label: 'Medium' },
-                      { value: '600', label: 'Semibold' },
-                      { value: '700', label: 'Bold' },
-                      { value: '800', label: 'ExtraBold' },
-                    ]}
-                  />
-                </Field>
+                {selectField('fontWeight', 'Жирность', [
+                  { value: '300', label: 'Light' },
+                  { value: '400', label: 'Normal' },
+                  { value: '500', label: 'Medium' },
+                  { value: '600', label: 'Semibold' },
+                  { value: '700', label: 'Bold' },
+                  { value: '800', label: 'ExtraBold' },
+                ])}
                 {rangeField('lineHeight', 'Межстрочный интервал', 1, 2.5, 0.1)}
                 {rangeField('letterSpacing', 'Межбуквенный интервал', 0, 5, 0.5, 'px')}
                 <Field label="Выравнивание">
@@ -973,50 +933,32 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
                     ]}
                   />
                 </Field>
-                <RowToggle label="Имя на отдельной строке" value={config.usernameOnSeparateLine} onChange={value => update('usernameOnSeparateLine', value)} />
-                <RowToggle label="Градиент для ников" value={config.nicknameGradient} onChange={value => update('nicknameGradient', value)} />
+                {toggleField('usernameOnSeparateLine', 'Имя на отдельной строке')}
+                {toggleField('nicknameGradient', 'Градиент для ников')}
                 {rangeField('usernameFontSize', 'Размер имени', 0, 34, 1, 'px', '0 = как текст')}
-                <Field label="Жирность имени">
-                  <Select
-                    value={config.usernameFontWeight}
-                    onChange={value => update('usernameFontWeight', value)}
-                    options={[
-                      { value: '400', label: 'Normal' },
-                      { value: '500', label: 'Medium' },
-                      { value: '600', label: 'Semibold' },
-                      { value: '700', label: 'Bold' },
-                      { value: '800', label: 'ExtraBold' },
-                      { value: '900', label: 'Black' },
-                    ]}
-                  />
-                </Field>
-                <Field label="Регистр имени">
-                  <Select
-                    value={config.usernameTextTransform}
-                    onChange={value => update('usernameTextTransform', value)}
-                    options={[
-                      { value: 'none', label: 'Без изменений' },
-                      { value: 'uppercase', label: 'UPPERCASE' },
-                      { value: 'lowercase', label: 'lowercase' },
-                      { value: 'capitalize', label: 'Capitalize' },
-                    ]}
-                  />
-                </Field>
+                {selectField('usernameFontWeight', 'Жирность имени', [
+                  { value: '400', label: 'Normal' },
+                  { value: '500', label: 'Medium' },
+                  { value: '600', label: 'Semibold' },
+                  { value: '700', label: 'Bold' },
+                  { value: '800', label: 'ExtraBold' },
+                  { value: '900', label: 'Black' },
+                ])}
+                {selectField('usernameTextTransform', 'Регистр имени', [
+                  { value: 'none', label: 'Без изменений' },
+                  { value: 'uppercase', label: 'UPPERCASE' },
+                  { value: 'lowercase', label: 'lowercase' },
+                  { value: 'capitalize', label: 'Capitalize' },
+                ])}
                 {rangeField('usernameLetterSpacing', 'Трекинг имени', 0, 4, 0.1, 'px')}
                 {rangeField('messageMaxLines', 'Макс. строк', 0, 8, 1, '', '0 = без лимита')}
                 {rangeField('messageTextOpacity', 'Прозрачность текста', 30, 100, 1, '%')}
-                <Field label="Акцент текста">
-                  <Select
-                    value={config.bodyEmphasis}
-                    onChange={value => update('bodyEmphasis', value)}
-                    options={[
-                      { value: 'none', label: 'Нет' },
-                      { value: 'firstWord', label: 'Первое слово' },
-                      { value: 'mentions', label: 'Упоминания' },
-                    ]}
-                  />
-                </Field>
-                <RowToggle label="Имя в капсуле" value={config.usernamePill} onChange={value => update('usernamePill', value)} />
+                {selectField('bodyEmphasis', 'Акцент текста', [
+                  { value: 'none', label: 'Нет' },
+                  { value: 'firstWord', label: 'Первое слово' },
+                  { value: 'mentions', label: 'Упоминания' },
+                ])}
+                {toggleField('usernamePill', 'Имя в капсуле')}
                 {config.usernamePill && (
                   <>
                     {colorField('usernamePillBg', 'Фон капсулы')}
@@ -1029,42 +971,17 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
             {has('colors') && !isKiku && (
               <Section title="Цвета" defaultOpen={false}>
                 {colorField('textColor', 'Цвет текста')}
-                <Field label="Цвет имён">
-                  <Select
-                    value={config.usernameColor}
-                    onChange={value => update('usernameColor', value)}
-                    options={[
-                      { value: 'twitch', label: 'Цвет Twitch' },
-                      { value: 'custom', label: 'Свой цвет' },
-                    ]}
-                  />
-                </Field>
+                {selectField('usernameColor', 'Цвет имён', commonSelectChoices.usernameColor)}
                 {config.usernameColor === 'custom' && (
                   colorField('customUsernameColor', 'Свой цвет имён')
                 )}
-                <Field label="Коррекция имени">
-                  <Select
-                    value={config.usernameColorCorrection}
-                    onChange={value => update('usernameColorCorrection', value)}
-                    options={[
-                      { value: 'none', label: 'Нет' },
-                      { value: 'boost', label: 'Ярче' },
-                      { value: 'soften', label: 'Мягче' },
-                    ]}
-                  />
-                </Field>
+                {selectField('usernameColorCorrection', 'Коррекция имени', [
+                  { value: 'none', label: 'Нет' },
+                  { value: 'boost', label: 'Ярче' },
+                  { value: 'soften', label: 'Мягче' },
+                ])}
                 {colorField('usernameGradientEnd', 'Второй цвет имени')}
-                <Field label="Тень текста">
-                  <Select
-                    value={config.textShadow}
-                    onChange={value => update('textShadow', value)}
-                    options={[
-                      { value: 'none', label: 'Нет' },
-                      { value: 'dark', label: 'Тёмная' },
-                      { value: 'glow', label: 'Свечение' },
-                    ]}
-                  />
-                </Field>
+                {selectField('textShadow', 'Тень текста', commonSelectChoices.textShadow)}
                 {config.textShadow !== 'none' && (
                   rangeField('textGlowIntensity', 'Интенсивность', 1, 4, 0.5)
                 )}
@@ -1080,33 +997,21 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
 
             {has('bubble-frame') && !isKiku && (
               <Section title="Рамки" defaultOpen={false}>
-                <RowToggle label="Акцент-рамка слева" value={config.messageBorderLeft} onChange={value => update('messageBorderLeft', value)} />
-                <Field label="Тип акцента">
-                  <Select
-                    value={config.accentVariant}
-                    onChange={value => update('accentVariant', value)}
-                    options={[
-                      { value: 'solid', label: 'Solid' },
-                      { value: 'gradient', label: 'Gradient' },
-                      { value: 'animated', label: 'Animated' },
-                      { value: 'corner', label: 'Corner' },
-                      { value: 'underline', label: 'Underline' },
-                    ]}
-                  />
-                </Field>
-                <Field label="Источник акцента">
-                  <Select
-                    value={config.accentColorSource}
-                    onChange={value => update('accentColorSource', value)}
-                    options={[
-                      { value: 'custom', label: 'Свой цвет' },
-                      { value: 'username', label: 'Цвет ника' },
-                      { value: 'role', label: 'Роль/событие' },
-                    ]}
-                  />
-                </Field>
-                <RowToggle label="Уголок-акцент" value={config.cornerAccent} onChange={value => update('cornerAccent', value)} />
-                <RowToggle label="Подчёркивать имя" value={config.underlineUsername} onChange={value => update('underlineUsername', value)} />
+                {toggleField('messageBorderLeft', 'Акцент-рамка слева')}
+                {selectField('accentVariant', 'Тип акцента', [
+                  { value: 'solid', label: 'Solid' },
+                  { value: 'gradient', label: 'Gradient' },
+                  { value: 'animated', label: 'Animated' },
+                  { value: 'corner', label: 'Corner' },
+                  { value: 'underline', label: 'Underline' },
+                ])}
+                {selectField('accentColorSource', 'Источник акцента', [
+                  { value: 'custom', label: 'Свой цвет' },
+                  { value: 'username', label: 'Цвет ника' },
+                  { value: 'role', label: 'Роль/событие' },
+                ])}
+                {toggleField('cornerAccent', 'Уголок-акцент')}
+                {toggleField('underlineUsername', 'Подчёркивать имя')}
                 {rangeField('messageBorderWidth', 'Толщина рамки', 0, 6, 1, 'px')}
                 {(config.messageBorderLeft || config.messageBorderWidth > 0) && (
                   colorField('messageBorderColor', 'Цвет рамки')
@@ -1116,23 +1021,17 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
 
             {has('roles') && !isKiku && (
               <Section title="Подсветка ролей" defaultOpen={false}>
-                <Field label="Интенсивность ролей">
-                  <Select
-                    value={config.roleStyleIntensity}
-                    onChange={value => update('roleStyleIntensity', value)}
-                    options={[
-                      { value: 'off', label: 'Off' },
-                      { value: 'low', label: 'Low' },
-                      { value: 'medium', label: 'Medium' },
-                      { value: 'high', label: 'High' },
-                    ]}
-                  />
-                </Field>
-                <RowToggle label="Подсветка подписчиков" value={config.highlightSubs} onChange={value => update('highlightSubs', value)} />
+                {selectField('roleStyleIntensity', 'Интенсивность ролей', [
+                  { value: 'off', label: 'Off' },
+                  { value: 'low', label: 'Low' },
+                  { value: 'medium', label: 'Medium' },
+                  { value: 'high', label: 'High' },
+                ])}
+                {toggleField('highlightSubs', 'Подсветка подписчиков')}
                 {config.highlightSubs && colorField('subHighlightColor', 'Фон подписчика')}
-                <RowToggle label="Подсветка модераторов" value={config.highlightMods} onChange={value => update('highlightMods', value)} />
+                {toggleField('highlightMods', 'Подсветка модераторов')}
                 {config.highlightMods && colorField('modHighlightColor', 'Фон модератора')}
-                <RowToggle label="Подсветка VIP" value={config.highlightVips} onChange={value => update('highlightVips', value)} />
+                {toggleField('highlightVips', 'Подсветка VIP')}
                 {config.highlightVips && colorField('vipHighlightColor', 'Фон VIP')}
               </Section>
             )}
@@ -1142,9 +1041,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
                 <Field label="Asset pack">
                   <ButtonGrid value={config.visualAssetPack} onChange={applyVisualAssets} options={VISUAL_ASSET_PACK_OPTIONS} />
                 </Field>
-                <Field label="Bubble skin">
-                  <Select value={config.bubbleSkinPreset} onChange={value => update('bubbleSkinPreset', value)} options={BUBBLE_SKIN_OPTIONS} />
-                </Field>
+                {selectField('bubbleSkinPreset', 'Bubble skin', BUBBLE_SKIN_OPTIONS)}
                 {config.bubbleSkinPreset === 'custom' && (
                   <>
                     <Field label="Custom bubble URL">
@@ -1173,9 +1070,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
 
             {has('message-decoration') && !isKiku && (
               <Section title="Message decoration" defaultOpen={false}>
-                <Field label="Decoration">
-                  <Select value={config.messageDecorationPreset} onChange={value => update('messageDecorationPreset', value)} options={MESSAGE_DECORATION_OPTIONS} />
-                </Field>
+                {selectField('messageDecorationPreset', 'Decoration', MESSAGE_DECORATION_OPTIONS)}
                 {config.messageDecorationPreset === 'custom' && (
                   <>
                     <Field label="Custom asset URL">
@@ -1188,20 +1083,14 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
                 )}
                 {config.messageDecorationPreset !== 'none' && (
                   <>
-                    <Field label="Позиция">
-                      <Select
-                        value={config.messageDecorationPosition}
-                        onChange={value => update('messageDecorationPosition', value)}
-                        options={[
-                          { value: 'left', label: 'Left' },
-                          { value: 'right', label: 'Right' },
-                          { value: 'top-left', label: 'Top left' },
-                          { value: 'top-right', label: 'Top right' },
-                          { value: 'bottom-left', label: 'Bottom left' },
-                          { value: 'bottom-right', label: 'Bottom right' },
-                        ]}
-                      />
-                    </Field>
+                    {selectField('messageDecorationPosition', 'Позиция', [
+                      { value: 'left', label: 'Left' },
+                      { value: 'right', label: 'Right' },
+                      { value: 'top-left', label: 'Top left' },
+                      { value: 'top-right', label: 'Top right' },
+                      { value: 'bottom-left', label: 'Bottom left' },
+                      { value: 'bottom-right', label: 'Bottom right' },
+                    ])}
                     <Field label="Offset">
                       <OffsetReset
                         x={config.messageDecorationOffsetX}
@@ -1218,9 +1107,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
 
             {has('frame-decoration') && !isKiku && (
               <Section title="Frame decoration" defaultOpen={false}>
-                <Field label="Decoration">
-                  <Select value={config.chatFrameDecorationPreset} onChange={value => update('chatFrameDecorationPreset', value)} options={CHAT_FRAME_DECORATION_OPTIONS} />
-                </Field>
+                {selectField('chatFrameDecorationPreset', 'Decoration', CHAT_FRAME_DECORATION_OPTIONS)}
                 {config.chatFrameDecorationPreset === 'custom' && (
                   <>
                     <Field label="Custom frame URL">
@@ -1233,20 +1120,14 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
                 )}
                 {config.chatFrameDecorationPreset !== 'none' && (
                   <>
-                    <Field label="Позиция">
-                      <Select
-                        value={config.chatFrameDecorationPosition}
-                        onChange={value => update('chatFrameDecorationPosition', value)}
-                        options={[
-                          { value: 'top-left', label: 'Top left' },
-                          { value: 'top-right', label: 'Top right' },
-                          { value: 'bottom-left', label: 'Bottom left' },
-                          { value: 'bottom-right', label: 'Bottom right' },
-                          { value: 'center-left', label: 'Center left' },
-                          { value: 'center-right', label: 'Center right' },
-                        ]}
-                      />
-                    </Field>
+                    {selectField('chatFrameDecorationPosition', 'Позиция', [
+                      { value: 'top-left', label: 'Top left' },
+                      { value: 'top-right', label: 'Top right' },
+                      { value: 'bottom-left', label: 'Bottom left' },
+                      { value: 'bottom-right', label: 'Bottom right' },
+                      { value: 'center-left', label: 'Center left' },
+                      { value: 'center-right', label: 'Center right' },
+                    ])}
                     <Field label="Offset">
                       <OffsetReset
                         x={config.chatFrameDecorationOffsetX}
@@ -1263,22 +1144,18 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
 
             {has('events') && !isKiku && (
               <Section title="События">
-                <Field label="Шаблон события">
-                  <Select value={config.eventCardTemplate} onChange={value => update('eventCardTemplate', value)} options={[{ value: 'compact', label: 'Compact' }, { value: 'banner', label: 'Banner' }, { value: 'hero', label: 'Hero' }]} />
-                </Field>
-                <Field label="Event label">
-                  <Select value={config.eventLabelMode} onChange={value => update('eventLabelMode', value)} options={[{ value: 'iconText', label: 'Icon + text' }, { value: 'text', label: 'Text only' }, { value: 'icon', label: 'Icon only' }]} />
-                </Field>
+                {selectField('eventCardTemplate', 'Шаблон события', [{ value: 'compact', label: 'Compact' }, { value: 'banner', label: 'Banner' }, { value: 'hero', label: 'Hero' }])}
+                {selectField('eventLabelMode', 'Event label', [{ value: 'iconText', label: 'Icon + text' }, { value: 'text', label: 'Text only' }, { value: 'icon', label: 'Icon only' }])}
                 <EventLabelControls config={config} onUpdate={update} />
                 {rangeField('eventDurationMultiplier', 'Множитель времени', 1, 4, 0.25)}
-                <RowToggle label="Hero для важных событий" value={config.heroEvents} onChange={value => update('heroEvents', value)} />
-                <RowToggle label="Премиум сабы/ресабы" value={config.enableSubStyles} onChange={value => update('enableSubStyles', value)} />
-                <RowToggle label="Акцент модераторов" value={config.enableModStyles} onChange={value => update('enableModStyles', value)} />
-                <RowToggle label="Премиум стример" value={config.enableBroadcasterStyle} onChange={value => update('enableBroadcasterStyle', value)} />
-                <RowToggle label="Карточки Bits" value={config.enableBitsStyles} onChange={value => update('enableBitsStyles', value)} />
-                <RowToggle label="Shimmer" value={config.enableShimmer} onChange={value => update('enableShimmer', value)} />
-                <RowToggle label="Радужная рамка" value={config.enableRainbowBorder} onChange={value => update('enableRainbowBorder', value)} />
-                <RowToggle label="Частицы при появлении" value={config.enableParticles} onChange={value => update('enableParticles', value)} />
+                {toggleField('heroEvents', 'Hero для важных событий')}
+                {toggleField('enableSubStyles', 'Премиум сабы/ресабы')}
+                {toggleField('enableModStyles', 'Акцент модераторов')}
+                {toggleField('enableBroadcasterStyle', 'Премиум стример')}
+                {toggleField('enableBitsStyles', 'Карточки Bits')}
+                {toggleField('enableShimmer', 'Shimmer')}
+                {toggleField('enableRainbowBorder', 'Радужная рамка')}
+                {toggleField('enableParticles', 'Частицы при появлении')}
               </Section>
             )}
 
@@ -1286,45 +1163,33 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
               <Section title="Анимации" defaultOpen={false}>
                 {!isKiku && (
                   <>
-                    <Field label="Motion preset">
-                      <Select value={config.motionPreset} onChange={value => update('motionPreset', value)} options={[{ value: 'soft', label: 'Soft' }, { value: 'snap', label: 'Snap' }, { value: 'arcade', label: 'Arcade' }]} />
-                    </Field>
-                    <Field label="Reveal sequence">
-                      <Select value={config.revealSequence} onChange={value => update('revealSequence', value)} options={[{ value: 'whole', label: 'Целиком' }, { value: 'staggered', label: 'По частям' }]} />
-                    </Field>
+                    {selectField('motionPreset', 'Motion preset', commonSelectChoices.motionPreset)}
+                    {selectField('revealSequence', 'Reveal sequence', commonSelectChoices.revealSequence)}
                   </>
                 )}
-                <Field label="Появление">
-                  <Select value={config.animationIn} onChange={value => update('animationIn', value)} options={[{ value: 'none', label: 'Нет' }, { value: 'fadeIn', label: 'Fade' }, { value: 'slideLeft', label: 'Slide left' }, { value: 'slideRight', label: 'Slide right' }, { value: 'slideUp', label: 'Slide up' }, { value: 'popIn', label: 'Pop' }, { value: 'bounceIn', label: 'Bounce' }]} />
-                </Field>
-                <Field label="Исчезновение">
-                  <Select value={config.animationOut} onChange={value => update('animationOut', value)} options={[{ value: 'none', label: 'Нет' }, { value: 'fadeOut', label: 'Fade' }, { value: 'slideOutLeft', label: 'Left' }, { value: 'slideOutRight', label: 'Right' }, { value: 'shrinkOut', label: 'Shrink' }]} />
-                </Field>
+                {selectField('animationIn', 'Появление', [{ value: 'none', label: 'Нет' }, { value: 'fadeIn', label: 'Fade' }, { value: 'slideLeft', label: 'Slide left' }, { value: 'slideRight', label: 'Slide right' }, { value: 'slideUp', label: 'Slide up' }, { value: 'popIn', label: 'Pop' }, { value: 'bounceIn', label: 'Bounce' }])}
+                {selectField('animationOut', 'Исчезновение', [{ value: 'none', label: 'Нет' }, { value: 'fadeOut', label: 'Fade' }, { value: 'slideOutLeft', label: 'Left' }, { value: 'slideOutRight', label: 'Right' }, { value: 'shrinkOut', label: 'Shrink' }])}
                 {rangeField('animationSpeed', 'Скорость', 100, 1000, 20, 'мс')}
                 {!isKiku && (
-                  <Field label="Частицы">
-                    <Select value={config.particleMode} onChange={value => update('particleMode', value)} options={[{ value: 'off', label: 'Off' }, { value: 'roles', label: 'Роли' }, { value: 'events', label: 'События' }, { value: 'all', label: 'Все' }]} />
-                  </Field>
+                  selectField('particleMode', 'Частицы', commonSelectChoices.particleMode)
                 )}
-                <RowToggle label="Reduced motion" value={config.reducedMotion} onChange={value => update('reducedMotion', value)} />
+                {toggleField('reducedMotion', 'Reduced motion')}
               </Section>
             )}
 
             {has('filters') && (
               <Section title="Фильтры" defaultOpen={false}>
-                <RowToggle label="Сжатие спама эмоутов" value={config.enableSpamCollapse} onChange={value => update('enableSpamCollapse', value)} />
+                {toggleField('enableSpamCollapse', 'Сжатие спама эмоутов')}
                 {config.enableSpamCollapse && <RepeatBadgeControls config={config} onUpdate={update} />}
-                <RowToggle label="Склеивать автора" value={config.collapseSameUser} onChange={value => update('collapseSameUser', value)} />
-                <RowToggle label="Приоритет событий/ролей" value={config.priorityMode} onChange={value => update('priorityMode', value)} />
-                <RowToggle label="Скрывать ботов" value={config.hideBots} onChange={value => update('hideBots', value)} />
-                <RowToggle label="Скрывать команды (!)" value={config.hideCommands} onChange={value => update('hideCommands', value)} />
-                <RowToggle label="Показывать время" value={config.showTimestamp} onChange={value => update('showTimestamp', value)} />
+                {toggleField('collapseSameUser', 'Склеивать автора')}
+                {toggleField('priorityMode', 'Приоритет событий/ролей')}
+                {toggleField('hideBots', 'Скрывать ботов')}
+                {toggleField('hideCommands', 'Скрывать команды (!)')}
+                {toggleField('showTimestamp', 'Показывать время')}
                 {config.showTimestamp && <TimestampControls config={config} onUpdate={update} />}
-                <Field label="Ссылки">
-                  <Select value={config.linkHandling} onChange={value => update('linkHandling', value)} options={[{ value: 'show', label: 'Показывать' }, { value: 'hide', label: 'Скрывать' }, { value: 'replace', label: 'Заменять' }]} />
-                </Field>
+                {selectField('linkHandling', 'Ссылки', commonSelectChoices.linkHandling)}
                 {config.linkHandling === 'replace' && <Field label="Текст замены"><InputText value={config.linkReplacement} onChange={value => update('linkReplacement', value)} /></Field>}
-                <RowToggle label="Подсвечивать упоминания" value={config.highlightMentions} onChange={value => update('highlightMentions', value)} />
+                {toggleField('highlightMentions', 'Подсвечивать упоминания')}
                 {config.highlightMentions && (
                   <>
                     <Field label="Ник для упоминаний">
@@ -1338,18 +1203,14 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
 
             {has('badges-emotes') && (
               <Section title="Эмоуты и бейджи" defaultOpen={false}>
-                <RowToggle label="Показывать эмоуты" value={config.showEmotes} onChange={value => update('showEmotes', value)} />
+                {toggleField('showEmotes', 'Показывать эмоуты')}
                 {config.showEmotes && rangeField('emoteSize', 'Размер эмоутов', 16, 56, 1, 'px')}
                 {rangeField('emoteOnlyScale', 'Множитель emote-only', 1, 3, 0.1)}
                 {!isKiku && (
                   <>
-                    <RowToggle label="Показывать бейджи" value={config.showBadges} onChange={value => update('showBadges', value)} />
-                    <Field label="Стиль бейджей">
-                      <Select value={config.badgeStyle} onChange={value => update('badgeStyle', value)} options={[{ value: 'native', label: 'Native' }, { value: 'mono', label: 'Mono' }, { value: 'hidden', label: 'Hidden' }, { value: 'grouped', label: 'Grouped' }]} />
-                    </Field>
-                    <Field label="Позиция бейджей">
-                      <Select value={config.badgePosition} onChange={value => update('badgePosition', value)} options={[{ value: 'beforeName', label: 'Перед именем' }, { value: 'aboveName', label: 'Над именем' }, { value: 'right', label: 'Справа' }]} />
-                    </Field>
+                    {toggleField('showBadges', 'Показывать бейджи')}
+                    {selectField('badgeStyle', 'Стиль бейджей', [{ value: 'native', label: 'Native' }, { value: 'mono', label: 'Mono' }, { value: 'hidden', label: 'Hidden' }, { value: 'grouped', label: 'Grouped' }])}
+                    {selectField('badgePosition', 'Позиция бейджей', [{ value: 'beforeName', label: 'Перед именем' }, { value: 'aboveName', label: 'Над именем' }, { value: 'right', label: 'Справа' }])}
                     {config.showBadges && rangeField('badgeSize', 'Размер бейджей', 12, 28, 1, 'px')}
                     {rangeField('badgeOpacity', 'Прозрачность бейджей', 20, 100, 1, '%')}
                   </>
@@ -1361,27 +1222,17 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
               <Section title="Компоновка">
                 {!isKiku && (
                   <>
-                    <Field label="Шаблон">
-                      <Select value={config.layoutTemplate} onChange={value => update('layoutTemplate', value)} options={[{ value: 'classicBubble', label: 'Classic Bubble' }, { value: 'streamerCard', label: 'Streamer Card' }, { value: 'compactLine', label: 'Compact Line' }, { value: 'eventFirst', label: 'Event First' }, { value: 'bentoPriority', label: 'Bento Priority' }, { value: 'smsBubble', label: 'SMS Bubble' }]} />
-                    </Field>
-                    <Field label="Плотность">
-                      <Select value={config.density} onChange={value => update('density', value)} options={[{ value: 'compact', label: 'Compact' }, { value: 'normal', label: 'Normal' }, { value: 'relaxed', label: 'Relaxed' }]} />
-                    </Field>
-                    <Field label="Стиль разметки">
-                      <Select value={config.layoutStyle} onChange={value => update('layoutStyle', value)} options={[{ value: 'vertical', label: 'Вертикальный' }, { value: 'inline', label: 'Inline' }, { value: 'bento', label: 'Bento' }]} />
-                    </Field>
+                    {selectField('layoutTemplate', 'Шаблон', [{ value: 'classicBubble', label: 'Classic Bubble' }, { value: 'streamerCard', label: 'Streamer Card' }, { value: 'compactLine', label: 'Compact Line' }, { value: 'eventFirst', label: 'Event First' }, { value: 'bentoPriority', label: 'Bento Priority' }, { value: 'smsBubble', label: 'SMS Bubble' }])}
+                    {selectField('density', 'Плотность', [{ value: 'compact', label: 'Compact' }, { value: 'normal', label: 'Normal' }, { value: 'relaxed', label: 'Relaxed' }])}
+                    {selectField('layoutStyle', 'Стиль разметки', [{ value: 'vertical', label: 'Вертикальный' }, { value: 'inline', label: 'Inline' }, { value: 'bento', label: 'Bento' }])}
                   </>
                 )}
-                <Field label="Направление">
-                  <Select value={config.direction} onChange={value => update('direction', value)} options={[{ value: 'bottom-to-top', label: 'Снизу вверх' }, { value: 'top-to-bottom', label: 'Сверху вниз' }]} />
-                </Field>
+                {selectField('direction', 'Направление', [{ value: 'bottom-to-top', label: 'Снизу вверх' }, { value: 'top-to-bottom', label: 'Сверху вниз' }])}
                 {rangeField('maxMessages', 'Макс. сообщений', 3, 50)}
                 {rangeField('hideAfter', 'Скрывать через', 0, 120, 1, 'с', '0 = никогда')}
                 {(!isKiku || config.kikuSceneMode === 'transparent') && (
                   <>
-                    <Field label="Якорь">
-                      <Select value={config.chatAnchor} onChange={value => update('chatAnchor', value)} options={[{ value: 'bottom-left', label: 'Bottom left' }, { value: 'bottom-right', label: 'Bottom right' }, { value: 'top-left', label: 'Top left' }, { value: 'top-right', label: 'Top right' }, { value: 'center-left', label: 'Center left' }, { value: 'center-right', label: 'Center right' }]} />
-                    </Field>
+                    {selectField('chatAnchor', 'Якорь', [{ value: 'bottom-left', label: 'Bottom left' }, { value: 'bottom-right', label: 'Bottom right' }, { value: 'top-left', label: 'Top left' }, { value: 'top-right', label: 'Top right' }, { value: 'center-left', label: 'Center left' }, { value: 'center-right', label: 'Center right' }])}
                     {rangeField('safeAreaX', 'Safe area X', 0, 80, 1, 'px')}
                     {rangeField('safeAreaY', 'Safe area Y', 0, 80, 1, 'px')}
                   </>
@@ -1397,9 +1248,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
 
             {has('chat-frame') && !isKiku && (
               <Section title="Контейнер чата" defaultOpen={false}>
-                <Field label="Frame style">
-                  <Select value={config.chatFrameStyle} onChange={value => update('chatFrameStyle', value)} options={[{ value: 'none', label: 'None' }, { value: 'subtle', label: 'Subtle' }, { value: 'glass', label: 'Glass' }, { value: 'solid', label: 'Solid' }]} />
-                </Field>
+                {selectField('chatFrameStyle', 'Frame style', [{ value: 'none', label: 'None' }, { value: 'subtle', label: 'Subtle' }, { value: 'glass', label: 'Glass' }, { value: 'solid', label: 'Solid' }])}
                 {colorField('chatFrameBg', 'Frame background')}
                 {rangeField('chatFrameOpacity', 'Frame opacity', 0, 100, 1, '%')}
                 {rangeField('chatFramePadding', 'Frame padding', 0, 32, 1, 'px')}
@@ -1410,14 +1259,10 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
 
             {has('readability') && (
               <Section title="Читаемость" defaultOpen={false}>
-                <Field label="Readability mode">
-                  <Select value={config.readabilityMode} onChange={value => update('readabilityMode', value)} options={[{ value: 'off', label: 'Off' }, { value: 'safe', label: 'OBS Safe' }, { value: 'highContrast', label: 'High contrast' }]} />
-                </Field>
-                <RowToggle label="Contrast guard" value={config.contrastGuard} onChange={value => update('contrastGuard', value)} />
+                {selectField('readabilityMode', 'Readability mode', [{ value: 'off', label: 'Off' }, { value: 'safe', label: 'OBS Safe' }, { value: 'highContrast', label: 'High contrast' }])}
+                {toggleField('contrastGuard', 'Contrast guard')}
                 {rangeField('minReadableFontSize', 'Мин. размер шрифта', 10, 24, 1, 'px')}
-                <Field label="Длинные слова">
-                  <Select value={config.longWordMode} onChange={value => update('longWordMode', value)} options={[{ value: 'wrap', label: 'Wrap' }, { value: 'break', label: 'Break' }, { value: 'truncate', label: 'Truncate' }]} />
-                </Field>
+                {selectField('longWordMode', 'Длинные слова', [{ value: 'wrap', label: 'Wrap' }, { value: 'break', label: 'Break' }, { value: 'truncate', label: 'Truncate' }])}
               </Section>
             )}
 
@@ -1443,7 +1288,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
 
             {has('diagnostics') && (
               <Section title="Diagnostics">
-                <RowToggle label="Показывать diagnostics" value={config.showDiagnostics} onChange={value => update('showDiagnostics', value)} />
+                {toggleField('showDiagnostics', 'Показывать diagnostics')}
                 <div className="grid grid-cols-2 gap-2">
                   <button type="button" onClick={exportJson} className="rounded-md border border-white/14 px-3 py-2 text-xs text-white/75 hover:border-white/30 hover:text-white">Export JSON</button>
                   <button type="button" onClick={importJson} className="rounded-md border border-white/14 px-3 py-2 text-xs text-white/75 hover:border-white/30 hover:text-white">Import JSON</button>

@@ -1,7 +1,8 @@
+import { commonSelectChoices } from './commonSelectChoices';
 import { bindConfigFields } from './boundConfigFields';
 import type { ColorKey } from '../utils/normalizeOverlayConfig';
 import type { OverlayConfig } from '../types/chat';
-import { Field, InputColor, RowToggle, Section, Select } from './ConfiguratorControls';
+import { Field, InputColor, Section } from './ConfiguratorControls';
 
 export type QuickSettingsView = 'palette' | 'effects';
 interface Props {
@@ -45,7 +46,7 @@ const COLOR_GROUPS: Array<{ title: string; fields: ColorEntry[] }> = [
 /** Alternate views of the same configuration; the original category controls stay available. */
 export function QuickSettingsPanel({ view, config, onUpdate }: Props) {
   const isKiku = config.theme === 'kiku';
-  const { rangeField: number } = bindConfigFields(config, onUpdate);
+  const { rangeField: number, selectField, toggleField } = bindConfigFields(config, onUpdate);
   return <div data-quick-settings={view}>
     <p className="px-4 py-3 text-[11px] leading-relaxed text-white/55">
       {view === 'palette' ? 'Все доступные цвета в одном месте. Эти же настройки остаются в исходных разделах. Цвета выключенных эффектов сохраняются до их включения.'
@@ -55,36 +56,28 @@ export function QuickSettingsPanel({ view, config, onUpdate }: Props) {
     {view === 'palette' ? COLOR_GROUPS.map(group => {
       const fields = group.fields.filter(field => !isKiku || !field.normalOnly);
       return fields.length > 0 && <Section key={group.title} title={group.title}>
-        {group.title === 'Текст и имя' && !isKiku && <Field label="Источник цвета имени"><Select value={config.usernameColor}
-          onChange={value => onUpdate('usernameColor', value)} options={[{ value: 'twitch', label: 'Цвет Twitch' }, { value: 'custom', label: 'Свой цвет' }]} /></Field>}
+        {group.title === 'Текст и имя' && !isKiku && selectField('usernameColor', 'Источник цвета имени', commonSelectChoices.usernameColor)}
         {fields.map(field => <Field key={field.key} label={field.label}>
           <InputColor value={config[field.key]} onChange={value => onUpdate(field.key, value)} />
         </Field>)}
       </Section>;
     }) : <>
       <Section title="Текст и имя">
-        {!isKiku && <Field label="Тень текста"><Select value={config.textShadow} onChange={value => onUpdate('textShadow', value)} options={[
-          { value: 'none', label: 'Нет' }, { value: 'dark', label: 'Тёмная' }, { value: 'glow', label: 'Свечение' },
-        ]} /></Field>}
+        {!isKiku && selectField('textShadow', 'Тень текста', commonSelectChoices.textShadow)}
         {number('textGlowIntensity', 'Сила свечения', 0, isKiku ? 3 : 4, 0.1)}
         {number('messageTextStrokeWidth', 'Обводка текста', 0, isKiku ? 2 : 3, 0.1, 'px')}
-        <RowToggle label="Градиент имени" value={config.nicknameGradient} onChange={value => onUpdate('nicknameGradient', value)} />
+        {toggleField('nicknameGradient', 'Градиент имени')}
       </Section>
       <Section title="Карточки">
-        <RowToggle label="Блик на карточках" value={config.enableShimmer} onChange={value => onUpdate('enableShimmer', value)} />
+        {toggleField('enableShimmer', 'Блик на карточках')}
         {isKiku ? <p className="text-[11px] leading-relaxed text-white/45">Блик проходит по рисунку сообщения, плашке имени и значку. Прозрачные промежутки остаются прозрачными.</p> : <>
-          <RowToggle label="Радужная рамка" value={config.enableRainbowBorder} onChange={value => onUpdate('enableRainbowBorder', value)} />
-          <RowToggle label="Частицы при появлении" value={config.enableParticles} onChange={value => onUpdate('enableParticles', value)} />
-          <Field label="Тень пузыря"><Select value={config.messageShadow} onChange={value => onUpdate('messageShadow', value)} options={[
-            { value: 'none', label: 'Нет' }, { value: 'soft', label: 'Мягкая' }, { value: 'deep', label: 'Глубокая' },
-            { value: 'glow', label: 'Свечение' }, { value: 'whiteGlow', label: 'Белое свечение' },
-          ]} /></Field>
-          <RowToggle label="Наклон сообщений" value={config.enableMessageTilt} onChange={value => onUpdate('enableMessageTilt', value)} />
-          <RowToggle label="Зернистая текстура" value={config.messageBackgroundNoise} onChange={value => onUpdate('messageBackgroundNoise', value)} />
-          <Field label="Паттерн"><Select value={config.messagePattern} onChange={value => onUpdate('messagePattern', value)} options={[
-            { value: 'none', label: 'Нет' }, { value: 'dots', label: 'Точки' }, { value: 'scanlines', label: 'Scanlines' }, { value: 'diagonal', label: 'Диагональ' },
-          ]} /></Field>
-          <RowToggle label="Анимировать градиент" value={config.animatedGradient} onChange={value => onUpdate('animatedGradient', value)} />
+          {toggleField('enableRainbowBorder', 'Радужная рамка')}
+          {toggleField('enableParticles', 'Частицы при появлении')}
+          {selectField('messageShadow', 'Тень пузыря', commonSelectChoices.messageShadow)}
+          {toggleField('enableMessageTilt', 'Наклон сообщений')}
+          {toggleField('messageBackgroundNoise', 'Зернистая текстура')}
+          {selectField('messagePattern', 'Паттерн', commonSelectChoices.messagePattern)}
+          {toggleField('animatedGradient', 'Анимировать градиент')}
           {config.animatedGradient && number('messageGradientSpeed', 'Длительность цикла', 4, 40, 1, 'с')}
         </>}
       </Section>
@@ -94,26 +87,17 @@ export function QuickSettingsPanel({ view, config, onUpdate }: Props) {
       </Section>
       <Section title="Движение">
         {!isKiku && <>
-          <Field label="Motion preset"><Select value={config.motionPreset} onChange={value => onUpdate('motionPreset', value)} options={[
-            { value: 'soft', label: 'Soft' }, { value: 'snap', label: 'Snap' }, { value: 'arcade', label: 'Arcade' },
-          ]} /></Field>
-          <Field label="Reveal sequence"><Select value={config.revealSequence} onChange={value => onUpdate('revealSequence', value)} options={[
-            { value: 'whole', label: 'Целиком' }, { value: 'staggered', label: 'По частям' },
-          ]} /></Field>
+          {selectField('motionPreset', 'Motion preset', commonSelectChoices.motionPreset)}
+          {selectField('revealSequence', 'Reveal sequence', commonSelectChoices.revealSequence)}
         </>}
-        <Field label="Появление"><Select value={config.animationIn} onChange={value => onUpdate('animationIn', value)} options={[
+        {selectField('animationIn', 'Появление', [
           { value: 'none', label: 'Нет' }, { value: 'fadeIn', label: 'Проявление' }, { value: 'slideLeft', label: 'Слева' },
           { value: 'slideRight', label: 'Справа' }, { value: 'slideUp', label: isKiku ? 'По направлению потока' : 'Снизу' }, { value: 'popIn', label: 'Увеличение' }, { value: 'bounceIn', label: 'Пружина' },
-        ]} /></Field>
-        <Field label="Исчезновение"><Select value={config.animationOut} onChange={value => onUpdate('animationOut', value)} options={[
-          { value: 'none', label: 'Нет' }, { value: 'fadeOut', label: 'Затухание' }, { value: 'slideOutLeft', label: 'Влево' },
-          { value: 'slideOutRight', label: 'Вправо' }, { value: 'shrinkOut', label: 'Сжатие' },
-        ]} /></Field>
+        ])}
+        {selectField('animationOut', 'Исчезновение', commonSelectChoices.animationOut)}
         {number('animationSpeed', 'Длительность анимации', 100, 1000, 20, 'мс')}
-        {!isKiku && <Field label="Частицы"><Select value={config.particleMode} onChange={value => onUpdate('particleMode', value)} options={[
-          { value: 'off', label: 'Off' }, { value: 'roles', label: 'Роли' }, { value: 'events', label: 'События' }, { value: 'all', label: 'Все' },
-        ]} /></Field>}
-        <RowToggle label="Уменьшить движение" value={config.reducedMotion} onChange={value => onUpdate('reducedMotion', value)} />
+        {!isKiku && selectField('particleMode', 'Частицы', commonSelectChoices.particleMode)}
+        {toggleField('reducedMotion', 'Уменьшить движение')}
       </Section>
     </>}
   </div>;

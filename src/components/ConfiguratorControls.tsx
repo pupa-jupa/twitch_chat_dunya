@@ -238,7 +238,7 @@ export function Select<T extends string>({
 }: {
   value: T;
   onChange: (value: T) => void;
-  options: Array<{ value: T; label: string }>;
+  options: ReadonlyArray<{ value: T; label: string }>;
 }) {
   const labelId = useContext(FieldLabelContext);
   return (

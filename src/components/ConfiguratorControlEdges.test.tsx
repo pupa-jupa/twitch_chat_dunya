@@ -6,6 +6,8 @@ import { DEFAULT_CONFIG, type OverlayConfig } from '../types/chat';
 import { normalizeOverlayConfig } from '../utils/normalizeOverlayConfig';
 import { Field, InputColor, InputRange } from './ConfiguratorControls';
 import { EventLabelControls } from './MessageMetaControls';
+import { bindConfigFields } from './boundConfigFields';
+import { commonSelectChoices } from './commonSelectChoices';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -430,4 +432,29 @@ describe('metadata control consumers', () => {
     await frame();
     expect(JSON.parse(container.querySelector('[data-config]')!.textContent!)).toEqual(config);
   });
+});
+
+it('binds boolean and enum input to exactly its field while retaining focus and accessible labels', async () => {
+  const edits: Array<[keyof OverlayConfig, unknown]> = [];
+  function Form() {
+    const [config, set] = useState({ ...DEFAULT_CONFIG, hideBots: false, messagePattern: 'none' as OverlayConfig['messagePattern'] });
+    const { toggleField, selectField } = bindConfigFields(config, (key, value) => {
+      edits.push([key, value]);
+      set(before => ({ ...before, [key]: value }));
+    });
+    return <>{toggleField('hideBots', 'Скрывать ботов')}{selectField('messagePattern', 'Паттерн', commonSelectChoices.messagePattern)}</>;
+  }
+  await act(async () => root.render(<Form />));
+  const toggle = container.querySelector<HTMLButtonElement>('[role="switch"]')!;
+  const select = container.querySelector('select')!;
+  expect(toggle.getAttribute('aria-label')).toBe('Скрывать ботов');
+  expect(document.getElementById(select.getAttribute('aria-labelledby')!)?.textContent).toBe('Паттерн');
+  expect(Array.from(select.options, option => [option.value, option.text])).toEqual(commonSelectChoices.messagePattern.map(x => [x.value, x.label]));
+  await act(async () => toggle.click());
+  select.focus();
+  await act(async () => { select.value = 'diagonal'; select.dispatchEvent(new Event('change', { bubbles: true })); });
+  expect(edits).toEqual([['hideBots', true], ['messagePattern', 'diagonal']]);
+  expect(toggle.getAttribute('aria-checked')).toBe('true');
+  expect(select.value).toBe('diagonal');
+  expect(document.activeElement).toBe(select);
 });
