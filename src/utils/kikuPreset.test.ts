@@ -3,6 +3,25 @@ import { DEFAULT_CONFIG, type OverlayConfig } from '../types/chat';
 import * as kikuPreset from './kikuPreset';
 
 describe('Kiku configurator controls', () => {
+  it('keeps cosmetic locks separate from editable colors, motion, routing and asset data', () => {
+    const config = Object.freeze({
+      ...DEFAULT_CONFIG, theme: 'kiku' as const, channel: 'garden', textColor: '#123456',
+      messageBg: '#987654', messageDecorationCustomUrl: 'file:///D:/garden/frame.png',
+      nicknameGradient: true, reducedMotion: true, kikuFrameOffsetX: 3000,
+      kikuFlowerOffsetX: 13.6, kikuFlowerOffsetY: -300, kikuBodyOffsetX: NaN,
+    });
+    const effective = kikuPreset.resolveEffectiveOverlayConfig(config);
+    expect(Object.keys(effective)).toEqual(Object.keys(config));
+    expect(effective).toMatchObject({
+      channel: 'garden', textColor: '#123456', messageBg: '#d8dcf2',
+      messageDecorationCustomUrl: '', nicknameGradient: true, reducedMotion: true,
+      kikuFrameOffsetX: 2000, kikuFlowerOffsetX: 14, kikuFlowerOffsetY: -200, kikuBodyOffsetX: 0,
+    });
+    expect(config.messageDecorationCustomUrl).toBe('file:///D:/garden/frame.png');
+    expect(config.kikuFlowerOffsetX).toBe(13.6);
+    const outside = { ...config, theme: 'dark' as const };
+    expect(kikuPreset.resolveEffectiveOverlayConfig(outside)).toBe(outside);
+  });
   it('keeps the emote-only multiplier inside the actual card capacity', () => {
     expect(kikuPreset.resolveEffectiveOverlayConfig({ ...DEFAULT_CONFIG, theme: 'kiku', emoteSize: 24, emoteOnlyScale: 3 }).emoteOnlyScale).toBe(1.75);
     expect(kikuPreset.resolveEffectiveOverlayConfig({ ...DEFAULT_CONFIG, theme: 'kiku', emoteSize: 14, emoteOnlyScale: 3 }).emoteOnlyScale).toBe(3);

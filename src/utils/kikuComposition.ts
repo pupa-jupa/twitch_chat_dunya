@@ -31,7 +31,7 @@ export function getKikuTargetOffsets(config: OverlayConfig, target: KikuEditTarg
   return { x: config[metadata.xKey], y: config[metadata.yKey] };
 }
 
-function boundKikuOffset(value: number, limit: number): number {
+export function boundKikuOffset(value: number, limit: number): number {
   return Number.isFinite(value) ? Math.round(Math.max(-limit, Math.min(limit, value))) : 0;
 }
 

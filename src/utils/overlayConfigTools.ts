@@ -76,18 +76,11 @@ const THEME_VISUAL_RESET_KEYS: Array<keyof OverlayConfig> = [
   'textGlowIntensity',
 ];
 
-const THEME_VISUAL_DEFAULTS = THEME_VISUAL_RESET_KEYS.reduce<Partial<OverlayConfig>>((acc, key) => {
-  return {
-    ...acc,
-    [key]: DEFAULT_CONFIG[key],
-  };
-}, {});
-
-const KIKU_MANAGED_DEFAULTS = (Object.keys(KIKU_THEME_VALUES) as Array<keyof OverlayConfig>)
-  .reduce<Partial<OverlayConfig>>((acc, key) => ({
-    ...acc,
-    [key]: DEFAULT_CONFIG[key],
-  }), {});
+function defaultsFor(keys: ReadonlyArray<keyof OverlayConfig>): Partial<OverlayConfig> {
+  return Object.fromEntries(keys.map(key => [key, DEFAULT_CONFIG[key]]));
+}
+const THEME_VISUAL_DEFAULTS = defaultsFor(THEME_VISUAL_RESET_KEYS);
+const KIKU_MANAGED_DEFAULTS = defaultsFor(Object.keys(KIKU_THEME_VALUES) as Array<keyof OverlayConfig>);
 
 export const STYLE_PACKS: Record<Exclude<StylePack, 'none'>, Partial<OverlayConfig>> = {
   softStudio: {

@@ -1,6 +1,6 @@
 import type { OverlayConfig } from '../types/chat';
 import { normalizeCssColor } from './cssColor';
-import { KIKU_EDIT_TARGETS, getKikuTargetOffsets, getKikuTargetPatch } from './kikuComposition';
+import { KIKU_EDIT_TARGETS, boundKikuOffset } from './kikuComposition';
 
 export const KIKU_THEME_VALUES: Partial<OverlayConfig> = {
   direction: 'top-to-bottom',
@@ -76,45 +76,19 @@ export const KIKU_THEME_VALUES: Partial<OverlayConfig> = {
   textAlign: 'center',
 };
 
-const KIKU_LOCKED_VISUALS: Partial<OverlayConfig> = {
-  ...KIKU_THEME_VALUES,
-  direction: undefined,
-  density: undefined,
-  chatAnchor: undefined,
-  previewCanvasWidth: undefined,
-  previewCanvasHeight: undefined,
-  kikuSceneMode: undefined,
-  kikuFrameOpacity: undefined,
-  kikuDecorationOpacity: undefined,
-  kikuNameplateWidth: undefined,
-  fontSize: undefined,
-  textColor: undefined,
-  customUsernameColor: undefined,
-  usernameFontSize: undefined,
-  emoteSize: undefined,
-  animationIn: undefined,
-  animationOut: undefined,
-  animationSpeed: undefined,
-  reducedMotion: undefined,
-  safeAreaX: undefined,
-  safeAreaY: undefined,
-  textGlowIntensity: undefined,
-  messageTextOpacity: undefined,
-  messageTextStrokeWidth: undefined,
-  textAlign: undefined,
-  nicknameGradient: undefined,
-  enableShimmer: undefined,
-  enableSubStyles: undefined,
-  enableBitsStyles: undefined,
-  messageDecorationPreset: 'none',
-  messageDecorationCustomUrl: '',
-  bubbleSkinPreset: 'none',
-  bubbleSkinCustomUrl: '',
-  chatFrameDecorationPreset: 'none',
-  chatFrameDecorationCustomUrl: '',
-};
-
-const LOCKED_KIKU_ENTRIES = Object.entries(KIKU_LOCKED_VISUALS).filter(([, value]) => value !== undefined);
+// Theme defaults are applied on entry. These remain editable afterwards; all
+// other preset fields are fixed by the Kiku artwork and renderer.
+const editableKikuDefaults = new Set<keyof OverlayConfig>([
+  'direction', 'density', 'chatAnchor', 'previewCanvasWidth', 'previewCanvasHeight', 'kikuSceneMode',
+  'kikuFrameOpacity', 'kikuDecorationOpacity', 'kikuNameplateWidth',
+  'fontSize', 'textColor', 'customUsernameColor', 'usernameFontSize', 'emoteSize',
+  'animationIn', 'animationOut', 'animationSpeed',
+  'textGlowIntensity', 'messageTextOpacity', 'messageTextStrokeWidth', 'textAlign',
+  'nicknameGradient', 'enableShimmer', 'enableSubStyles', 'enableBitsStyles',
+]);
+const KIKU_LOCKED_VISUALS = Object.fromEntries(
+  Object.entries(KIKU_THEME_VALUES).filter(([key]) => !editableKikuDefaults.has(key as keyof OverlayConfig)),
+);
 
 function clampKikuNumber(value: number, min: number, max: number, fallback: number): number {
   return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
@@ -140,9 +114,9 @@ export function resolveEffectiveOverlayConfig(config: OverlayConfig): OverlayCon
     ? config.kikuSceneMode
     : 'transparent';
 
-  return {
+  const effective: OverlayConfig = {
     ...config,
-    ...Object.fromEntries(LOCKED_KIKU_ENTRIES),
+    ...KIKU_LOCKED_VISUALS,
     kikuSceneMode: mode,
     direction: config.direction === 'bottom-to-top' ? 'bottom-to-top' : 'top-to-bottom',
     chatAnchor: KIKU_CHAT_ANCHORS.includes(config.chatAnchor) ? config.chatAnchor : 'top-left',
@@ -170,11 +144,12 @@ export function resolveEffectiveOverlayConfig(config: OverlayConfig): OverlayCon
     eventLabelFontSize: clampKikuNumber(config.eventLabelFontSize, 8, 16, 12),
     eventLabelPaddingX: clampKikuNumber(config.eventLabelPaddingX, 0, 8, 6),
     eventLabelPaddingY: clampKikuNumber(config.eventLabelPaddingY, 0, 4, 2),
-    ...Object.assign({}, ...KIKU_EDIT_TARGETS.map(target => {
-      const { x, y } = getKikuTargetOffsets(config, target.id);
-      return getKikuTargetPatch(config, target.id, x, y);
-    })),
-  } as OverlayConfig;
+  };
+  for (const { xKey, yKey, limit } of KIKU_EDIT_TARGETS) {
+    effective[xKey] = boundKikuOffset(config[xKey], limit);
+    effective[yKey] = boundKikuOffset(config[yKey], limit);
+  }
+  return effective;
 }
 
 export function applyKikuSceneMode(
