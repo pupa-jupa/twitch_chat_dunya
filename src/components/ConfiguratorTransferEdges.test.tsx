@@ -72,6 +72,17 @@ async function type(element: HTMLInputElement | HTMLTextAreaElement, value: stri
 }
 
 describe('editor transfer ownership', () => {
+  it('uses the edit snapshot, never an independently altered readonly field, for Copy and Open', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined), open = vi.fn();
+    clipboard({ writeText });
+    await act(async () => root.render(<ConfiguratorV2 onLaunchOverlay={open} />));
+    const el = obsInput(), expected = el.value;
+    el.value = 'stand-in for an independent DOM writer';
+    await click('Копировать'); await click('Открыть оверлей');
+    expect(writeText).toHaveBeenCalledWith(expected);
+    expect(open).toHaveBeenCalledWith(expect.any(Object), expected);
+  });
+
   it('keeps the full OBS address targetable, selectable and copyable behind the large URL prefix', async () => {
     const asset = 'data:image/webp;base64,' + 'Abc+/345'.repeat(2048);
     const query = new URLSearchParams({ channel: 'original', bubbleSkinCustomUrl: asset });

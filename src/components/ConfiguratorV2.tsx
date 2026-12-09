@@ -1,3 +1,4 @@
+import { useObsLinkView } from './useObsLinkView';
 import { editorMenus } from './editorEnumMenus';
 import { commonSelectChoices } from './commonSelectChoices';
 import { bindConfigFields } from './boundConfigFields';
@@ -341,10 +342,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
   }, []);
 
   const sourceHref = window.location.href;
-  const overlayUrl = useMemo(
-    () => buildOverlayUrl(sourceHref, effectiveConfig),
-    [sourceHref, effectiveConfig],
-  );
+  const obsLink = useObsLinkView(sourceHref, effectiveConfig);
 
   const showCopiedState = useCallback((title: string) => {
     if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
@@ -382,7 +380,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
   const transferOverlay = (copy: boolean) => {
     const current = currentEffective();
     const base = window.location.href;
-    const href = current === effectiveConfig && base === sourceHref ? overlayUrl : buildOverlayUrl(base, current);
+    const href = buildOverlayUrl(base, current);
     if (exceedsOverlayNavigationLimit(href)) {
       importReadVersionRef.current += 1;
       setTransfer({ kind: 'long-url', title: 'Ссылка слишком длинная', href });
@@ -673,17 +671,12 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
               <span className="relative flex min-w-0 flex-1">
                 <input
                   readOnly
-                  data-long-obs-url={overlayUrl.length > 8192 || undefined}
+                  ref={obsLink.input}
                   aria-label="URL для OBS Browser Source"
-                  value={overlayUrl}
                   onClick={event => event.currentTarget.select()}
                   className="min-w-0 flex-1 rounded-md border border-white/10 bg-black/35 px-2.5 py-2 font-mono text-[11px] text-white/55 outline-none"
                 />
-                {overlayUrl.length > 8192 && (
-                  <span aria-hidden="true" className="obs-url-prefix pointer-events-none absolute inset-x-2.5 top-1/2 hidden -translate-y-1/2 truncate font-mono text-[11px] text-white/55">
-                    {overlayUrl.slice(0, 256)}…
-                  </span>
-                )}
+                <span ref={obsLink.prefix} aria-hidden="true" className="obs-url-prefix pointer-events-none absolute inset-x-2.5 top-1/2 hidden -translate-y-1/2 truncate font-mono text-[11px] text-white/55" />
               </span>
               <button
                 type="button"
