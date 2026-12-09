@@ -139,6 +139,27 @@ describe('message flow animation lifecycle', () => {
     expect(motions).toHaveLength(0);
   });
 
+  it('drains only previously observed cards while hidden, then observes the current cards on wake', () => {
+    const row = (id: string) => ({ id, y: 0 });
+    render(['gone','exiting','kept'].map(row));
+    const list = container.firstElementChild!;
+    const hiddenChildren = vi.spyOn(list, 'children', 'get');
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    act(() => document.dispatchEvent(new Event('visibilitychange')));
+    const items = [row('new'), { ...row('exiting'), exiting: true }, row('kept')];
+    render(items);
+    expect(observerTargets[0].map(e => e.dataset.chatMessageId)).toEqual(['kept']);
+    render([row('different')]);
+    render([row('unobserved')]);
+    act(() => resizeCallbacks[0]([], {} as ResizeObserver));
+    expect(observerTargets[0]).toEqual([]);
+    expect(hiddenChildren).not.toHaveBeenCalled();
+    visibility.mockReturnValue('visible');
+    act(() => document.dispatchEvent(new Event('visibilitychange')));
+    expect(observerTargets[0].map(e => e.dataset.chatMessageId)).toEqual(['unobserved']);
+    expect(motions).toHaveLength(0);
+  });
+
   it('rebinds size observation after the scene replaces the container without changing message IDs', () => {
     render([{ id: 'old', y: 100 }]);
     const previous = container.querySelector('[data-chat-message-id]')!;

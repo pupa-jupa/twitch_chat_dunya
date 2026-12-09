@@ -20,13 +20,8 @@ interface MessageFlowMotionOptions {
 
 const FLOW_EASING = 'cubic-bezier(.22, .72, .22, 1)';
 
-function getMessageElements(container: HTMLElement): HTMLElement[] {
-  return Array.from(container.children).filter((child): child is HTMLElement => (
-    child instanceof HTMLElement &&
-    Boolean(child.dataset.chatMessageId) &&
-    child.dataset.messageFlowState !== 'exiting'
-  ));
-}
+const isMessageElement = (child: Element): child is HTMLElement =>
+  child instanceof HTMLElement && Boolean(child.dataset.chatMessageId) && child.dataset.messageFlowState !== 'exiting';
 
 function getLayoutPoint(element: HTMLElement): MessageFlowPoint {
   return { left: element.offsetLeft, top: element.offsetTop };
@@ -79,15 +74,15 @@ export function useMessageFlowMotion(
         observedRef.current = observation;
       }
       const observation = observedRef.current;
-      const elements = getMessageElements(container);
-      const elementSet = new Set(elements);
+      const elements = hidden ? null : Array.from(container.children).filter(isMessageElement);
+      const elementSet = elements && new Set(elements);
       for (const element of observation.elements) {
-        if (!elementSet.has(element)) {
+        if (elementSet ? !elementSet.has(element) : element.parentElement !== container || !isMessageElement(element)) {
           observation.observer?.unobserve?.(element);
           observation.elements.delete(element);
         }
       }
-      if (hidden) {
+      if (!elements || !elementSet) {
         if (previousLayoutKeyRef.current !== null) clearGeometry();
         return;
       }
