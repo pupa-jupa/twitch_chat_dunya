@@ -1,3 +1,4 @@
+import { CONFIG_ENUMS } from '../types/configEnums';
 import { normalizeCssColor } from './cssColor';
 export { normalizeCssColor } from './cssColor';
 import { DEFAULT_CONFIG, type OverlayConfig } from '../types/chat';
@@ -5,50 +6,6 @@ import { KIKU_LAYER_FIELDS, normalizeKikuLayerOrder } from './kikuLayers';
 
 type StringKey = { [K in keyof OverlayConfig]: OverlayConfig[K] extends string ? K : never }[keyof OverlayConfig];
 export type NumberKey = { [K in keyof OverlayConfig]: OverlayConfig[K] extends number ? K : never }[keyof OverlayConfig];
-
-const ENUMS = {
-  direction: ['bottom-to-top', 'top-to-bottom'],
-  layoutTemplate: ['classicBubble', 'streamerCard', 'compactLine', 'eventFirst', 'bentoPriority', 'smsBubble', 'kikuChat'],
-  density: ['compact', 'normal', 'relaxed'],
-  sceneProfile: ['custom', 'gameplay', 'chatting', 'brb', 'horizontal'],
-  stylePack: ['none', 'softStudio', 'cozyCafe', 'lofiDusk', 'botanicalGlass', 'editorialInk', 'pastelCloud', 'sterileBroadcast'],
-  visualAssetPack: ['none', 'cozy', 'neutral', 'vibe', 'botanical', 'porcelainTea', 'moonlitLinen', 'sageGlass', 'velvetPearl', 'auroraLoft', 'sterileBroadcast'],
-  chatAnchor: ['bottom-left', 'bottom-right', 'top-left', 'top-right', 'center-left', 'center-right'],
-  chatFrameStyle: ['none', 'subtle', 'glass', 'solid'],
-  kikuSceneMode: ['transparent', 'room', 'bubbles'],
-  textAlign: ['left', 'center', 'right'],
-  usernameTextTransform: ['none', 'uppercase', 'lowercase', 'capitalize'],
-  usernameColorCorrection: ['none', 'boost', 'soften'],
-  usernameColor: ['twitch', 'custom'],
-  messageStylePreset: ['custom', 'classic', 'glassRibbon', 'neonFrame', 'softPill', 'minimalInk', 'terminal'],
-  bubbleBackgroundMode: ['solid', 'gradient', 'glass', 'none'],
-  messagePattern: ['none', 'dots', 'scanlines', 'diagonal'],
-  messageShadow: ['none', 'soft', 'deep', 'glow', 'whiteGlow'],
-  accentVariant: ['solid', 'gradient', 'animated', 'corner', 'underline'],
-  accentColorSource: ['custom', 'username', 'role'],
-  messageDecorationPreset: ['none', 'cozyMug', 'neutralTape', 'vibeWave', 'botanicalSprig', 'paperFlower', 'bunnyEars', 'custom'],
-  messageDecorationPosition: ['left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'],
-  bubbleSkinPreset: ['none', 'cozyMug', 'neutralLinen', 'vibeWave', 'botanicalLeaf', 'custom'],
-  chatFrameDecorationPreset: ['none', 'botanicalVine', 'neutralArch', 'pearlDots', 'vibeRibbon', 'custom'],
-  chatFrameDecorationPosition: ['top-left', 'top-right', 'bottom-left', 'bottom-right', 'center-left', 'center-right'],
-  textShadow: ['none', 'dark', 'glow'],
-  bodyEmphasis: ['none', 'firstWord', 'mentions'],
-  readabilityMode: ['off', 'safe', 'highContrast'],
-  longWordMode: ['wrap', 'break', 'truncate'],
-  roleStyleIntensity: ['off', 'low', 'medium', 'high'],
-  badgeStyle: ['native', 'mono', 'hidden', 'grouped'],
-  badgePosition: ['beforeName', 'aboveName', 'right'],
-  animationIn: ['none', 'fadeIn', 'slideLeft', 'slideRight', 'slideUp', 'popIn', 'bounceIn'],
-  animationOut: ['none', 'fadeOut', 'slideOutLeft', 'slideOutRight', 'shrinkOut'],
-  motionPreset: ['soft', 'snap', 'arcade'],
-  revealSequence: ['whole', 'staggered'],
-  particleMode: ['off', 'roles', 'events', 'all'],
-  linkHandling: ['show', 'hide', 'replace'],
-  theme: ['custom', 'minimal', 'glass', 'neon', 'retro', 'dark', 'light', 'kawaii', 'kiku'],
-  layoutStyle: ['vertical', 'inline', 'bento'],
-  eventCardTemplate: ['compact', 'banner', 'hero'],
-  eventLabelMode: ['iconText', 'text', 'icon'],
-} satisfies Partial<{ [K in StringKey]: readonly OverlayConfig[K][] }>;
 
 const NUMBER_LIMITS: Partial<Record<NumberKey, readonly [number, number, boolean?]>> = {
   maxMessages: [1, 200, true], hideAfter: [0, 86400], maxMessageWidth: [1, 100],
@@ -94,7 +51,7 @@ export function normalizeAssetUrl(value: string): string | null {
 }
 
 export function isConfigEnumValue(key: keyof OverlayConfig, value: unknown): boolean {
-  const options = (ENUMS as Partial<Record<keyof OverlayConfig, readonly string[]>>)[key];
+  const options = (CONFIG_ENUMS as Partial<Record<keyof OverlayConfig, readonly string[]>>)[key];
   return typeof value === 'string' && Boolean(options?.includes(value));
 }
 
@@ -123,7 +80,7 @@ function normalizeRecord(input: unknown, base: OverlayConfig): OverlayConfig {
       target[key] = limits[2] ? Math.round(bounded) : bounded;
     } else if (typeof value === 'string') {
       const stringKey = key as StringKey;
-      if (Object.prototype.hasOwnProperty.call(ENUMS, key)) {
+      if (Object.prototype.hasOwnProperty.call(CONFIG_ENUMS, key)) {
         if (isConfigEnumValue(key, value)) target[key] = value;
       } else if (COLOR_KEYS.has(stringKey)) {
         const color = normalizeCssColor(value);

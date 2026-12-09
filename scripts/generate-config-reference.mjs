@@ -4,30 +4,50 @@ import ts from 'typescript';
 
 const sourcePath = fileURLToPath(new URL('../src/types/chat.ts', import.meta.url));
 const targetPath = fileURLToPath(new URL('../docs/CONFIG_REFERENCE.md', import.meta.url));
-const sourceText = readFileSync(sourcePath, 'utf8');
-const source = ts.createSourceFile(sourcePath, sourceText, ts.ScriptTarget.Latest, true);
-const model = source.statements.find(statement => ts.isInterfaceDeclaration(statement) && statement.name.text === 'OverlayConfig');
-const declaration = source.statements.flatMap(statement => ts.isVariableStatement(statement) ? [...statement.declarationList.declarations] : [])
-  .find(statement => statement.name.getText(source) === 'DEFAULT_CONFIG');
-if (!model || !declaration?.initializer || !ts.isObjectLiteralExpression(declaration.initializer)) {
-  throw new Error('Expected OverlayConfig interface and literal DEFAULT_CONFIG in src/types/chat.ts');
+const enumsPath = fileURLToPath(new URL('../src/types/configEnums.ts', import.meta.url));
+function literalProperties(path, name) {
+  const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true);
+  const declaration = source.statements.flatMap(statement => ts.isVariableStatement(statement) ? [...statement.declarationList.declarations] : [])
+    .find(statement => statement.name.getText(source) === name);
+  let expr = declaration?.initializer;
+  while (expr && (ts.isAsExpression(expr) || ts.isSatisfiesExpression(expr))) expr = expr.expression;
+  if (!expr || !ts.isObjectLiteralExpression(expr)) throw new Error(`Expected literal ${name}`);
+  return new Map(expr.properties.map(p => {
+    if (!ts.isPropertyAssignment(p)) throw new Error(`Expected explicit ${name} property`);
+    return [p.name.getText(source), p.initializer];
+  }));
 }
-const defaults = new Map(declaration.initializer.properties.map(property => {
-  if (!ts.isPropertyAssignment(property)) throw new Error('DEFAULT_CONFIG must use explicit property assignments');
-  return [property.name.getText(source), property.initializer.getText(source)];
-}));
+const defaults = literalProperties(sourcePath, 'defaults');
+const enums = literalProperties(enumsPath, 'CONFIG_ENUMS');
 const escapeCell = text => text.replaceAll('|', '\\|').replace(/\s+/gu, ' ').trim();
-const rows = model.members.map(member => {
-  if (!ts.isPropertySignature(member) || !member.type) throw new Error('Expected typed OverlayConfig properties');
-  const name = member.name.getText(source);
-  if (!defaults.has(name)) throw new Error(`Missing default for ${name}`);
-  return `| \`${name}\` | \`${escapeCell(member.type.getText(source))}\` | \`${escapeCell(defaults.get(name))}\` |`;
+const fields = [...defaults.keys()];
+// Keep tilt next to text effects in the reference, without changing the stable URL/JSON key order.
+if (defaults.has('enableMessageTilt') && defaults.has('textGlowIntensity')) {
+  fields.splice(fields.indexOf('enableMessageTilt'), 1);
+  fields.splice(fields.indexOf('textGlowIntensity') + 1, 0, 'enableMessageTilt');
+}
+for (const key of enums.keys()) if (!defaults.has(key)) throw new Error(`Missing default for ${key}`);
+function primitiveType(value) {
+  if (ts.isStringLiteralLike(value)) return 'string';
+  if (ts.isNumericLiteral(value) || (ts.isPrefixUnaryExpression(value) && value.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(value.operand))) return 'number';
+  if (value.kind === ts.SyntaxKind.TrueKeyword || value.kind === ts.SyntaxKind.FalseKeyword) return 'boolean';
+  if (ts.isSatisfiesExpression(value) && ['number', 'boolean', 'string'].includes(value.type.getText())) return value.type.getText();
+  throw new Error(`Nonliteral default needs an explicit primitive type: ${value.getText()}`);
+}
+const rows = fields.map(name => {
+  const value = defaults.get(name);
+  const choices = enums.get(name);
+  if (choices && (!ts.isArrayLiteralExpression(choices) || !choices.elements.every(ts.isStringLiteralLike))) {
+    throw new Error(`Expected string literal options for ${name}`);
+  }
+  const type = choices ? choices.elements.map(x => x.getText()).join(' | ') : primitiveType(value);
+  const expression = ts.isSatisfiesExpression(value) ? value.expression : value;
+  return `| \`${name}\` | \`${escapeCell(type)}\` | \`${escapeCell(expression.getText())}\` |`;
 });
-if (rows.length !== defaults.size) throw new Error('DEFAULT_CONFIG contains fields outside OverlayConfig');
 
 const markdown = `# Справочник конфигурации оверлея
 
-Полный контракт настроек: ${rows.length} полей из \`OverlayConfig\` и их значения из \`DEFAULT_CONFIG\`. Таблица автоматически строится из [src/types/chat.ts](../src/types/chat.ts); актуализация: \`npm run docs:config\`, проверка: \`npm run docs:config -- --check\`. Меняйте источник, затем пересоздавайте этот файл.
+Полный контракт настроек: ${rows.length} полей из \`OverlayConfig\` и их значения из \`DEFAULT_CONFIG\`. Таблица строится из [полей и значений по умолчанию](../src/types/chat.ts) и [допустимых вариантов](../src/types/configEnums.ts); актуализация: \`npm run docs:config\`, проверка: \`npm run docs:config -- --check\`. Меняйте источник, затем пересоздавайте этот файл.
 
 ## Передача и приоритет
 

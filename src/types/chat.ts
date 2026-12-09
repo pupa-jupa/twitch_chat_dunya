@@ -1,3 +1,4 @@
+import type { CONFIG_ENUMS } from './configEnums';
 import { KIKU_THEME_VALUES } from '../utils/kikuPreset';
 import { DEFAULT_KIKU_CARD_LAYER_ORDER, DEFAULT_KIKU_SCENE_LAYER_ORDER } from '../utils/kikuLayers';
 
@@ -44,237 +45,18 @@ export interface EmoteData {
   positions: Array<{ start: number; end: number }>;
 }
 
-export interface OverlayConfig {
+type EnumFields = { [K in keyof typeof CONFIG_ENUMS]: typeof CONFIG_ENUMS[K][number] };
+type Primitive = string | number | boolean;
+type Widen<V> = V extends string ? string : V extends number ? number : V extends boolean ? boolean : never;
+
+const defaults = {
   // Connection
-  channel: string;
-
-  // Layout
-  direction: 'bottom-to-top' | 'top-to-bottom';
-  maxMessages: number;
-  hideAfter: number; // seconds, 0 = never
-  maxMessageWidth: number; // % of container width, 100 = full width
-  layoutTemplate: 'classicBubble' | 'streamerCard' | 'compactLine' | 'eventFirst' | 'bentoPriority' | 'smsBubble' | 'kikuChat';
-  density: 'compact' | 'normal' | 'relaxed';
-  sceneProfile: 'custom' | 'gameplay' | 'chatting' | 'brb' | 'horizontal';
-  stylePack: 'none' | 'softStudio' | 'cozyCafe' | 'lofiDusk' | 'botanicalGlass' | 'editorialInk' | 'pastelCloud' | 'sterileBroadcast';
-  visualAssetPack: 'none' | 'cozy' | 'neutral' | 'vibe' | 'botanical' | 'porcelainTea' | 'moonlitLinen' | 'sageGlass' | 'velvetPearl' | 'auroraLoft' | 'sterileBroadcast';
-  chatAnchor: 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right' | 'center-left' | 'center-right';
-  safeAreaX: number;
-  safeAreaY: number;
-  chatFrameStyle: 'none' | 'subtle' | 'glass' | 'solid';
-  chatFrameBg: string;
-  chatFrameOpacity: number;
-  chatFrameBorderColor: string;
-  chatFrameRadius: number;
-  chatFramePadding: number;
-  previewCanvasWidth: number;
-  previewCanvasHeight: number;
-  kikuSceneMode: 'transparent' | 'room' | 'bubbles';
-  kikuFrameOpacity: number;
-  kikuDecorationOpacity: number;
-  kikuNameplateWidth: number;
-  // Comma-separated layer IDs, foreground first within each scope.
-  kikuCardLayerOrder: string;
-  kikuSceneLayerOrder: string;
-  // Composition coordinates: frame/chat source canvas units, card parts SVG units.
-  kikuFrameOffsetX: number;
-  kikuFrameOffsetY: number;
-  kikuChatOffsetX: number;
-  kikuChatOffsetY: number;
-  kikuNameplateOffsetX: number;
-  kikuNameplateOffsetY: number;
-  kikuBodyOffsetX: number;
-  kikuBodyOffsetY: number;
-  kikuRoleMarkerOffsetX: number;
-  kikuRoleMarkerOffsetY: number;
-  kikuPawOffsetX: number;
-  kikuPawOffsetY: number;
-  kikuFlowerOffsetX: number;
-  kikuFlowerOffsetY: number;
-
-  // Typography
-  fontSize: number;
-  fontFamily: string;
-  fontWeight: string;
-  lineHeight: number;
-  letterSpacing: number;
-  textAlign: 'left' | 'center' | 'right';
-
-  // Username display
-  usernameOnSeparateLine: boolean;
-  usernameFontSize: number; // 0 = same as message font size
-  usernameFontWeight: string;
-  usernameTextTransform: 'none' | 'uppercase' | 'lowercase' | 'capitalize';
-  usernameLetterSpacing: number;
-  usernamePill: boolean;
-  usernamePillBg: string;
-  usernamePillOpacity: number;
-  usernameColorCorrection: 'none' | 'boost' | 'soften';
-  usernameGradientEnd: string;
-
-  // Colors
-  textColor: string;
-  usernameColor: 'twitch' | 'custom';
-  customUsernameColor: string;
-  timestampColor: string;
-  timestampFontSize: number;
-  timestampOpacity: number;
-  repeatBadgeFontSize: number;
-  repeatBadgeColor: string;
-  repeatBadgeBg: string;
-  repeatBadgeBgOpacity: number;
-  showTimestamp: boolean;
-
-  // Background / bubble
-  messageStylePreset: 'custom' | 'classic' | 'glassRibbon' | 'neonFrame' | 'softPill' | 'minimalInk' | 'terminal';
-  bubbleBackgroundMode: 'solid' | 'gradient' | 'glass' | 'none';
-  messageBg: string;
-  messageBgOpacity: number;
-  messageGradientStart: string;
-  messageGradientEnd: string;
-  messageGradientAngle: number;
-  messageGradientSpeed: number; // seconds per animated-gradient cycle
-  messageBackgroundNoise: boolean;
-  messagePattern: 'none' | 'dots' | 'scanlines' | 'diagonal';
-  animatedGradient: boolean;
-  messageShadow: 'none' | 'soft' | 'deep' | 'glow' | 'whiteGlow';
-  messagePadding: number;
-  messageBorderRadius: number;
-  messageGap: number;
-  messageBorderColor: string;
-  messageBorderWidth: number;
-  messageBorderLeft: boolean;
-  accentVariant: 'solid' | 'gradient' | 'animated' | 'corner' | 'underline';
-  accentColorSource: 'custom' | 'username' | 'role';
-  cornerAccent: boolean;
-  underlineUsername: boolean;
-  backdropBlur: number; // px, glass blur behind message
-
-  // Image assets / bubble skins
-  messageDecorationPreset: 'none' | 'cozyMug' | 'neutralTape' | 'vibeWave' | 'botanicalSprig' | 'paperFlower' | 'bunnyEars' | 'custom';
-  messageDecorationCustomUrl: string;
-  messageDecorationPosition: 'left' | 'right' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
-  messageDecorationSize: number;
-  messageDecorationOpacity: number;
-  messageDecorationOffsetX: number; // free-drag offset in px
-  messageDecorationOffsetY: number; // free-drag offset in px
-  bubbleSkinPreset: 'none' | 'cozyMug' | 'neutralLinen' | 'vibeWave' | 'botanicalLeaf' | 'custom';
-  bubbleSkinCustomUrl: string;
-  bubbleSkinOpacity: number;
-  bubbleSkinOutset: number;
-  bubbleSkinOffsetX: number; // free-drag offset in px
-  bubbleSkinOffsetY: number; // free-drag offset in px
-  chatFrameDecorationPreset: 'none' | 'botanicalVine' | 'neutralArch' | 'pearlDots' | 'vibeRibbon' | 'custom';
-  chatFrameDecorationCustomUrl: string;
-  chatFrameDecorationPosition: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'center-left' | 'center-right';
-  chatFrameDecorationSize: number;
-  chatFrameDecorationOpacity: number;
-  chatFrameDecorationOffsetX: number; // free-drag offset in px
-  chatFrameDecorationOffsetY: number; // free-drag offset in px
-
-  // Text shadow / glow
-  textShadow: 'none' | 'dark' | 'glow';
-  glowColor: string;
-  messageTextStrokeWidth: number;
-  messageTextStrokeColor: string;
-  messageMaxLines: number; // 0 = unlimited
-  messageTextOpacity: number;
-  bodyEmphasis: 'none' | 'firstWord' | 'mentions';
-  readabilityMode: 'off' | 'safe' | 'highContrast';
-  contrastGuard: boolean;
-  minReadableFontSize: number;
-  longWordMode: 'wrap' | 'break' | 'truncate';
-
-  // Highlights — sub / mod / vip backgrounds
-  highlightSubs: boolean;
-  subHighlightColor: string;    // rgba/hex bg for sub messages
-  highlightMods: boolean;
-  modHighlightColor: string;    // rgba/hex bg for mod messages
-  highlightVips: boolean;
-  vipHighlightColor: string;
-  roleStyleIntensity: 'off' | 'low' | 'medium' | 'high';
-
-  // Badges
-  showBadges: boolean;
-  badgeSize: number;
-  badgeStyle: 'native' | 'mono' | 'hidden' | 'grouped';
-  badgePosition: 'beforeName' | 'aboveName' | 'right';
-  badgeOpacity: number;
-
-  // Animations
-  animationIn: 'none' | 'fadeIn' | 'slideLeft' | 'slideRight' | 'slideUp' | 'popIn' | 'bounceIn';
-  animationOut: 'none' | 'fadeOut' | 'slideOutLeft' | 'slideOutRight' | 'shrinkOut';
-  animationSpeed: number;
-  motionPreset: 'soft' | 'snap' | 'arcade';
-  revealSequence: 'whole' | 'staggered';
-  reducedMotion: boolean;
-  particleMode: 'off' | 'roles' | 'events' | 'all';
-
-  // Emotes
-  showEmotes: boolean;
-  emoteSize: number;
-  emoteOnlyScale: number;
-
-  // Filters
-  hideBots: boolean;
-  hideCommands: boolean;
-  linkHandling: 'show' | 'hide' | 'replace';
-  linkReplacement: string;
-  highlightMentions: boolean;
-  mentionColor: string;
-  streamerName: string;
-  collapseSameUser: boolean;
-  priorityMode: boolean;
-
-  // Preset theme
-  theme: 'custom' | 'minimal' | 'glass' | 'neon' | 'retro' | 'dark' | 'light' | 'kawaii' | 'kiku';
-
-  // New visual enhancements
-  layoutStyle: 'vertical' | 'inline' | 'bento';
-  enableSpamCollapse: boolean;
-  enableRainbowBorder: boolean;
-  enableParticles: boolean;
-  nicknameGradient: boolean;
-  textGlowIntensity: number;
-  enableMessageTilt: boolean;  // наклон пузырей в SMS-лейауте
-
-  // Premium special-event card styles
-  enableSubStyles: boolean;         // стили для сабов/ресабов
-  enableModStyles: boolean;         // акцентная рамка для модераторов
-  enableBroadcasterStyle: boolean;  // премиум-стиль для стримера
-  enableBitsStyles: boolean;        // тирированные карточки для bits
-  enableShimmer: boolean;           // световая волна на особых карточках
-  eventCardTemplate: 'compact' | 'banner' | 'hero';
-  heroEvents: boolean;
-  eventLabelMode: 'iconText' | 'text' | 'icon';
-  eventLabelFontSize: number;
-  eventLabelFontWeight: number;
-  eventLabelColor: string;
-  eventLabelOpacity: number;
-  eventLabelBg: string;
-  eventLabelBgOpacity: number;
-  eventLabelBorderColor: string;
-  eventLabelBorderWidth: number;
-  eventLabelTextStrokeWidth: number;
-  eventLabelTextStrokeColor: string;
-  eventLabelGlowIntensity: number;
-  eventLabelGlowColor: string;
-  eventLabelPaddingX: number;
-  eventLabelPaddingY: number;
-  eventLabelRadius: number;
-  eventDurationMultiplier: number;
-
-  // Power-user / diagnostics
-  showDiagnostics: boolean;
-  configVersion: number;
-}
-
-export const DEFAULT_CONFIG: OverlayConfig = {
   channel: '',
+  // Layout
   direction: 'bottom-to-top',
   maxMessages: 15,
-  hideAfter: 30,
-  maxMessageWidth: 100,
+  hideAfter: 30, // seconds, 0 = never
+  maxMessageWidth: 100, // % of container width, 100 = full width
   layoutTemplate: 'classicBubble',
   density: 'normal',
   sceneProfile: 'custom',
@@ -295,8 +77,10 @@ export const DEFAULT_CONFIG: OverlayConfig = {
   kikuFrameOpacity: 100,
   kikuDecorationOpacity: 100,
   kikuNameplateWidth: 78,
-  kikuCardLayerOrder: DEFAULT_KIKU_CARD_LAYER_ORDER,
-  kikuSceneLayerOrder: DEFAULT_KIKU_SCENE_LAYER_ORDER,
+  // Comma-separated layer IDs, foreground first within each scope.
+  kikuCardLayerOrder: DEFAULT_KIKU_CARD_LAYER_ORDER satisfies string,
+  kikuSceneLayerOrder: DEFAULT_KIKU_SCENE_LAYER_ORDER satisfies string,
+  // Composition coordinates: frame/chat source canvas units, card parts SVG units.
   kikuFrameOffsetX: 0,
   kikuFrameOffsetY: 0,
   kikuChatOffsetX: 0,
@@ -312,6 +96,7 @@ export const DEFAULT_CONFIG: OverlayConfig = {
   kikuFlowerOffsetX: 0,
   kikuFlowerOffsetY: 0,
 
+  // Typography
   fontSize: 16,
   fontFamily: 'Inter',
   fontWeight: '500',
@@ -319,8 +104,9 @@ export const DEFAULT_CONFIG: OverlayConfig = {
   letterSpacing: 0,
   textAlign: 'left',
 
+  // Username display
   usernameOnSeparateLine: false,
-  usernameFontSize: 0,
+  usernameFontSize: 0, // 0 = same as message font size
   usernameFontWeight: '700',
   usernameTextTransform: 'none',
   usernameLetterSpacing: 0,
@@ -330,6 +116,7 @@ export const DEFAULT_CONFIG: OverlayConfig = {
   usernameColorCorrection: 'none',
   usernameGradientEnd: '#ff007f',
 
+  // Colors
   textColor: '#ffffff',
   usernameColor: 'twitch',
   customUsernameColor: '#9146ff',
@@ -342,6 +129,7 @@ export const DEFAULT_CONFIG: OverlayConfig = {
   repeatBadgeBgOpacity: 100,
   showTimestamp: false,
 
+  // Background / bubble
   messageStylePreset: 'classic',
   bubbleBackgroundMode: 'solid',
   messageBg: '#1a1a2e',
@@ -349,12 +137,12 @@ export const DEFAULT_CONFIG: OverlayConfig = {
   messageGradientStart: '#1a1a2e',
   messageGradientEnd: '#0e0e10',
   messageGradientAngle: 135,
-  messageGradientSpeed: 12,
+  messageGradientSpeed: 12, // seconds per animated-gradient cycle
   messageBackgroundNoise: false,
   messagePattern: 'none',
   animatedGradient: false,
   messageShadow: 'none',
-  enableMessageTilt: false,
+  enableMessageTilt: false, // наклон пузырей в SMS-лейауте
   messagePadding: 10,
   messageBorderRadius: 8,
   messageGap: 6,
@@ -365,34 +153,36 @@ export const DEFAULT_CONFIG: OverlayConfig = {
   accentColorSource: 'custom',
   cornerAccent: false,
   underlineUsername: false,
-  backdropBlur: 0,
+  backdropBlur: 0, // px, glass blur behind message
 
+  // Image assets / bubble skins
   messageDecorationPreset: 'none',
   messageDecorationCustomUrl: '',
   messageDecorationPosition: 'left',
   messageDecorationSize: 56,
   messageDecorationOpacity: 86,
-  messageDecorationOffsetX: 0,
-  messageDecorationOffsetY: 0,
+  messageDecorationOffsetX: 0, // free-drag offset in px
+  messageDecorationOffsetY: 0, // free-drag offset in px
   bubbleSkinPreset: 'none',
   bubbleSkinCustomUrl: '',
   bubbleSkinOpacity: 82,
   bubbleSkinOutset: 7,
-  bubbleSkinOffsetX: 0,
-  bubbleSkinOffsetY: 0,
+  bubbleSkinOffsetX: 0, // free-drag offset in px
+  bubbleSkinOffsetY: 0, // free-drag offset in px
   chatFrameDecorationPreset: 'none',
   chatFrameDecorationCustomUrl: '',
   chatFrameDecorationPosition: 'top-left',
   chatFrameDecorationSize: 150,
   chatFrameDecorationOpacity: 62,
-  chatFrameDecorationOffsetX: 0,
-  chatFrameDecorationOffsetY: 0,
+  chatFrameDecorationOffsetX: 0, // free-drag offset in px
+  chatFrameDecorationOffsetY: 0, // free-drag offset in px
 
+  // Text shadow / glow
   textShadow: 'dark',
   glowColor: '#9146ff',
   messageTextStrokeWidth: 0,
   messageTextStrokeColor: '#000000',
-  messageMaxLines: 0,
+  messageMaxLines: 0, // 0 = unlimited
   messageTextOpacity: 100,
   bodyEmphasis: 'none',
   readabilityMode: 'off',
@@ -400,20 +190,23 @@ export const DEFAULT_CONFIG: OverlayConfig = {
   minReadableFontSize: 14,
   longWordMode: 'break',
 
+  // Highlights — sub / mod / vip backgrounds
   highlightSubs: false,
-  subHighlightColor: '#1a0a3a',
+  subHighlightColor: '#1a0a3a', // rgba/hex bg for sub messages
   highlightMods: false,
-  modHighlightColor: '#001f0d',
+  modHighlightColor: '#001f0d', // rgba/hex bg for mod messages
   highlightVips: false,
   vipHighlightColor: '#1a0a1a',
   roleStyleIntensity: 'medium',
 
+  // Badges
   showBadges: true,
   badgeSize: 18,
   badgeStyle: 'native',
   badgePosition: 'beforeName',
   badgeOpacity: 100,
 
+  // Animations
   animationIn: 'slideLeft',
   animationOut: 'fadeOut',
   animationSpeed: 300,
@@ -422,10 +215,12 @@ export const DEFAULT_CONFIG: OverlayConfig = {
   reducedMotion: false,
   particleMode: 'roles',
 
+  // Emotes
   showEmotes: true,
   emoteSize: 28,
   emoteOnlyScale: 1.4,
 
+  // Filters
   hideBots: true,
   hideCommands: true,
   linkHandling: 'show',
@@ -436,9 +231,11 @@ export const DEFAULT_CONFIG: OverlayConfig = {
   collapseSameUser: false,
   priorityMode: false,
 
+  // Preset theme
   theme: 'dark',
 
   // New visual enhancements defaults
+  // New visual enhancements
   layoutStyle: 'vertical',
   enableSpamCollapse: true,
   enableRainbowBorder: false,
@@ -447,11 +244,12 @@ export const DEFAULT_CONFIG: OverlayConfig = {
   textGlowIntensity: 1,
 
   // Premium special-event defaults (enabled by default — looks great out of the box)
-  enableSubStyles: true,
-  enableModStyles: true,
-  enableBroadcasterStyle: true,
-  enableBitsStyles: true,
-  enableShimmer: true,
+  // Premium special-event card styles
+  enableSubStyles: true, // стили для сабов/ресабов
+  enableModStyles: true, // акцентная рамка для модераторов
+  enableBroadcasterStyle: true, // премиум-стиль для стримера
+  enableBitsStyles: true, // тирированные карточки для bits
+  enableShimmer: true, // световая волна на особых карточках
   eventCardTemplate: 'compact',
   heroEvents: true,
   eventLabelMode: 'iconText',
@@ -472,9 +270,15 @@ export const DEFAULT_CONFIG: OverlayConfig = {
   eventLabelRadius: 6,
   eventDurationMultiplier: 1.5,
 
+  // Power-user / diagnostics
   showDiagnostics: false,
   configVersion: 3,
-};
+} satisfies EnumFields & Record<string, Primitive>;
+
+// Preserve mutable, widened primitives for callers; only enum fields take a fixed union.
+type ConfigFields = { [K in keyof typeof defaults]: K extends keyof EnumFields ? EnumFields[K] : Widen<typeof defaults[K]> };
+export interface OverlayConfig extends ConfigFields {}
+export const DEFAULT_CONFIG: OverlayConfig = defaults;
 
 export const THEMES: Record<string, Partial<OverlayConfig>> = {
   kiku: KIKU_THEME_VALUES,

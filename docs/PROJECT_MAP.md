@@ -41,7 +41,7 @@ flowchart TD
 | Область | Основные файлы | Что здесь менять |
 | --- | --- | --- |
 | Запуск и режим | `index.html`, `src/index.html`, `src/main.tsx`, `src/App.tsx` | Локальную страницу запуска, вход Vite, метаданные, загрузку шрифта/CSS, выбор редактор/оверлей |
-| Модель продукта | `src/types/chat.ts` | `ChatMessage`, `OverlayConfig`, defaults, темы, список ботов |
+| Модель продукта | `src/types/chat.ts`, `src/types/configEnums.ts` | `ChatMessage`, `OverlayConfig`, defaults, допустимые варианты, темы, список ботов |
 | Входные настройки | `normalizeOverlayConfig.ts`, `cssColor.ts`, `OverlayPage.tsx` | Проверку типов, границ, цветов, URL и приоритет пресетов |
 | Состояние редактора | `configuratorModel.ts`, `configuratorPersistence.ts` | Атомарные переходы, снимок Kiku, рецепты, localStorage и autosave |
 | Интерфейс | `ConfiguratorV2.tsx`, `ConfiguratorControls.tsx`, `KikuSettingsPanel.tsx`, `QuickSettingsPanel.tsx`, `index.css` | Общие вкладки, единая Kiku-страница, сводные цвета/эффекты с общей конфигурацией, контролы, превью, диалоги JSON/clipboard |

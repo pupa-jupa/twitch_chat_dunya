@@ -2,7 +2,7 @@
 
 ## Конфигурация
 
-- Новое поле проводите через `OverlayConfig`, `DEFAULT_CONFIG`, нормализатор и контролы; enum и числовые границы согласуйте с интерфейсом. После изменения schema/defaults выполните `npm run docs:config` для обновления [справочника](docs/CONFIG_REFERENCE.md).
+- Добавьте поле в `defaults` (`src/types/chat.ts`); для перечня вариантов задайте их в `CONFIG_ENUMS` (`src/types/configEnums.ts`). Из них выводится тип `OverlayConfig`. Числовые границы задайте в нормализаторе; проверьте соответствие контролов. После изменения schema/defaults выполните `npm run docs:config` для обновления [справочника](docs/CONFIG_REFERENCE.md).
 - При изменении URL/JSON/storage, пресетов или переходов Kiku соблюдайте [контракт конфигурации](docs/PROJECT_MAP.md#путь-конфигурации): приоритеты, полный/частичный импорт, владение config/snapshot и effective config для экспорта.
 
 ## Рендер и редактор

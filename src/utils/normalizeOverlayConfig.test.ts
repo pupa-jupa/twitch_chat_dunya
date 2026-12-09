@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CONFIG } from '../types/chat';
+import { DEFAULT_CONFIG, type OverlayConfig } from '../types/chat';
+import { CONFIG_ENUMS } from '../types/configEnums';
 import { normalizeCssColor, normalizeOverlayConfig } from './normalizeOverlayConfig';
 
 describe('imported and stored overlay config', () => {
@@ -53,4 +54,17 @@ describe('CSS colors at the configuration boundary', () => {
   ])('normalizes %s', (input, expected) => {
     expect(normalizeCssColor(input)).toBe(expected);
   });
+});
+
+it('accepts every declared enum and retains the existing value for an unknown or omitted option', () => {
+  for (const [name, choices] of Object.entries(CONFIG_ENUMS)) {
+    const key = name as keyof typeof CONFIG_ENUMS;
+    expect(new Set<string>(choices).size, key).toBe(choices.length);
+    expect(choices as readonly string[], key).toContain(DEFAULT_CONFIG[key]);
+    for (const value of choices) expect(normalizeOverlayConfig({ [key]: value })[key], key).toBe(value);
+    const alternate = choices.find(value => value !== DEFAULT_CONFIG[key])!;
+    const base: OverlayConfig = { ...DEFAULT_CONFIG, [key]: alternate };
+    expect(normalizeOverlayConfig({}, base)[key], key).toBe(alternate);
+    expect(normalizeOverlayConfig({ [key]: '__unsupported_option__' }, base)[key], key).toBe(alternate);
+  }
 });
