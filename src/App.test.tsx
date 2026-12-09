@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, StrictMode } from 'react';
+import { act, Profiler, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TwitchSocket } from './utils/twitchChatClient';
@@ -98,6 +98,39 @@ function googleFonts() {
 }
 
 describe('App browser entry points', () => {
+  it.each([
+    ['?m%6fde=overlay&mode=editor&channel=f%69rst&channel=second', 'overlay', 'first', 0],
+    ['?mode=editor&mode=overlay&channel=f%69rst&channel=second', 'editor', 'first', 0],
+    ['?unknown=1&%75nknown=2', 'editor', 'saved', 1],
+  ] as const)('reads one query snapshot at entry: %s', async (query, mode, channel, storedReads) => {
+    window.history.replaceState({}, '', '/nested/path' + query);
+    localStorage.setItem('twitch-chat-overlay.config.v3', JSON.stringify({ theme: 'dark', channel: 'saved' }));
+    const get = vi.spyOn(Storage.prototype, 'getItem');
+    const Original = URLSearchParams;
+    let reads = 0;
+    vi.stubGlobal('URLSearchParams', class extends Original {
+      constructor(init?: ConstructorParameters<typeof Original>[0]) {
+        super(init);
+        if (init === query) reads++;
+      }
+    });
+    const commits: string[] = [];
+    await act(async () => root!.render(<Profiler id="entry" onRender={() => commits.push(container.textContent ?? '')}><App /></Profiler>));
+    expect(reads).toBe(1);
+    expect(get.mock.calls.filter(([key]) => key === 'twitch-chat-overlay.config.v3')).toHaveLength(storedReads);
+    expect(commits.length).toBeGreaterThan(0);
+    expect(commits.some(text => text.includes('Загрузка оверлея'))).toBe(false);
+    if (mode === 'overlay') {
+      expect(BrowserSocket.instances).toHaveLength(1);
+      await act(async () => BrowserSocket.instances[0].open());
+      expect(BrowserSocket.instances[0].sent).toContain('JOIN #' + channel);
+    } else {
+      const field = container.querySelector<HTMLInputElement>('[aria-label="URL для OBS Browser Source"]')!;
+      expect(new Original(new URL(field.value).search).get('channel')).toBe(channel);
+      expect(BrowserSocket.instances).toHaveLength(0);
+    }
+  });
+
   it.each(['Comfortaa', 'Georgia'])('opens the overlay with %s without requesting remote fonts', async font => {
     await mount(`/overlay?mode=overlay&channel=mixed_channel&fontFamily=${font}`);
     expect(BrowserSocket.instances).toHaveLength(1);

@@ -1,50 +1,15 @@
-import { useState, useEffect } from 'react';
-import { OverlayConfig } from './types/chat';
-import { ConfiguratorV2 } from './components/ConfiguratorV2';
-import { OverlayPage, parseConfigFromUrl } from './components/OverlayPage';
-
-type AppMode = 'configurator' | 'overlay';
-
-function getInitialMode(): AppMode {
-  const params = new URLSearchParams(window.location.search);
-  if (params.get('mode') === 'overlay') return 'overlay';
-  return 'configurator';
-}
+import { useState } from 'react';
+import { ConfiguratorV2, readEditorStartup } from './components/ConfiguratorV2';
+import { OverlayPage, parseConfigFromSearch } from './components/OverlayPage';
 
 export default function App() {
-  const [mode] = useState<AppMode>(getInitialMode);
-  const [overlayConfig, setOverlayConfig] = useState<OverlayConfig | null>(null);
+  const [entry] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('mode') === 'overlay'
+      ? { mode: 'overlay' as const, config: parseConfigFromSearch(params) }
+      : { mode: 'editor' as const, workspace: readEditorStartup(params) };
+  });
 
-  useEffect(() => {
-    if (mode === 'overlay') {
-      // Parse config from URL when in overlay mode
-      setOverlayConfig(parseConfigFromUrl());
-    }
-  }, [mode]);
-
-  // If running as overlay (from URL param), show overlay directly
-  if (mode === 'overlay' && overlayConfig) {
-    return <OverlayPage config={overlayConfig} />;
-  }
-
-  // If user launched overlay from configurator (new tab), show overlay
-  if (mode === 'overlay' && !overlayConfig) {
-    return (
-      <div style={{
-        width: '100vw', height: '100vh', background: 'transparent',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        color: '#fff', fontSize: 14,
-      }}>
-        Загрузка оверлея...
-      </div>
-    );
-  }
-
-  return (
-    <ConfiguratorV2
-      onLaunchOverlay={(_config, href) => {
-        window.open(href, '_blank');
-      }}
-    />
-  );
+  if (entry.mode === 'overlay') return <OverlayPage config={entry.config} />;
+  return <ConfiguratorV2 initialWorkspace={entry.workspace} onLaunchOverlay={(_config, href) => window.open(href, '_blank')} />;
 }

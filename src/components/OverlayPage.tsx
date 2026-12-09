@@ -33,12 +33,8 @@ export function OverlayPage({ config }: Props) {
   );
 }
 
-export function parseConfigFromUrl(): OverlayConfig {
-  return parseConfigFromSearch(window.location.search);
-}
-
-export function parseConfigFromSearch(search: string): OverlayConfig {
-  const params = new URLSearchParams(search);
+export function parseConfigFromSearch(search: string | URLSearchParams): OverlayConfig {
+  const params = typeof search === 'string' ? new URLSearchParams(search) : search;
   const explicitConfig: Partial<OverlayConfig> = {};
   const explicit = explicitConfig as Record<string, unknown>;
 

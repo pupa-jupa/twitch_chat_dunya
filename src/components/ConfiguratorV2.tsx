@@ -37,6 +37,7 @@ import { parseConfigFromSearch } from './OverlayPage';
 import { normalizeAssetUrl } from '../utils/normalizeOverlayConfig';
 
 interface Props {
+  initialWorkspace?: ReturnType<typeof readEditorStartup>;
   onLaunchOverlay: (config: OverlayConfig, href: string) => void;
 }
 
@@ -160,14 +161,15 @@ function PreviewMessageInput({ visible, onSubmit }: { visible: boolean; onSubmit
   );
 }
 
-export function ConfiguratorV2({ onLaunchOverlay }: Props) {
-  const [startup] = useState(() => {
-    const params = new URLSearchParams(window.location.search);
-    const hasUrlConfig = Object.keys(DEFAULT_CONFIG).some(key => params.has(key));
-    return hasUrlConfig
-      ? { state: { config: parseConfigFromSearch(window.location.search), savedBeforeKiku: null }, storedValue: undefined }
-      : readConfiguratorStartup(getBrowserStorage(window));
-  });
+/** Read the editor workspace without retaining the potentially large parsed query. */
+export function readEditorStartup(params = new URLSearchParams(window.location.search)) {
+  return Object.keys(DEFAULT_CONFIG).some(key => params.has(key))
+    ? { state: { config: parseConfigFromSearch(params), savedBeforeKiku: null }, storedValue: undefined }
+    : readConfiguratorStartup(getBrowserStorage(window));
+}
+
+export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
+  const [startup] = useState(() => initialWorkspace ?? readEditorStartup());
   const [edits] = useState(() => createConfiguratorEditStore(startup.state));
   const dispatchConfig = edits.dispatch;
   const configState = useSyncExternalStore(edits.subscribe, edits.getSnapshot, edits.getSnapshot);
