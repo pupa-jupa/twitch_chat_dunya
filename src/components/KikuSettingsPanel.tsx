@@ -1,3 +1,4 @@
+import { editorMenus } from './editorEnumMenus';
 import { commonSelectChoices } from './commonSelectChoices';
 import { bindConfigFields } from './boundConfigFields';
 import { useEffect, useState } from 'react';
@@ -92,11 +93,7 @@ export function KikuSettingsPanel({
           <InputText value={config.channel} onChange={value => onUpdate('channel', value.toLowerCase().replace(/[^a-z0-9_]/gu, '').slice(0, 25))} placeholder="например: xqc" />
         </Field>
         <Field label="Режим сцены">
-          <ButtonGrid value={config.kikuSceneMode} onChange={onSceneModeChange} options={[
-            { value: 'transparent', label: 'Прозрачный чат' },
-            { value: 'room', label: 'Комната 1920×1080' },
-            { value: 'bubbles', label: 'Только баблы' },
-          ]} />
+          <ButtonGrid value={config.kikuSceneMode} onChange={onSceneModeChange} options={editorMenus.kikuSceneMode} />
         </Field>
         <p className="kiku-canvas-readout">Холст OBS <strong>{config.previewCanvasWidth} × {config.previewCanvasHeight}</strong></p>
         {config.kikuSceneMode === 'transparent' && rangeField('kikuFrameOpacity', 'Прозрачность рамки', 20, 100, 1, '%')}
@@ -146,12 +143,8 @@ export function KikuSettingsPanel({
           {colorField('textColor', 'Цвет текста')}
           {colorField('customUsernameColor', 'Цвет имени')}
         </div>
-        {selectField('textAlign', 'Выравнивание текста', [
-          { value: 'left', label: 'Слева' }, { value: 'center', label: 'По центру' }, { value: 'right', label: 'Справа' },
-        ])}
-        {selectField('bodyEmphasis', 'Акцент в тексте', [
-          { value: 'none', label: 'Без акцента' }, { value: 'firstWord', label: 'Первое слово' }, { value: 'mentions', label: 'Упоминания' },
-        ])}
+        {selectField('textAlign', 'Выравнивание текста', editorMenus.kikuTextAlign)}
+        {selectField('bodyEmphasis', 'Акцент в тексте', editorMenus.kikuBodyEmphasis)}
       </Section>
 
       <Section title="Эмоуты">
@@ -189,18 +182,13 @@ export function KikuSettingsPanel({
         <p className="kiku-control-hint">Оформление подписей Bits, подписок, подарков и рейдов. Цвет, размер и эффекты подписи задаются отдельно от текста сообщения.</p>
         {toggleField('enableSubStyles', 'Подписи подписок и подарков')}
         {toggleField('enableBitsStyles', 'Подписи Bits')}
-        {selectField('eventLabelMode', 'Вид подписи события', [
-          { value: 'iconText', label: 'Значок и текст' }, { value: 'text', label: 'Только текст' }, { value: 'icon', label: 'Только значок' },
-        ])}
+        {selectField('eventLabelMode', 'Вид подписи события', editorMenus.kikuEventLabelMode)}
         <EventLabelControls config={config} onUpdate={onUpdate} />
         {rangeField('eventDurationMultiplier', 'Время показа событий', 1, 3, 0.1, '', 'множитель')}
       </Section>
 
       <Section title="Движение">
-        {selectField('animationIn', 'Появление', [
-          { value: 'none', label: 'Нет' }, { value: 'fadeIn', label: 'Проявление' }, { value: 'slideLeft', label: 'Слева' },
-          { value: 'slideRight', label: 'Справа' }, { value: 'slideUp', label: 'По направлению потока' }, { value: 'popIn', label: 'Увеличение' }, { value: 'bounceIn', label: 'Пружина' },
-        ])}
+        {selectField('animationIn', 'Появление', editorMenus.kikuAnimationIn)}
         {selectField('animationOut', 'Исчезновение', commonSelectChoices.animationOut)}
         {rangeField('animationSpeed', 'Длительность анимации', 100, 1000, 20, 'мс')}
         {toggleField('reducedMotion', 'Уменьшить движение')}

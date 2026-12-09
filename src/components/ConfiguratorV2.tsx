@@ -1,3 +1,4 @@
+import { editorMenus } from './editorEnumMenus';
 import { commonSelectChoices } from './commonSelectChoices';
 import { bindConfigFields } from './boundConfigFields';
 import { presetPickers, THEME_OPTIONS } from './presetPickers';
@@ -829,12 +830,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
 
             {showStandardSection('bubble-background') && (
               <Section title="Фон сообщения">
-                {selectField('bubbleBackgroundMode', 'Тип фона', [
-                  { value: 'solid', label: 'Заливка' },
-                  { value: 'gradient', label: 'Градиент' },
-                  { value: 'glass', label: 'Стекло' },
-                  { value: 'none', label: 'Без фона' },
-                ])}
+                {selectField('bubbleBackgroundMode', 'Тип фона', editorMenus.bubbleBackgroundMode)}
                 {config.bubbleBackgroundMode !== 'gradient' && config.bubbleBackgroundMode !== 'none' && (
                   colorField('messageBg', 'Цвет фона')
                 )}
@@ -892,11 +888,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
                     value={config.textAlign}
                     onChange={value => update('textAlign', value)}
                     columns={3}
-                    options={[
-                      { value: 'left', label: 'Left' },
-                      { value: 'center', label: 'Center' },
-                      { value: 'right', label: 'Right' },
-                    ]}
+                    options={editorMenus.textAlign}
                   />
                 </Field>
                 {toggleField('usernameOnSeparateLine', 'Имя на отдельной строке')}
@@ -910,20 +902,11 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
                   { value: '800', label: 'ExtraBold' },
                   { value: '900', label: 'Black' },
                 ])}
-                {selectField('usernameTextTransform', 'Регистр имени', [
-                  { value: 'none', label: 'Без изменений' },
-                  { value: 'uppercase', label: 'UPPERCASE' },
-                  { value: 'lowercase', label: 'lowercase' },
-                  { value: 'capitalize', label: 'Capitalize' },
-                ])}
+                {selectField('usernameTextTransform', 'Регистр имени', editorMenus.usernameTextTransform)}
                 {rangeField('usernameLetterSpacing', 'Трекинг имени', 0, 4, 0.1, 'px')}
                 {rangeField('messageMaxLines', 'Макс. строк', 0, 8, 1, '', '0 = без лимита')}
                 {rangeField('messageTextOpacity', 'Прозрачность текста', 30, 100, 1, '%')}
-                {selectField('bodyEmphasis', 'Акцент текста', [
-                  { value: 'none', label: 'Нет' },
-                  { value: 'firstWord', label: 'Первое слово' },
-                  { value: 'mentions', label: 'Упоминания' },
-                ])}
+                {selectField('bodyEmphasis', 'Акцент текста', editorMenus.bodyEmphasis)}
                 {toggleField('usernamePill', 'Имя в капсуле')}
                 {config.usernamePill && (
                   <>
@@ -941,11 +924,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
                 {config.usernameColor === 'custom' && (
                   colorField('customUsernameColor', 'Свой цвет имён')
                 )}
-                {selectField('usernameColorCorrection', 'Коррекция имени', [
-                  { value: 'none', label: 'Нет' },
-                  { value: 'boost', label: 'Ярче' },
-                  { value: 'soften', label: 'Мягче' },
-                ])}
+                {selectField('usernameColorCorrection', 'Коррекция имени', editorMenus.usernameColorCorrection)}
                 {colorField('usernameGradientEnd', 'Второй цвет имени')}
                 {selectField('textShadow', 'Тень текста', commonSelectChoices.textShadow)}
                 {config.textShadow !== 'none' && (
@@ -964,18 +943,8 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
             {showStandardSection('bubble-frame') && (
               <Section title="Рамки" defaultOpen={false}>
                 {toggleField('messageBorderLeft', 'Акцент-рамка слева')}
-                {selectField('accentVariant', 'Тип акцента', [
-                  { value: 'solid', label: 'Solid' },
-                  { value: 'gradient', label: 'Gradient' },
-                  { value: 'animated', label: 'Animated' },
-                  { value: 'corner', label: 'Corner' },
-                  { value: 'underline', label: 'Underline' },
-                ])}
-                {selectField('accentColorSource', 'Источник акцента', [
-                  { value: 'custom', label: 'Свой цвет' },
-                  { value: 'username', label: 'Цвет ника' },
-                  { value: 'role', label: 'Роль/событие' },
-                ])}
+                {selectField('accentVariant', 'Тип акцента', editorMenus.accentVariant)}
+                {selectField('accentColorSource', 'Источник акцента', editorMenus.accentColorSource)}
                 {toggleField('cornerAccent', 'Уголок-акцент')}
                 {toggleField('underlineUsername', 'Подчёркивать имя')}
                 {rangeField('messageBorderWidth', 'Толщина рамки', 0, 6, 1, 'px')}
@@ -987,12 +956,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
 
             {showStandardSection('roles') && (
               <Section title="Подсветка ролей" defaultOpen={false}>
-                {selectField('roleStyleIntensity', 'Интенсивность ролей', [
-                  { value: 'off', label: 'Off' },
-                  { value: 'low', label: 'Low' },
-                  { value: 'medium', label: 'Medium' },
-                  { value: 'high', label: 'High' },
-                ])}
+                {selectField('roleStyleIntensity', 'Интенсивность ролей', editorMenus.roleStyleIntensity)}
                 {toggleField('highlightSubs', 'Подсветка подписчиков')}
                 {config.highlightSubs && colorField('subHighlightColor', 'Фон подписчика')}
                 {toggleField('highlightMods', 'Подсветка модераторов')}
@@ -1025,14 +989,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
                 {config.messageDecorationPreset === 'custom' && assetInputs('messageDecorationCustomUrl', 'Custom asset URL', 'Upload asset')}
                 {config.messageDecorationPreset !== 'none' && (
                   <>
-                    {selectField('messageDecorationPosition', 'Позиция', [
-                      { value: 'left', label: 'Left' },
-                      { value: 'right', label: 'Right' },
-                      { value: 'top-left', label: 'Top left' },
-                      { value: 'top-right', label: 'Top right' },
-                      { value: 'bottom-left', label: 'Bottom left' },
-                      { value: 'bottom-right', label: 'Bottom right' },
-                    ])}
+                    {selectField('messageDecorationPosition', 'Позиция', editorMenus.messageDecorationPosition)}
                     {assetOffset('messageDecoration')}
                     {rangeField('messageDecorationSize', 'Размер', 24, 120, 1, 'px')}
                     {rangeField('messageDecorationOpacity', 'Прозрачность', 0, 100, 1, '%')}
@@ -1047,14 +1004,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
                 {config.chatFrameDecorationPreset === 'custom' && assetInputs('chatFrameDecorationCustomUrl', 'Custom frame URL', 'Upload frame')}
                 {config.chatFrameDecorationPreset !== 'none' && (
                   <>
-                    {selectField('chatFrameDecorationPosition', 'Позиция', [
-                      { value: 'top-left', label: 'Top left' },
-                      { value: 'top-right', label: 'Top right' },
-                      { value: 'bottom-left', label: 'Bottom left' },
-                      { value: 'bottom-right', label: 'Bottom right' },
-                      { value: 'center-left', label: 'Center left' },
-                      { value: 'center-right', label: 'Center right' },
-                    ])}
+                    {selectField('chatFrameDecorationPosition', 'Позиция', editorMenus.chatFrameDecorationPosition)}
                     {assetOffset('chatFrameDecoration')}
                     {rangeField('chatFrameDecorationSize', 'Размер', 60, 260, 1, 'px')}
                     {rangeField('chatFrameDecorationOpacity', 'Прозрачность', 0, 100, 1, '%')}
@@ -1065,8 +1015,8 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
 
             {showStandardSection('events') && (
               <Section title="События">
-                {selectField('eventCardTemplate', 'Шаблон события', [{ value: 'compact', label: 'Compact' }, { value: 'banner', label: 'Banner' }, { value: 'hero', label: 'Hero' }])}
-                {selectField('eventLabelMode', 'Event label', [{ value: 'iconText', label: 'Icon + text' }, { value: 'text', label: 'Text only' }, { value: 'icon', label: 'Icon only' }])}
+                {selectField('eventCardTemplate', 'Шаблон события', editorMenus.eventCardTemplate)}
+                {selectField('eventLabelMode', 'Event label', editorMenus.eventLabelMode)}
                 <EventLabelControls config={config} onUpdate={update} />
                 {rangeField('eventDurationMultiplier', 'Множитель времени', 1, 4, 0.25)}
                 {toggleField('heroEvents', 'Hero для важных событий')}
@@ -1084,8 +1034,8 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
               <Section title="Анимации" defaultOpen={false}>
                 {selectField('motionPreset', 'Motion preset', commonSelectChoices.motionPreset)}
                 {selectField('revealSequence', 'Reveal sequence', commonSelectChoices.revealSequence)}
-                {selectField('animationIn', 'Появление', [{ value: 'none', label: 'Нет' }, { value: 'fadeIn', label: 'Fade' }, { value: 'slideLeft', label: 'Slide left' }, { value: 'slideRight', label: 'Slide right' }, { value: 'slideUp', label: 'Slide up' }, { value: 'popIn', label: 'Pop' }, { value: 'bounceIn', label: 'Bounce' }])}
-                {selectField('animationOut', 'Исчезновение', [{ value: 'none', label: 'Нет' }, { value: 'fadeOut', label: 'Fade' }, { value: 'slideOutLeft', label: 'Left' }, { value: 'slideOutRight', label: 'Right' }, { value: 'shrinkOut', label: 'Shrink' }])}
+                {selectField('animationIn', 'Появление', editorMenus.animationIn)}
+                {selectField('animationOut', 'Исчезновение', editorMenus.standardAnimationOut)}
                 {rangeField('animationSpeed', 'Скорость', 100, 1000, 20, 'мс')}
                 {selectField('particleMode', 'Частицы', commonSelectChoices.particleMode)}
                 {toggleField('reducedMotion', 'Reduced motion')}
@@ -1122,8 +1072,8 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
                 {config.showEmotes && rangeField('emoteSize', 'Размер эмоутов', 16, 56, 1, 'px')}
                 {rangeField('emoteOnlyScale', 'Множитель emote-only', 1, 3, 0.1)}
                 {toggleField('showBadges', 'Показывать бейджи')}
-                {selectField('badgeStyle', 'Стиль бейджей', [{ value: 'native', label: 'Native' }, { value: 'mono', label: 'Mono' }, { value: 'hidden', label: 'Hidden' }, { value: 'grouped', label: 'Grouped' }])}
-                {selectField('badgePosition', 'Позиция бейджей', [{ value: 'beforeName', label: 'Перед именем' }, { value: 'aboveName', label: 'Над именем' }, { value: 'right', label: 'Справа' }])}
+                {selectField('badgeStyle', 'Стиль бейджей', editorMenus.badgeStyle)}
+                {selectField('badgePosition', 'Позиция бейджей', editorMenus.badgePosition)}
                 {config.showBadges && rangeField('badgeSize', 'Размер бейджей', 12, 28, 1, 'px')}
                 {rangeField('badgeOpacity', 'Прозрачность бейджей', 20, 100, 1, '%')}
               </Section>
@@ -1132,12 +1082,12 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
             {showStandardSection('layout') && (
               <Section title="Компоновка">
                 {selectField('layoutTemplate', 'Шаблон', [{ value: 'classicBubble', label: 'Classic Bubble' }, { value: 'streamerCard', label: 'Streamer Card' }, { value: 'compactLine', label: 'Compact Line' }, { value: 'eventFirst', label: 'Event First' }, { value: 'bentoPriority', label: 'Bento Priority' }, { value: 'smsBubble', label: 'SMS Bubble' }])}
-                {selectField('density', 'Плотность', [{ value: 'compact', label: 'Compact' }, { value: 'normal', label: 'Normal' }, { value: 'relaxed', label: 'Relaxed' }])}
-                {selectField('layoutStyle', 'Стиль разметки', [{ value: 'vertical', label: 'Вертикальный' }, { value: 'inline', label: 'Inline' }, { value: 'bento', label: 'Bento' }])}
-                {selectField('direction', 'Направление', [{ value: 'bottom-to-top', label: 'Снизу вверх' }, { value: 'top-to-bottom', label: 'Сверху вниз' }])}
+                {selectField('density', 'Плотность', editorMenus.density)}
+                {selectField('layoutStyle', 'Стиль разметки', editorMenus.layoutStyle)}
+                {selectField('direction', 'Направление', editorMenus.direction)}
                 {rangeField('maxMessages', 'Макс. сообщений', 3, 50)}
                 {rangeField('hideAfter', 'Скрывать через', 0, 120, 1, 'с', '0 = никогда')}
-                {selectField('chatAnchor', 'Якорь', [{ value: 'bottom-left', label: 'Bottom left' }, { value: 'bottom-right', label: 'Bottom right' }, { value: 'top-left', label: 'Top left' }, { value: 'top-right', label: 'Top right' }, { value: 'center-left', label: 'Center left' }, { value: 'center-right', label: 'Center right' }])}
+                {selectField('chatAnchor', 'Якорь', editorMenus.chatAnchor)}
                 {rangeField('safeAreaX', 'Safe area X', 0, 80, 1, 'px')}
                 {rangeField('safeAreaY', 'Safe area Y', 0, 80, 1, 'px')}
                 {rangeField('previewCanvasWidth', 'Preview width', 240, 2000, 20, 'px')}
@@ -1147,7 +1097,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
 
             {showStandardSection('chat-frame') && (
               <Section title="Контейнер чата" defaultOpen={false}>
-                {selectField('chatFrameStyle', 'Frame style', [{ value: 'none', label: 'None' }, { value: 'subtle', label: 'Subtle' }, { value: 'glass', label: 'Glass' }, { value: 'solid', label: 'Solid' }])}
+                {selectField('chatFrameStyle', 'Frame style', editorMenus.chatFrameStyle)}
                 {colorField('chatFrameBg', 'Frame background')}
                 {rangeField('chatFrameOpacity', 'Frame opacity', 0, 100, 1, '%')}
                 {rangeField('chatFramePadding', 'Frame padding', 0, 32, 1, 'px')}
@@ -1158,10 +1108,10 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
 
             {showStandardSection('readability') && (
               <Section title="Читаемость" defaultOpen={false}>
-                {selectField('readabilityMode', 'Readability mode', [{ value: 'off', label: 'Off' }, { value: 'safe', label: 'OBS Safe' }, { value: 'highContrast', label: 'High contrast' }])}
+                {selectField('readabilityMode', 'Readability mode', editorMenus.readabilityMode)}
                 {toggleField('contrastGuard', 'Contrast guard')}
                 {rangeField('minReadableFontSize', 'Мин. размер шрифта', 10, 24, 1, 'px')}
-                {selectField('longWordMode', 'Длинные слова', [{ value: 'wrap', label: 'Wrap' }, { value: 'break', label: 'Break' }, { value: 'truncate', label: 'Truncate' }])}
+                {selectField('longWordMode', 'Длинные слова', editorMenus.longWordMode)}
               </Section>
             )}
 

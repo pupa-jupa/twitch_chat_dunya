@@ -1,44 +1,76 @@
-/** The runtime validator and public config type share these exact legal values. */
-export const CONFIG_ENUMS = {
-  direction: ['bottom-to-top', 'top-to-bottom'],
+/** Ordered wire values; the optional second string is the editor's default label, not another value. */
+const DEFINITIONS = {
+  direction: [['bottom-to-top', 'Снизу вверх'], ['top-to-bottom', 'Сверху вниз']],
   layoutTemplate: ['classicBubble', 'streamerCard', 'compactLine', 'eventFirst', 'bentoPriority', 'smsBubble', 'kikuChat'],
-  density: ['compact', 'normal', 'relaxed'],
-  sceneProfile: ['custom', 'gameplay', 'chatting', 'brb', 'horizontal'],
+  density: [['compact', 'Compact'], ['normal', 'Normal'], ['relaxed', 'Relaxed']],
+  sceneProfile: [['custom', 'Custom'], ['gameplay', 'Gameplay'], ['chatting', 'Chatting'], ['brb', 'BRB'], ['horizontal', 'Ticker']],
   stylePack: ['none', 'softStudio', 'cozyCafe', 'lofiDusk', 'botanicalGlass', 'editorialInk', 'pastelCloud', 'sterileBroadcast'],
-  visualAssetPack: ['none', 'cozy', 'neutral', 'vibe', 'botanical', 'porcelainTea', 'moonlitLinen', 'sageGlass', 'velvetPearl', 'auroraLoft', 'sterileBroadcast'],
-  chatAnchor: ['bottom-left', 'bottom-right', 'top-left', 'top-right', 'center-left', 'center-right'],
-  chatFrameStyle: ['none', 'subtle', 'glass', 'solid'],
-  kikuSceneMode: ['transparent', 'room', 'bubbles'],
-  textAlign: ['left', 'center', 'right'],
-  usernameTextTransform: ['none', 'uppercase', 'lowercase', 'capitalize'],
-  usernameColorCorrection: ['none', 'boost', 'soften'],
-  usernameColor: ['twitch', 'custom'],
+  visualAssetPack: [
+    'none', 'cozy', 'neutral', 'vibe', 'botanical', 'porcelainTea', 'moonlitLinen', 'sageGlass', 'velvetPearl',
+    'auroraLoft', 'sterileBroadcast',
+  ],
+  chatAnchor: [
+    ['bottom-left', 'Bottom left'], ['bottom-right', 'Bottom right'], ['top-left', 'Top left'],
+    ['top-right', 'Top right'], ['center-left', 'Center left'], ['center-right', 'Center right'],
+  ],
+  chatFrameStyle: [['none', 'None'], ['subtle', 'Subtle'], ['glass', 'Glass'], ['solid', 'Solid']],
+  kikuSceneMode: [['transparent', 'Прозрачный чат'], ['room', 'Комната 1920×1080'], ['bubbles', 'Только баблы']],
+  textAlign: [['left', 'Left'], ['center', 'Center'], ['right', 'Right']],
+  usernameTextTransform: [['none', 'Без изменений'], ['uppercase', 'UPPERCASE'], 'lowercase', ['capitalize', 'Capitalize']],
+  usernameColorCorrection: [['none', 'Нет'], ['boost', 'Ярче'], ['soften', 'Мягче']],
+  usernameColor: [['twitch', 'Цвет Twitch'], ['custom', 'Свой цвет']],
   messageStylePreset: ['custom', 'classic', 'glassRibbon', 'neonFrame', 'softPill', 'minimalInk', 'terminal'],
-  bubbleBackgroundMode: ['solid', 'gradient', 'glass', 'none'],
-  messagePattern: ['none', 'dots', 'scanlines', 'diagonal'],
-  messageShadow: ['none', 'soft', 'deep', 'glow', 'whiteGlow'],
-  accentVariant: ['solid', 'gradient', 'animated', 'corner', 'underline'],
-  accentColorSource: ['custom', 'username', 'role'],
+  bubbleBackgroundMode: [['solid', 'Заливка'], ['gradient', 'Градиент'], ['glass', 'Стекло'], ['none', 'Без фона']],
+  messagePattern: [['none', 'Нет'], ['dots', 'Точки'], ['scanlines', 'Scanlines'], ['diagonal', 'Диагональ']],
+  messageShadow: [['none', 'Нет'], ['soft', 'Мягкая'], ['deep', 'Глубокая'], ['glow', 'Свечение'], ['whiteGlow', 'Белое свечение']],
+  accentVariant: [['solid', 'Solid'], ['gradient', 'Gradient'], ['animated', 'Animated'], ['corner', 'Corner'], ['underline', 'Underline']],
+  accentColorSource: [['custom', 'Свой цвет'], ['username', 'Цвет ника'], ['role', 'Роль/событие']],
   messageDecorationPreset: ['none', 'cozyMug', 'neutralTape', 'vibeWave', 'botanicalSprig', 'paperFlower', 'bunnyEars', 'custom'],
-  messageDecorationPosition: ['left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'],
+  messageDecorationPosition: [
+    ['left', 'Left'], ['right', 'Right'], ['top-left', 'Top left'], ['top-right', 'Top right'],
+    ['bottom-left', 'Bottom left'], ['bottom-right', 'Bottom right'],
+  ],
   bubbleSkinPreset: ['none', 'cozyMug', 'neutralLinen', 'vibeWave', 'botanicalLeaf', 'custom'],
   chatFrameDecorationPreset: ['none', 'botanicalVine', 'neutralArch', 'pearlDots', 'vibeRibbon', 'custom'],
-  chatFrameDecorationPosition: ['top-left', 'top-right', 'bottom-left', 'bottom-right', 'center-left', 'center-right'],
-  textShadow: ['none', 'dark', 'glow'],
-  bodyEmphasis: ['none', 'firstWord', 'mentions'],
-  readabilityMode: ['off', 'safe', 'highContrast'],
-  longWordMode: ['wrap', 'break', 'truncate'],
-  roleStyleIntensity: ['off', 'low', 'medium', 'high'],
-  badgeStyle: ['native', 'mono', 'hidden', 'grouped'],
-  badgePosition: ['beforeName', 'aboveName', 'right'],
-  animationIn: ['none', 'fadeIn', 'slideLeft', 'slideRight', 'slideUp', 'popIn', 'bounceIn'],
-  animationOut: ['none', 'fadeOut', 'slideOutLeft', 'slideOutRight', 'shrinkOut'],
-  motionPreset: ['soft', 'snap', 'arcade'],
-  revealSequence: ['whole', 'staggered'],
-  particleMode: ['off', 'roles', 'events', 'all'],
-  linkHandling: ['show', 'hide', 'replace'],
+  chatFrameDecorationPosition: [
+    ['top-left', 'Top left'], ['top-right', 'Top right'], ['bottom-left', 'Bottom left'],
+    ['bottom-right', 'Bottom right'], ['center-left', 'Center left'], ['center-right', 'Center right'],
+  ],
+  textShadow: [['none', 'Нет'], ['dark', 'Тёмная'], ['glow', 'Свечение']],
+  bodyEmphasis: [['none', 'Нет'], ['firstWord', 'Первое слово'], ['mentions', 'Упоминания']],
+  readabilityMode: [['off', 'Off'], ['safe', 'OBS Safe'], ['highContrast', 'High contrast']],
+  longWordMode: [['wrap', 'Wrap'], ['break', 'Break'], ['truncate', 'Truncate']],
+  roleStyleIntensity: [['off', 'Off'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']],
+  badgeStyle: [['native', 'Native'], ['mono', 'Mono'], ['hidden', 'Hidden'], ['grouped', 'Grouped']],
+  badgePosition: [['beforeName', 'Перед именем'], ['aboveName', 'Над именем'], ['right', 'Справа']],
+  animationIn: [
+    ['none', 'Нет'], ['fadeIn', 'Fade'], ['slideLeft', 'Slide left'], ['slideRight', 'Slide right'],
+    ['slideUp', 'Slide up'], ['popIn', 'Pop'], ['bounceIn', 'Bounce'],
+  ],
+  animationOut: [['none', 'Нет'], ['fadeOut', 'Затухание'], ['slideOutLeft', 'Влево'], ['slideOutRight', 'Вправо'], ['shrinkOut', 'Сжатие']],
+  motionPreset: [['soft', 'Soft'], ['snap', 'Snap'], ['arcade', 'Arcade']],
+  revealSequence: [['whole', 'Целиком'], ['staggered', 'По частям']],
+  particleMode: [['off', 'Off'], ['roles', 'Роли'], ['events', 'События'], ['all', 'Все']],
+  linkHandling: [['show', 'Показывать'], ['hide', 'Скрывать'], ['replace', 'Заменять']],
   theme: ['custom', 'minimal', 'glass', 'neon', 'retro', 'dark', 'light', 'kawaii', 'kiku'],
-  layoutStyle: ['vertical', 'inline', 'bento'],
-  eventCardTemplate: ['compact', 'banner', 'hero'],
-  eventLabelMode: ['iconText', 'text', 'icon'],
+  layoutStyle: [['vertical', 'Вертикальный'], ['inline', 'Inline'], ['bento', 'Bento']],
+  eventCardTemplate: [['compact', 'Compact'], ['banner', 'Banner'], ['hero', 'Hero']],
+  eventLabelMode: [['iconText', 'Icon + text'], ['text', 'Text only'], ['icon', 'Icon only']],
 } as const;
+
+type Option = string | readonly [string, string];
+type Id<T> = T extends string ? T : T extends readonly [infer V extends string, string] ? V : never;
+type Values<T extends readonly Option[]> = { readonly [I in keyof T]: Id<T[I]> };
+type Key = keyof typeof DEFINITIONS;
+function id<T extends Option>(v: T): Id<T> { return (typeof v === 'string' ? v : v[0]) as Id<T>; }
+/** Exact historical tuple type and insertion order remain public for the validator and documents. */
+export const CONFIG_ENUMS = Object.fromEntries<readonly string[]>(Object.entries(DEFINITIONS).map(([key, defs]) => [key, defs.map(id)])) as {
+  readonly [K in Key]: Values<typeof DEFINITIONS[K]>;
+};
+
+export function enumMenu<K extends Key>(key: K, labels?: Partial<Record<Id<typeof DEFINITIONS[K][number]>, string>>) {
+  return DEFINITIONS[key].map(entry => {
+    const value = id(entry) as Id<typeof DEFINITIONS[K][number]>;
+    return { value, label: labels?.[value] ?? (typeof entry === 'string' ? entry : entry[1]) };
+  });
+}

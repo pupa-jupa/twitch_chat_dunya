@@ -1,3 +1,4 @@
+import { editorMenus } from './editorEnumMenus';
 import type { OverlayConfig } from '../types/chat';
 import { applyVisualAssetPack, VISUAL_ASSET_PACK_OPTIONS } from '../utils/chatSkinAssets';
 import { applySceneProfile, applyStylePack } from '../utils/overlayConfigTools';
@@ -19,10 +20,7 @@ export const THEME_OPTIONS: { value: OverlayConfig['theme']; label: string }[] =
   dark: 'Dark', glass: 'Glass', neon: 'Neon', minimal: 'Minimal', retro: 'Retro', light: 'Light', kawaii: 'Kawaii', kiku: 'Kiku',
 });
 export const presetPickers = {
-  scene: picker('sceneProfile', choices({
-    custom: 'Custom', gameplay: 'Gameplay', chatting: 'Chatting', brb: 'BRB',
-    horizontal: 'Ticker',
-  }), applySceneProfile),
+  scene: picker('sceneProfile', editorMenus.sceneProfile, applySceneProfile),
   style: picker('stylePack', choices({
     none: 'None', softStudio: 'Studio', sterileBroadcast: 'Sterile', cozyCafe: 'Cafe',
     lofiDusk: 'Lo-fi', botanicalGlass: 'Botanic', editorialInk: 'Editorial', pastelCloud: 'Pastel',

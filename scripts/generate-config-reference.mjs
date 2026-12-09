@@ -18,7 +18,7 @@ function literalProperties(path, name) {
   }));
 }
 const defaults = literalProperties(sourcePath, 'defaults');
-const enums = literalProperties(enumsPath, 'CONFIG_ENUMS');
+const enums = literalProperties(enumsPath, 'DEFINITIONS');
 const escapeCell = text => text.replaceAll('|', '\\|').replace(/\s+/gu, ' ').trim();
 const fields = [...defaults.keys()];
 // Keep tilt next to text effects in the reference, without changing the stable URL/JSON key order.
@@ -37,10 +37,12 @@ function primitiveType(value) {
 const rows = fields.map(name => {
   const value = defaults.get(name);
   const choices = enums.get(name);
-  if (choices && (!ts.isArrayLiteralExpression(choices) || !choices.elements.every(ts.isStringLiteralLike))) {
+  const values = choices && ts.isArrayLiteralExpression(choices)
+    ? choices.elements.map(entry => ts.isArrayLiteralExpression(entry) ? entry.elements[0] : entry) : undefined;
+  if (choices && (!values || !values.every(ts.isStringLiteralLike))) {
     throw new Error(`Expected string literal options for ${name}`);
   }
-  const type = choices ? choices.elements.map(x => x.getText()).join(' | ') : primitiveType(value);
+  const type = values ? values.map(x => x.getText()).join(' | ') : primitiveType(value);
   const expression = ts.isSatisfiesExpression(value) ? value.expression : value;
   return `| \`${name}\` | \`${escapeCell(type)}\` | \`${escapeCell(expression.getText())}\` |`;
 });
