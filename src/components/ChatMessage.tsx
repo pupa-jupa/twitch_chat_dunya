@@ -509,47 +509,15 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
   if (!visible) return null;
 
   const ev = message.systemEvent;
-  const displayFlags = kiku ? { hasMention: false, isEmoteOnly: false } : getMessageDisplayFlags(message, config, displayText);
   const isSub    = (ev === 'sub' || ev === 'resub') && config.enableSubStyles;
   const isGift   = (ev === 'giftsub' || ev === 'massgift') && config.enableSubStyles;
   const isBits   = ev === 'bits' && config.enableBitsStyles;
-  const roleStylesEnabled = config.roleStyleIntensity !== 'off';
-  const isBcaster = message.isBroadcaster && config.enableBroadcasterStyle && roleStylesEnabled;
-  const isMod    = message.isMod && !message.isBroadcaster && config.enableModStyles && roleStylesEnabled;
-
   const isLegendary = isGift && (message.giftCount ?? 1) >= 5;
-  const isSpecialCard = isSub || isGift || isBits || isBcaster || isMod;
-
-  const isSpecialMessage = message.isBroadcaster || message.isMod || message.isVip || message.isSubscriber;
-  const useRainbow = config.enableRainbowBorder && roleStylesEnabled && isSpecialMessage && !isSpecialCard;
 
   const bitsTier = isBits ? getBitsTier(message.bitsAmount ?? 1) : null;
 
   const subTier  = isSub ? (message.subTier ?? 1) : null;
   const subMeta  = subTier ? SUB_TIER_META[subTier] : null;
-
-  let bubbleClass = '';
-  if (isBcaster)    bubbleClass = 'broadcaster-card';
-  else if (isMod)   bubbleClass = 'mod-card';
-  else if (isLegendary) bubbleClass = 'gift-legendary';
-  else if (isGift)  bubbleClass = 'gift-pill';
-  else if (isSub) {
-    bubbleClass = `sub-card ${subMeta?.tierCls ?? ''}`.trim();
-  } else if (isBits && bitsTier) {
-    bubbleClass = `bits-card ${bitsTier.cls}`;
-  }
-  if (useRainbow) bubbleClass += ' rainbow-border-active';
-  if (isSpecialCard && config.enableShimmer) bubbleClass += ' special-card-shimmer';
-  if (displayFlags.hasMention) bubbleClass += ' message-mention-highlight';
-  if (displayFlags.isEmoteOnly) bubbleClass += ' message-emote-only';
-  if (message.systemEvent && config.eventCardTemplate !== 'compact') bubbleClass += ` event-card-${config.eventCardTemplate}`;
-  if (message.systemEvent && config.heroEvents && config.eventCardTemplate === 'hero') bubbleClass += ' event-card-hero-active';
-  if (config.reducedMotion) bubbleClass += ' message-reduced-motion';
-  if (config.revealSequence === 'staggered') bubbleClass += ' message-staggered-reveal';
-
-  const usernameColor = config.usernameColor === 'twitch'
-    ? (message.color || config.customUsernameColor)
-    : config.customUsernameColor;
 
   const animIn = getMessageAnimationName(config.animationIn, false);
   const animOut = getMessageAnimationName(config.animationOut, true);
@@ -566,60 +534,11 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
   const duration = `${hiding ? exitDurationMs : enterDurationMs}ms`;
   const timing = getMessageAnimationTimingFunction(config.motionPreset, config.reducedMotion);
 
-  const isInline = config.layoutStyle === 'inline';
-  const isBento  = config.layoutStyle === 'bento' || config.layoutTemplate === 'bentoPriority';
-  const isPriorityWide = config.layoutTemplate === 'bentoPriority' && (message.systemEvent || message.isBroadcaster);
-  const renderStacked = (config.usernameOnSeparateLine || config.layoutTemplate === 'streamerCard') && !isInline;
-
-  const flowStyle: React.CSSProperties = {
-    maxWidth: isInline ? '100%' : config.maxMessageWidth < 100 ? `${config.maxMessageWidth}%` : undefined,
-    marginLeft: config.textAlign === 'center' ? 'auto' : config.textAlign === 'right' ? 'auto' : undefined,
-    marginRight: config.textAlign === 'center' ? 'auto' : config.textAlign === 'left' ? 'auto' : undefined,
-    width: isBento ? (isPriorityWide ? '100%' : 'calc(50% - 4px)') : undefined,
-  };
-  const wrapperStyle: React.CSSProperties = {
-    position: 'relative',
-    width: '100%',
-    animation: hiding
-      ? (animOut ? `${animOut} ${duration} ${timing} forwards` : 'none')
-      : entered && animIn ? `${animIn} ${duration} ${timing} both` : 'none',
-    opacity: entered ? 1 : 0,
-  };
-
-  const useNameGradient = config.nicknameGradient || isBcaster;
-  const styleResolution = resolveMessageStyle(config, message, {
-    isInline,
-    isSpecialCard,
-    usernameColorOverride: usernameColor,
-    forceUsernameGradient: useNameGradient,
-  });
-  const bubbleStyle = styleResolution.bubbleStyle;
-  const accentColor = config.accentColorSource === 'username'
-    ? usernameColor
-    : config.accentColorSource === 'role'
-      ? getRoleAccentColor(message, config)
-      : config.messageBorderColor;
-  const bubbleStyleWithVars: React.CSSProperties = {
-    ...bubbleStyle,
-    position: 'relative',
-    '--message-accent-color': accentColor,
-    '--mention-color': config.mentionColor,
-    '--message-card-bg': bubbleStyle.background,
-    '--message-card-bg-layer': resolveBackgroundImageLayer(bubbleStyle.background),
-  } as React.CSSProperties;
-  const usernameStyle: React.CSSProperties = isBcaster && useNameGradient
-    ? {
-        ...styleResolution.usernameStyle,
-        background: 'linear-gradient(135deg, #c45cf6, #9146ff, #ff007f)',
-      }
-    : styleResolution.usernameStyle;
-  if (styleResolution.bubbleClassName) bubbleClass += ` ${styleResolution.bubbleClassName}`;
-  const messageDecorationUrl = getMessageDecorationUrl(config);
-  const bubbleSkinUrl = getBubbleSkinUrl(config);
-  const bubbleSkinStyle = config.bubbleSkinPreset !== 'none'
-    ? getBubbleSkinStyle(config, isSmsRight)
-    : null;
-  const isCustomBubbleSkin = config.bubbleSkinPreset === 'custom';
+  const entryName = kiku && config.animationIn === 'slideUp' ? 'chatFadeIn' : animIn;
+  const animation = hiding
+    ? (animOut ? `${animOut} ${duration} ${timing} forwards` : 'none')
+    : entered && entryName ? `${entryName} ${duration} ${timing} both` : 'none';
+  const opacity = entered ? 1 : 0;
 
   const eventLabel = (icon: string, text: string) => {
     if (config.eventLabelMode === 'icon') return icon;
@@ -644,50 +563,6 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
     </span>
   ) : null;
 
-  const shouldShowBadges = config.showBadges && config.badgeStyle !== 'hidden' && message.badges.length > 0;
-  const badgeFilter = config.badgeStyle === 'mono' ? 'grayscale(1) contrast(1.2)' : undefined;
-  const badgesNode = shouldShowBadges && (
-    <span
-      className={config.badgeStyle === 'grouped' ? 'badge-grouped' : undefined}
-      style={{
-        marginRight: 4,
-        verticalAlign: 'middle',
-        display: 'inline-flex',
-        gap: '2px',
-        opacity: config.badgeOpacity / 100,
-        filter: badgeFilter,
-      }}
-    >
-      {message.badges.map((badge, i) => (
-        <BadgeIcon key={i} type={badge.type} version={badge.version} size={config.badgeSize} />
-      ))}
-    </span>
-  );
-
-  const usernameNode = (
-    <span className="chat-username-token" style={usernameStyle}>
-      {message.displayName}
-    </span>
-  );
-
-  const separatorNode = !useNameGradient && (
-    <span style={styleResolution.separatorStyle}>
-      {message.isAction ? ' ' : ': '}
-    </span>
-  );
-
-  const bodyNode = !kiku && !sms && (
-    <span
-      style={{
-        ...styleResolution.bodyStyle,
-        color: message.isAction ? usernameColor : styleResolution.bodyStyle.color,
-        fontStyle: message.isAction ? 'italic' : 'normal',
-      }}
-    >
-      {renderBodyContent(displayText, message, config, displayFlags)}
-    </span>
-  );
-
   const timestampNode = config.showTimestamp && (
     <span data-message-timestamp="true" style={resolveTimestampStyle(config)}>
       {formatChatTimestamp(message.timestamp)}
@@ -700,268 +575,332 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
     </span>
   );
 
-  if (config.layoutTemplate === 'kikuChat') {
-    const kikuStyle: React.CSSProperties = {
+  let contents: React.ReactNode;
+  let flowClassName: string | undefined;
+  let innerClassName: string | undefined;
+  let flowStyle: React.CSSProperties | undefined;
+  if (kiku) {
+    const kikuStyle: React.CSSProperties = { position: 'relative', width: '100%', flexShrink: 0, animation, opacity };
+    flowClassName = 'chat-message-flow--kiku';
+    innerClassName = `chat-message-flow-inner--kiku chat-message-flow-inner--kiku-${config.direction}`;
+    contents = chunks.map(({ text: chunk, emotes }, index) => {
+      const chunkMessage: IChatMessage & { spamCount?: number } = {
+        ...message,
+        id: `${message.id}-kiku-part-${index + 1}`,
+        message: chunk,
+        emotes,
+      };
+      const chunkFlags = getMessageDisplayFlags(chunkMessage, config);
+      const isFirst = index === 0;
+      const isLast = index === chunks.length - 1;
+
+      return (
+        <KikuMessage
+          key={chunkMessage.id}
+          message={chunkMessage}
+          config={config}
+          documentVisible={documentVisible}
+          style={kikuStyle}
+          onUpdateConfig={onUpdateConfig}
+          previewScale={previewScale}
+          kikuEditor={kikuEditor}
+          isEmoteOnly={chunkFlags.isEmoteOnly}
+          event={isFirst ? eventLabelNode : undefined}
+          timestamp={isLast ? timestampNode : undefined}
+          spamBadge={isLast ? spamBadgeNode : undefined}
+          onLayoutChange={() => onFlowLayoutChange?.(enterDurationMs)}
+        >
+          {renderBodyContent(chunk, chunkMessage, config, chunkFlags, isFirst)}
+        </KikuMessage>
+      );
+    });
+  } else {
+
+    const displayFlags = getMessageDisplayFlags(message, config, displayText);
+    const roleStylesEnabled = config.roleStyleIntensity !== 'off';
+    const isBcaster = message.isBroadcaster && config.enableBroadcasterStyle && roleStylesEnabled;
+    const isMod    = message.isMod && !message.isBroadcaster && config.enableModStyles && roleStylesEnabled;
+
+    const isSpecialCard = isSub || isGift || isBits || isBcaster || isMod;
+
+    const useRainbow = config.enableRainbowBorder && roleStylesEnabled && isSpecial && !isSpecialCard;
+    let bubbleClass = '';
+    if (isBcaster)    bubbleClass = 'broadcaster-card';
+    else if (isMod)   bubbleClass = 'mod-card';
+    else if (isLegendary) bubbleClass = 'gift-legendary';
+    else if (isGift)  bubbleClass = 'gift-pill';
+    else if (isSub) {
+      bubbleClass = `sub-card ${subMeta?.tierCls ?? ''}`.trim();
+    } else if (isBits && bitsTier) {
+      bubbleClass = `bits-card ${bitsTier.cls}`;
+    }
+    if (useRainbow) bubbleClass += ' rainbow-border-active';
+    if (isSpecialCard && config.enableShimmer) bubbleClass += ' special-card-shimmer';
+    if (displayFlags.hasMention) bubbleClass += ' message-mention-highlight';
+    if (displayFlags.isEmoteOnly) bubbleClass += ' message-emote-only';
+    if (message.systemEvent && config.eventCardTemplate !== 'compact') bubbleClass += ` event-card-${config.eventCardTemplate}`;
+    if (message.systemEvent && config.heroEvents && config.eventCardTemplate === 'hero') bubbleClass += ' event-card-hero-active';
+    if (config.reducedMotion) bubbleClass += ' message-reduced-motion';
+    if (config.revealSequence === 'staggered') bubbleClass += ' message-staggered-reveal';
+
+    const usernameColor = config.usernameColor === 'twitch'
+      ? (message.color || config.customUsernameColor)
+      : config.customUsernameColor;
+
+    const isInline = config.layoutStyle === 'inline';
+    const isBento  = config.layoutStyle === 'bento' || config.layoutTemplate === 'bentoPriority';
+    const isPriorityWide = config.layoutTemplate === 'bentoPriority' && (message.systemEvent || message.isBroadcaster);
+    const renderStacked = (config.usernameOnSeparateLine || config.layoutTemplate === 'streamerCard') && !isInline;
+
+    const useNameGradient = config.nicknameGradient || isBcaster;
+    const styleResolution = resolveMessageStyle(config, message, {
+      isInline,
+      isSpecialCard,
+      usernameColorOverride: usernameColor,
+      forceUsernameGradient: useNameGradient,
+    });
+    const bubbleStyle = styleResolution.bubbleStyle;
+    const accentColor = config.accentColorSource === 'username'
+      ? usernameColor
+      : config.accentColorSource === 'role'
+        ? getRoleAccentColor(message, config)
+        : config.messageBorderColor;
+    const bubbleStyleWithVars: React.CSSProperties = {
+      ...bubbleStyle,
       position: 'relative',
-      width: '100%',
-      flexShrink: 0,
-      animation: hiding
-        ? (animOut ? `${animOut} ${duration} ${timing} forwards` : 'none')
-        : entered && animIn ? `${config.animationIn === 'slideUp' ? 'chatFadeIn' : animIn} ${duration} ${timing} both` : 'none',
-      opacity: entered ? 1 : 0,
-    };
+      '--message-accent-color': accentColor,
+      '--mention-color': config.mentionColor,
+      '--message-card-bg': bubbleStyle.background,
+      '--message-card-bg-layer': resolveBackgroundImageLayer(bubbleStyle.background),
+    } as React.CSSProperties;
+    const usernameStyle: React.CSSProperties = isBcaster && useNameGradient
+      ? {
+          ...styleResolution.usernameStyle,
+          background: 'linear-gradient(135deg, #c45cf6, #9146ff, #ff007f)',
+        }
+      : styleResolution.usernameStyle;
+    if (styleResolution.bubbleClassName) bubbleClass += ` ${styleResolution.bubbleClassName}`;
+    const messageDecorationUrl = getMessageDecorationUrl(config);
+    const bubbleSkinUrl = getBubbleSkinUrl(config);
+    const bubbleSkinStyle = config.bubbleSkinPreset !== 'none'
+      ? getBubbleSkinStyle(config, isSmsRight)
+      : null;
+    const isCustomBubbleSkin = config.bubbleSkinPreset === 'custom';
 
-    return (
-      <MessageFlowShell
-        entered={entered}
-        hiding={hiding}
-        enterDurationMs={enterDurationMs}
-        exitDurationMs={exitDurationMs}
-        messageId={message.id}
-        className="chat-message-flow--kiku"
-        interactive={Boolean(onUpdateConfig)}
-        documentVisible={documentVisible}
-        innerClassName={`chat-message-flow-inner--kiku chat-message-flow-inner--kiku-${config.direction}`}
-        onFlowLayoutChange={onFlowLayoutChange}
+    const shouldShowBadges = config.showBadges && config.badgeStyle !== 'hidden' && message.badges.length > 0;
+    const badgeFilter = config.badgeStyle === 'mono' ? 'grayscale(1) contrast(1.2)' : undefined;
+    const badgesNode = shouldShowBadges && (
+      <span
+        className={config.badgeStyle === 'grouped' ? 'badge-grouped' : undefined}
+        style={{
+          marginRight: 4,
+          verticalAlign: 'middle',
+          display: 'inline-flex',
+          gap: '2px',
+          opacity: config.badgeOpacity / 100,
+          filter: badgeFilter,
+        }}
       >
-        {chunks.map(({ text: chunk, emotes }, index) => {
-          const chunkMessage: IChatMessage & { spamCount?: number } = {
-            ...message,
-            id: `${message.id}-kiku-part-${index + 1}`,
-            message: chunk,
-            emotes,
-          };
-          const chunkFlags = getMessageDisplayFlags(chunkMessage, config);
-          const isFirst = index === 0;
-          const isLast = index === chunks.length - 1;
-
-          return (
-            <KikuMessage
-              key={chunkMessage.id}
-              message={chunkMessage}
-              config={config}
-              documentVisible={documentVisible}
-              style={kikuStyle}
-              onUpdateConfig={onUpdateConfig}
-              previewScale={previewScale}
-              kikuEditor={kikuEditor}
-              isEmoteOnly={chunkFlags.isEmoteOnly}
-              event={isFirst ? eventLabelNode : undefined}
-              timestamp={isLast ? timestampNode : undefined}
-              spamBadge={isLast ? spamBadgeNode : undefined}
-              onLayoutChange={() => onFlowLayoutChange?.(enterDurationMs)}
-            >
-              {renderBodyContent(chunk, chunkMessage, config, chunkFlags, isFirst)}
-            </KikuMessage>
-          );
-        })}
-      </MessageFlowShell>
+        {message.badges.map((badge, i) => (
+          <BadgeIcon key={i} type={badge.type} version={badge.version} size={config.badgeSize} />
+        ))}
+      </span>
     );
-  }
 
-  if (config.layoutTemplate === 'smsBubble') {
-    const alignClass = isSmsRight ? 'sms-align-right' : 'sms-align-left';
-    const showBunnyEars = config.messageDecorationPreset === 'bunnyEars';
+    const usernameNode = (
+      <span className="chat-username-token" style={usernameStyle}>
+        {message.displayName}
+      </span>
+    );
 
-    const smsWrapperStyle: React.CSSProperties = {
-      animation: hiding
-        ? (animOut ? `${animOut} ${duration} ${timing} forwards` : 'none')
-        : entered && animIn
-          ? `${animIn} ${duration} ${timing} both`
-          : 'none',
-      opacity: entered ? 1 : 0,
-    };
+    const separatorNode = !useNameGradient && (
+      <span style={styleResolution.separatorStyle}>
+        {message.isAction ? ' ' : ': '}
+      </span>
+    );
 
-    const resolvedBoxShadow = config.messageShadow === 'whiteGlow'
-      ? '0 0 22px rgba(255,255,255,0.70), 0 0 8px rgba(255,255,255,0.55), 0 4px 14px rgba(0,0,0,0.08)'
-      : bubbleStyle.boxShadow;
-
-    const smsBubbleShapeStyle: React.CSSProperties = {
-      ...bubbleStyleWithVars,
-      background: bubbleStyle.background ?? '#ffffff',
-      padding: `${config.messagePadding * 0.6}px ${config.messagePadding}px`,
-      borderRadius: config.messageBorderRadius,
-      backdropFilter: bubbleStyle.backdropFilter,
-      WebkitBackdropFilter: bubbleStyle.WebkitBackdropFilter,
-      transform: smsTiltDeg !== 0 ? `rotate(${smsTiltDeg}deg)` : undefined,
-      boxShadow: resolvedBoxShadow,
-    };
-
-    const smsBadgeStyle: React.CSSProperties = config.messageShadow === 'whiteGlow'
-      ? { boxShadow: '0 0 14px rgba(255,255,255,0.65), 0 2px 6px rgba(0,0,0,0.15)' }
-      : {};
-    if (config.reducedMotion) smsBadgeStyle.animation = 'none';
-
-    const smsBodyStyle: React.CSSProperties = {
-      ...styleResolution.bodyStyle,
-      color: config.textColor,
-      fontWeight: config.fontWeight,
-      fontSize: config.fontSize,
-      lineHeight: config.lineHeight,
-      letterSpacing: `${config.letterSpacing}px`,
-      wordBreak: 'break-word',
-    };
-
-    return (
-      <MessageFlowShell
-        entered={entered}
-        hiding={hiding}
-        enterDurationMs={enterDurationMs}
-        exitDurationMs={exitDurationMs}
-        messageId={message.id}
-        className="chat-message-flow--sms"
-        interactive={Boolean(onUpdateConfig)}
-        documentVisible={documentVisible}
-        onFlowLayoutChange={onFlowLayoutChange}
+    const bodyNode = !sms && (
+      <span
+        style={{
+          ...styleResolution.bodyStyle,
+          color: message.isAction ? usernameColor : styleResolution.bodyStyle.color,
+          fontStyle: message.isAction ? 'italic' : 'normal',
+        }}
       >
-        <div className={`sms-msg-wrapper ${alignClass}${config.reducedMotion ? ' message-reduced-motion' : ''}`} style={smsWrapperStyle}>
-        {particlesEnabled && particles.map(p => (
-          <div
-            key={p.id}
-            className="chat-particle"
-            style={{ left: '50%', top: '50%', backgroundColor: p.color, boxShadow: `0 0 6px ${p.color}`, '--dx': `${p.dx}px`, '--dy': `${p.dy}px` } as React.CSSProperties}
-          />
+        {renderBodyContent(displayText, message, config, displayFlags)}
+      </span>
+    );
+
+    const showBunnyEars = sms && config.messageDecorationPreset === 'bunnyEars';
+    const decorationNode = messageDecorationUrl && !showBunnyEars && (
+      <img
+        src={messageDecorationUrl}
+        alt=""
+        aria-hidden="true"
+        className="message-decoration-asset"
+        style={{
+          ...getMessageDecorationStyle(config, isSmsRight),
+          ...(onUpdateConfig ? { pointerEvents: 'auto', cursor: 'grab' } : {}),
+        }}
+        onPointerDown={onUpdateConfig ? handleDecorationPointerDown : undefined}
+        onLostPointerCapture={onUpdateConfig ? stopDragSession : undefined}
+      />
+    );
+    const skinNode = bubbleSkinStyle && (
+      <BubbleSkinLayer
+        url={bubbleSkinUrl}
+        style={bubbleSkinStyle}
+        isCustom={isCustomBubbleSkin}
+        onPointerDown={onUpdateConfig ? handleBubbleSkinPointerDown : undefined}
+        onLostPointerCapture={onUpdateConfig ? stopDragSession : undefined}
+      />
+    );
+    const particleNodes = particlesEnabled && particles.map(p => (
+      <div key={p.id} className="chat-particle" style={{ left: '50%', top: '50%', backgroundColor: p.color,
+        boxShadow: `0 0 6px ${p.color}`, '--dx': `${p.dx}px`, '--dy': `${p.dy}px` } as React.CSSProperties} />
+    ));
+
+    if (sms) {
+      const alignClass = isSmsRight ? 'sms-align-right' : 'sms-align-left';
+      const resolvedBoxShadow = config.messageShadow === 'whiteGlow'
+        ? '0 0 22px rgba(255,255,255,0.70), 0 0 8px rgba(255,255,255,0.55), 0 4px 14px rgba(0,0,0,0.08)'
+        : bubbleStyle.boxShadow;
+
+      const smsBubbleShapeStyle: React.CSSProperties = {
+        ...bubbleStyleWithVars,
+        background: bubbleStyle.background ?? '#ffffff',
+        padding: `${config.messagePadding * 0.6}px ${config.messagePadding}px`,
+        borderRadius: config.messageBorderRadius,
+        backdropFilter: bubbleStyle.backdropFilter,
+        WebkitBackdropFilter: bubbleStyle.WebkitBackdropFilter,
+        transform: smsTiltDeg !== 0 ? `rotate(${smsTiltDeg}deg)` : undefined,
+        boxShadow: resolvedBoxShadow,
+      };
+
+      const smsBadgeStyle: React.CSSProperties = config.messageShadow === 'whiteGlow'
+        ? { boxShadow: '0 0 14px rgba(255,255,255,0.65), 0 2px 6px rgba(0,0,0,0.15)' }
+        : {};
+      if (config.reducedMotion) smsBadgeStyle.animation = 'none';
+
+      const smsBodyStyle: React.CSSProperties = {
+        ...styleResolution.bodyStyle,
+        color: config.textColor,
+        fontWeight: config.fontWeight,
+        fontSize: config.fontSize,
+        lineHeight: config.lineHeight,
+        letterSpacing: `${config.letterSpacing}px`,
+        wordBreak: 'break-word',
+      };
+
+      flowClassName = 'chat-message-flow--sms';
+      contents = (
+          <div className={`sms-msg-wrapper ${alignClass}${config.reducedMotion ? ' message-reduced-motion' : ''}`} style={{ animation, opacity }}>
+          {particleNodes}
+          <div className={`sms-bubble-shape ${bubbleClass}`} style={smsBubbleShapeStyle}>
+            {skinNode}
+
+            <div className="sms-badge" style={smsBadgeStyle}>
+              {showBunnyEars && <BunnyEarsSvg size={38} className="sms-bunny-ears" />}
+              {badgesNode}
+              {message.displayName}
+            </div>
+
+            {decorationNode}
+
+            <div className="sms-text">
+              {eventLabelNode && (
+                <div style={{ marginBottom: 4 }}>
+                  {eventLabelNode}
+                </div>
+              )}
+              <span style={smsBodyStyle}>
+                {renderBodyContent(displayText, message, config, displayFlags)}
+              </span>
+              {spamBadgeNode}
+              {timestampNode}
+            </div>
+
+          </div>
+          </div>
+      );
+    } else {
+      flowStyle = {
+        maxWidth: isInline ? '100%' : config.maxMessageWidth < 100 ? `${config.maxMessageWidth}%` : undefined,
+        marginLeft: config.textAlign === 'center' ? 'auto' : config.textAlign === 'right' ? 'auto' : undefined,
+        marginRight: config.textAlign === 'center' ? 'auto' : config.textAlign === 'left' ? 'auto' : undefined,
+        width: isBento ? (isPriorityWide ? '100%' : 'calc(50% - 4px)') : undefined,
+      };
+      flowClassName = isBento ? 'chat-message-flow--bento' : undefined;
+      contents = (
+        <div style={{ position: 'relative', width: '100%', animation, opacity }}>
+        {decorationNode}
+        {particleNodes}
+
+        {confettiEnabled && confetti.map(c => (
+          <div key={c.id} className="confetti-piece" style={{ left: '50%', top: '30%', backgroundColor: c.color, '--cx': c.cx, '--cy': c.cy, '--cx2': c.cx2, '--cr': c.cr } as React.CSSProperties} />
         ))}
 
-        <div className={`sms-bubble-shape ${bubbleClass}`} style={smsBubbleShapeStyle}>
-          {bubbleSkinStyle && (
-            <BubbleSkinLayer
-              url={bubbleSkinUrl}
-              style={bubbleSkinStyle}
-              isCustom={isCustomBubbleSkin}
-              onPointerDown={onUpdateConfig ? handleBubbleSkinPointerDown : undefined}
-              onLostPointerCapture={onUpdateConfig ? stopDragSession : undefined}
-            />
-          )}
+        <div style={bubbleStyleWithVars} className={bubbleClass}>
+          {skinNode}
 
-          <div className="sms-badge" style={smsBadgeStyle}>
-            {showBunnyEars && <BunnyEarsSvg size={38} className="sms-bunny-ears" />}
-            {badgesNode}
-            {message.displayName}
-          </div>
-
-          {messageDecorationUrl && !showBunnyEars && (
-            <img
-              src={messageDecorationUrl}
-              alt=""
-              aria-hidden="true"
-              className="message-decoration-asset"
-              style={{
-                ...getMessageDecorationStyle(config, isSmsRight),
-                ...(onUpdateConfig ? { pointerEvents: 'auto', cursor: 'grab' } : {}),
-              }}
-              onPointerDown={onUpdateConfig ? handleDecorationPointerDown : undefined}
-              onLostPointerCapture={onUpdateConfig ? stopDragSession : undefined}
-            />
-          )}
-
-          <div className="sms-text">
+          <div className="message-content-layer">
             {eventLabelNode && (
-              <div style={{ marginBottom: 4 }}>
+              <div style={{ marginBottom: 2 }}>
                 {eventLabelNode}
               </div>
             )}
-            <span style={smsBodyStyle}>
-              {renderBodyContent(displayText, message, config, displayFlags)}
-            </span>
-            {spamBadgeNode}
-            {timestampNode}
+
+            {config.badgePosition === 'aboveName' && badgesNode && (
+              <div style={{ display: 'flex', alignItems: 'center', marginBottom: 2 }}>
+                {badgesNode}
+              </div>
+            )}
+
+            {renderStacked ? (
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', marginBottom: 2 }}>
+                  {config.badgePosition === 'beforeName' && badgesNode}
+                  {usernameNode}
+                  {timestampNode}
+                  {config.badgePosition === 'right' && badgesNode}
+                </div>
+                <div style={{ paddingLeft: config.messageBorderLeft ? 2 : 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
+                  {bodyNode}
+                  {spamBadgeNode}
+                </div>
+              </>
+            ) : (
+              <>
+                {config.badgePosition === 'beforeName' && badgesNode}
+                {usernameNode}
+                {config.badgePosition === 'right' && badgesNode}
+                {separatorNode}
+                {bodyNode}
+                {spamBadgeNode}
+                {timestampNode}
+              </>
+            )}
           </div>
-
         </div>
         </div>
-      </MessageFlowShell>
-    );
+      );
+    }
   }
-
   return (
     <MessageFlowShell
+      messageId={message.id}
+      className={flowClassName}
+      innerClassName={innerClassName}
+      style={flowStyle}
       entered={entered}
       hiding={hiding}
       enterDurationMs={enterDurationMs}
       exitDurationMs={exitDurationMs}
-      messageId={message.id}
-      style={flowStyle}
-      interactive={Boolean(onUpdateConfig)}
       documentVisible={documentVisible}
-      className={isBento ? 'chat-message-flow--bento' : undefined}
+      interactive={Boolean(onUpdateConfig)}
       onFlowLayoutChange={onFlowLayoutChange}
     >
-      <div style={wrapperStyle}>
-      {messageDecorationUrl && (
-        <img
-          src={messageDecorationUrl}
-          alt=""
-          aria-hidden="true"
-          className="message-decoration-asset"
-          style={{
-            ...getMessageDecorationStyle(config),
-            ...(onUpdateConfig ? { pointerEvents: 'auto', cursor: 'grab' } : {}),
-          }}
-          onPointerDown={onUpdateConfig ? handleDecorationPointerDown : undefined}
-          onLostPointerCapture={onUpdateConfig ? stopDragSession : undefined}
-        />
-      )}
-
-      {particlesEnabled && particles.map(p => (
-        <div key={p.id} className="chat-particle" style={{ left: '50%', top: '50%', backgroundColor: p.color, boxShadow: `0 0 6px ${p.color}`, '--dx': `${p.dx}px`, '--dy': `${p.dy}px` } as React.CSSProperties} />
-      ))}
-
-      {confettiEnabled && confetti.map(c => (
-        <div key={c.id} className="confetti-piece" style={{ left: '50%', top: '30%', backgroundColor: c.color, '--cx': c.cx, '--cy': c.cy, '--cx2': c.cx2, '--cr': c.cr } as React.CSSProperties} />
-      ))}
-
-      <div style={bubbleStyleWithVars} className={bubbleClass}>
-        {bubbleSkinStyle && (
-          <BubbleSkinLayer
-            url={bubbleSkinUrl}
-            style={bubbleSkinStyle}
-            isCustom={isCustomBubbleSkin}
-            onPointerDown={onUpdateConfig ? handleBubbleSkinPointerDown : undefined}
-            onLostPointerCapture={onUpdateConfig ? stopDragSession : undefined}
-          />
-        )}
-
-        <div className="message-content-layer">
-          {eventLabelNode && (
-            <div style={{ marginBottom: 2 }}>
-              {eventLabelNode}
-            </div>
-          )}
-
-          {config.badgePosition === 'aboveName' && badgesNode && (
-            <div style={{ display: 'flex', alignItems: 'center', marginBottom: 2 }}>
-              {badgesNode}
-            </div>
-          )}
-
-          {renderStacked ? (
-            <>
-              <div style={{ display: 'flex', alignItems: 'center', marginBottom: 2 }}>
-                {config.badgePosition === 'beforeName' && badgesNode}
-                {usernameNode}
-                {timestampNode}
-                {config.badgePosition === 'right' && badgesNode}
-              </div>
-              <div style={{ paddingLeft: config.messageBorderLeft ? 2 : 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
-                {bodyNode}
-                {spamBadgeNode}
-              </div>
-            </>
-          ) : (
-            <>
-              {config.badgePosition === 'beforeName' && badgesNode}
-              {usernameNode}
-              {config.badgePosition === 'right' && badgesNode}
-              {separatorNode}
-              {bodyNode}
-              {spamBadgeNode}
-              {timestampNode}
-            </>
-          )}
-        </div>
-      </div>
-      </div>
+      {contents}
     </MessageFlowShell>
   );
 }

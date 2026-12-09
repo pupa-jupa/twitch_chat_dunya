@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG, type ChatMessage, type OverlayConfig } from '../types/chat';
 import { ChatMessageItem } from './ChatMessage';
+import * as messageStyles from '../utils/messageStyleEngine';
 
 const message: ChatMessage = {
   id: 'layout-content', username: 'alice', displayName: 'Alice', color: '#3377aa',
@@ -55,6 +56,26 @@ function body() {
 }
 
 describe('message layout and badge placement', () => {
+  it('uses only the active template’s style path while retaining its message shell on switches', async () => {
+    const resolve = vi.spyOn(messageStyles, 'resolveMessageStyle');
+    try {
+      await render({ layoutTemplate: 'kikuChat' });
+      const shell = element('[data-chat-message-id]');
+      expect(shell.textContent).toContain('Hello chat');
+      expect(resolve).not.toHaveBeenCalled();
+      await render({ layoutTemplate: 'smsBubble' });
+      expect(element('[data-chat-message-id]')).toBe(shell);
+      expect(element('.sms-text').textContent).toContain('Hello chat');
+      expect(resolve).toHaveBeenCalled();
+      resolve.mockClear();
+      await render({ layoutTemplate: 'kikuChat' });
+      expect(element('[data-chat-message-id]')).toBe(shell);
+      expect(resolve).not.toHaveBeenCalled();
+    } finally {
+      resolve.mockRestore();
+    }
+  });
+
   it('uses one text node and no entry frame for a plain static message', async () => {
     const plain = 'Hello  chat 😀\nsecond line';
     await render({ bodyEmphasis: 'none', highlightMentions: false }, { ...message, message: plain });
