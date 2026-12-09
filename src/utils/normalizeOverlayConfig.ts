@@ -4,7 +4,7 @@ import { DEFAULT_CONFIG, type OverlayConfig } from '../types/chat';
 import { KIKU_LAYER_FIELDS, normalizeKikuLayerOrder } from './kikuLayers';
 
 type StringKey = { [K in keyof OverlayConfig]: OverlayConfig[K] extends string ? K : never }[keyof OverlayConfig];
-type NumberKey = { [K in keyof OverlayConfig]: OverlayConfig[K] extends number ? K : never }[keyof OverlayConfig];
+export type NumberKey = { [K in keyof OverlayConfig]: OverlayConfig[K] extends number ? K : never }[keyof OverlayConfig];
 
 const ENUMS = {
   direction: ['bottom-to-top', 'top-to-bottom'],
@@ -73,14 +73,16 @@ const NUMBER_LIMITS: Partial<Record<NumberKey, readonly [number, number, boolean
   kikuFlowerOffsetX: [-200, 200], kikuFlowerOffsetY: [-200, 200],
 };
 
-const COLOR_KEYS = new Set<StringKey>([
+const colorKeys = [
   'textColor', 'customUsernameColor', 'timestampColor', 'messageBg', 'messageGradientStart',
   'messageGradientEnd', 'messageBorderColor', 'usernamePillBg', 'usernameGradientEnd',
   'chatFrameBg', 'chatFrameBorderColor', 'glowColor', 'messageTextStrokeColor',
   'subHighlightColor', 'modHighlightColor', 'vipHighlightColor', 'mentionColor',
   'eventLabelColor', 'eventLabelBg', 'eventLabelBorderColor', 'eventLabelTextStrokeColor', 'eventLabelGlowColor',
   'repeatBadgeColor', 'repeatBadgeBg',
-]);
+] as const satisfies readonly StringKey[];
+export type ColorKey = typeof colorKeys[number];
+const COLOR_KEYS = new Set<StringKey>(colorKeys);
 
 export function normalizeAssetUrl(value: string): string | null {
   const url = value.trim();

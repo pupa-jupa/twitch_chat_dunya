@@ -1,3 +1,4 @@
+import { formatChatTimestamp } from '../utils/chatTimestamp';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChatMessage as IChatMessage, OverlayConfig } from '../types/chat';
 import { getBubbleSkinStyle, getBubbleSkinUrl, getMessageDecorationStyle, getMessageDecorationUrl } from '../utils/chatSkinAssets';
@@ -689,7 +690,7 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
 
   const timestampNode = config.showTimestamp && (
     <span data-message-timestamp="true" style={resolveTimestampStyle(config)}>
-      {new Date(message.timestamp).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}
+      {formatChatTimestamp(message.timestamp)}
     </span>
   );
 

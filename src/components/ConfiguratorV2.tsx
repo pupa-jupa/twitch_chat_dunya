@@ -1,3 +1,4 @@
+import { bindConfigFields } from './boundConfigFields';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useSyncExternalStore, useRef, useState, type SetStateAction } from 'react';
 import { ChatMessage, DEFAULT_CONFIG, OverlayConfig } from '../types/chat';
 import { ChatOverlay } from './ChatOverlay';
@@ -24,7 +25,7 @@ import { applySceneProfile, applyStylePack, buildConfigDiagnostics } from '../ut
 import { applyKikuSceneMode, resolveEffectiveOverlayConfig } from '../utils/kikuPreset';
 import { KikuStage } from './KikuStage';
 import { createConfiguratorEditStore } from '../utils/configuratorEditStore';
-import { ConfiguratorRangeContext, Section, Field, InputText, AssetUrlInput, InputRange, InputColor, Select, RowToggle, ButtonGrid, AssetFileInput, OffsetReset } from './ConfiguratorControls';
+import { ConfiguratorRangeContext, Section, Field, InputText, AssetUrlInput, Select, RowToggle, ButtonGrid, AssetFileInput, OffsetReset } from './ConfiguratorControls';
 import { KikuSettingsPanel } from './KikuSettingsPanel';
 import { QuickSettingsPanel } from './QuickSettingsPanel';
 import { EventLabelControls, RepeatBadgeControls, TimestampControls } from './MessageMetaControls';
@@ -229,6 +230,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
     setConfig(prev => Object.is(prev[key], normalized) ? prev : { ...prev, [key]: normalized });
   }, []);
 
+  const { rangeField, colorField } = bindConfigFields(config, update);
   const handlePreviewConfigUpdate = useCallback((patch: Partial<OverlayConfig>) => {
     const keys = Object.keys(patch) as Array<keyof OverlayConfig>;
     setConfig(prev => keys.some(key => !Object.is(prev[key], patch[key])) ? { ...prev, ...patch } : prev);
@@ -861,41 +863,21 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                   />
                 </Field>
                 {config.bubbleBackgroundMode !== 'gradient' && config.bubbleBackgroundMode !== 'none' && (
-                  <Field label="Цвет фона">
-                    <InputColor value={config.messageBg} onChange={value => update('messageBg', value)} />
-                  </Field>
+                  colorField('messageBg', 'Цвет фона')
                 )}
                 {config.bubbleBackgroundMode === 'gradient' && (
                   <>
-                    <Field label="Градиент: начало">
-                      <InputColor value={config.messageGradientStart} onChange={value => update('messageGradientStart', value)} />
-                    </Field>
-                    <Field label="Градиент: конец">
-                      <InputColor value={config.messageGradientEnd} onChange={value => update('messageGradientEnd', value)} />
-                    </Field>
-                    <Field label="Угол градиента">
-                      <InputRange value={config.messageGradientAngle} onChange={value => update('messageGradientAngle', value)} min={0} max={360} unit="°" />
-                    </Field>
+                    {colorField('messageGradientStart', 'Градиент: начало')}
+                    {colorField('messageGradientEnd', 'Градиент: конец')}
+                    {rangeField('messageGradientAngle', 'Угол градиента', 0, 360, 1, '°')}
                   </>
                 )}
-                <Field label="Прозрачность">
-                  <InputRange value={config.messageBgOpacity} onChange={value => update('messageBgOpacity', value)} min={0} max={100} unit="%" />
-                </Field>
-                <Field label="Blur">
-                  <InputRange value={config.backdropBlur} onChange={value => update('backdropBlur', value)} min={0} max={20} unit="px" />
-                </Field>
-                <Field label="Скругление">
-                  <InputRange value={config.messageBorderRadius} onChange={value => update('messageBorderRadius', value)} min={0} max={30} unit="px" />
-                </Field>
-                <Field label="Отступы">
-                  <InputRange value={config.messagePadding} onChange={value => update('messagePadding', value)} min={4} max={24} unit="px" />
-                </Field>
-                <Field label="Расстояние">
-                  <InputRange value={config.messageGap} onChange={value => update('messageGap', value)} min={0} max={24} unit="px" />
-                </Field>
-                <Field label="Макс. ширина">
-                  <InputRange value={config.maxMessageWidth} onChange={value => update('maxMessageWidth', value)} min={40} max={100} unit="%" />
-                </Field>
+                {rangeField('messageBgOpacity', 'Прозрачность', 0, 100, 1, '%')}
+                {rangeField('backdropBlur', 'Blur', 0, 20, 1, 'px')}
+                {rangeField('messageBorderRadius', 'Скругление', 0, 30, 1, 'px')}
+                {rangeField('messagePadding', 'Отступы', 4, 24, 1, 'px')}
+                {rangeField('messageGap', 'Расстояние', 0, 24, 1, 'px')}
+                {rangeField('maxMessageWidth', 'Макс. ширина', 40, 100, 1, '%')}
                 <Field label="Тень пузыря">
                   <Select
                     value={config.messageShadow}
@@ -925,9 +907,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                 </Field>
                 <RowToggle label="Анимировать градиент" value={config.animatedGradient} onChange={value => update('animatedGradient', value)} />
                 {config.bubbleBackgroundMode === 'gradient' && config.animatedGradient && (
-                  <Field label="Длительность цикла">
-                    <InputRange value={config.messageGradientSpeed} onChange={value => update('messageGradientSpeed', value)} min={4} max={40} unit="с" />
-                  </Field>
+                  rangeField('messageGradientSpeed', 'Длительность цикла', 4, 40, 1, 'с')
                 )}
               </Section>
             )}
@@ -952,9 +932,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                     ]}
                   />
                 </Field>
-                <Field label="Размер">
-                  <InputRange value={config.fontSize} onChange={value => update('fontSize', value)} min={10} max={32} unit="px" />
-                </Field>
+                {rangeField('fontSize', 'Размер', 10, 32, 1, 'px')}
                 <Field label="Жирность">
                   <Select
                     value={config.fontWeight}
@@ -969,12 +947,8 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                     ]}
                   />
                 </Field>
-                <Field label="Межстрочный интервал">
-                  <InputRange value={config.lineHeight} onChange={value => update('lineHeight', value)} min={1} max={2.5} step={0.1} />
-                </Field>
-                <Field label="Межбуквенный интервал">
-                  <InputRange value={config.letterSpacing} onChange={value => update('letterSpacing', value)} min={0} max={5} step={0.5} unit="px" />
-                </Field>
+                {rangeField('lineHeight', 'Межстрочный интервал', 1, 2.5, 0.1)}
+                {rangeField('letterSpacing', 'Межбуквенный интервал', 0, 5, 0.5, 'px')}
                 <Field label="Выравнивание">
                   <ButtonGrid
                     value={config.textAlign}
@@ -989,9 +963,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                 </Field>
                 <RowToggle label="Имя на отдельной строке" value={config.usernameOnSeparateLine} onChange={value => update('usernameOnSeparateLine', value)} />
                 <RowToggle label="Градиент для ников" value={config.nicknameGradient} onChange={value => update('nicknameGradient', value)} />
-                <Field label="Размер имени" hint="0 = как текст">
-                  <InputRange value={config.usernameFontSize} onChange={value => update('usernameFontSize', value)} min={0} max={34} unit="px" />
-                </Field>
+                {rangeField('usernameFontSize', 'Размер имени', 0, 34, 1, 'px', '0 = как текст')}
                 <Field label="Жирность имени">
                   <Select
                     value={config.usernameFontWeight}
@@ -1018,15 +990,9 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                     ]}
                   />
                 </Field>
-                <Field label="Трекинг имени">
-                  <InputRange value={config.usernameLetterSpacing} onChange={value => update('usernameLetterSpacing', value)} min={0} max={4} step={0.1} unit="px" />
-                </Field>
-                <Field label="Макс. строк" hint="0 = без лимита">
-                  <InputRange value={config.messageMaxLines} onChange={value => update('messageMaxLines', value)} min={0} max={8} />
-                </Field>
-                <Field label="Прозрачность текста">
-                  <InputRange value={config.messageTextOpacity} onChange={value => update('messageTextOpacity', value)} min={30} max={100} unit="%" />
-                </Field>
+                {rangeField('usernameLetterSpacing', 'Трекинг имени', 0, 4, 0.1, 'px')}
+                {rangeField('messageMaxLines', 'Макс. строк', 0, 8, 1, '', '0 = без лимита')}
+                {rangeField('messageTextOpacity', 'Прозрачность текста', 30, 100, 1, '%')}
                 <Field label="Акцент текста">
                   <Select
                     value={config.bodyEmphasis}
@@ -1041,12 +1007,8 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                 <RowToggle label="Имя в капсуле" value={config.usernamePill} onChange={value => update('usernamePill', value)} />
                 {config.usernamePill && (
                   <>
-                    <Field label="Фон капсулы">
-                      <InputColor value={config.usernamePillBg} onChange={value => update('usernamePillBg', value)} />
-                    </Field>
-                    <Field label="Прозрачность капсулы">
-                      <InputRange value={config.usernamePillOpacity} onChange={value => update('usernamePillOpacity', value)} min={0} max={100} unit="%" />
-                    </Field>
+                    {colorField('usernamePillBg', 'Фон капсулы')}
+                    {rangeField('usernamePillOpacity', 'Прозрачность капсулы', 0, 100, 1, '%')}
                   </>
                 )}
               </Section>
@@ -1054,9 +1016,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
 
             {has('colors') && !isKiku && (
               <Section title="Цвета" defaultOpen={false}>
-                <Field label="Цвет текста">
-                  <InputColor value={config.textColor} onChange={value => update('textColor', value)} />
-                </Field>
+                {colorField('textColor', 'Цвет текста')}
                 <Field label="Цвет имён">
                   <Select
                     value={config.usernameColor}
@@ -1068,9 +1028,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                   />
                 </Field>
                 {config.usernameColor === 'custom' && (
-                  <Field label="Свой цвет имён">
-                    <InputColor value={config.customUsernameColor} onChange={value => update('customUsernameColor', value)} />
-                  </Field>
+                  colorField('customUsernameColor', 'Свой цвет имён')
                 )}
                 <Field label="Коррекция имени">
                   <Select
@@ -1083,9 +1041,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                     ]}
                   />
                 </Field>
-                <Field label="Второй цвет имени">
-                  <InputColor value={config.usernameGradientEnd} onChange={value => update('usernameGradientEnd', value)} />
-                </Field>
+                {colorField('usernameGradientEnd', 'Второй цвет имени')}
                 <Field label="Тень текста">
                   <Select
                     value={config.textShadow}
@@ -1098,22 +1054,14 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                   />
                 </Field>
                 {config.textShadow !== 'none' && (
-                  <Field label="Интенсивность">
-                    <InputRange value={config.textGlowIntensity} onChange={value => update('textGlowIntensity', value)} min={1} max={4} step={0.5} />
-                  </Field>
+                  rangeField('textGlowIntensity', 'Интенсивность', 1, 4, 0.5)
                 )}
                 {config.textShadow === 'glow' && (
-                  <Field label="Цвет свечения">
-                    <InputColor value={config.glowColor} onChange={value => update('glowColor', value)} />
-                  </Field>
+                  colorField('glowColor', 'Цвет свечения')
                 )}
-                <Field label="Обводка текста">
-                  <InputRange value={config.messageTextStrokeWidth} onChange={value => update('messageTextStrokeWidth', value)} min={0} max={3} step={0.5} unit="px" />
-                </Field>
+                {rangeField('messageTextStrokeWidth', 'Обводка текста', 0, 3, 0.5, 'px')}
                 {config.messageTextStrokeWidth > 0 && (
-                  <Field label="Цвет обводки">
-                    <InputColor value={config.messageTextStrokeColor} onChange={value => update('messageTextStrokeColor', value)} />
-                  </Field>
+                  colorField('messageTextStrokeColor', 'Цвет обводки')
                 )}
               </Section>
             )}
@@ -1147,13 +1095,9 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                 </Field>
                 <RowToggle label="Уголок-акцент" value={config.cornerAccent} onChange={value => update('cornerAccent', value)} />
                 <RowToggle label="Подчёркивать имя" value={config.underlineUsername} onChange={value => update('underlineUsername', value)} />
-                <Field label="Толщина рамки">
-                  <InputRange value={config.messageBorderWidth} onChange={value => update('messageBorderWidth', value)} min={0} max={6} unit="px" />
-                </Field>
+                {rangeField('messageBorderWidth', 'Толщина рамки', 0, 6, 1, 'px')}
                 {(config.messageBorderLeft || config.messageBorderWidth > 0) && (
-                  <Field label="Цвет рамки">
-                    <InputColor value={config.messageBorderColor} onChange={value => update('messageBorderColor', value)} />
-                  </Field>
+                  colorField('messageBorderColor', 'Цвет рамки')
                 )}
               </Section>
             )}
@@ -1173,11 +1117,11 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                   />
                 </Field>
                 <RowToggle label="Подсветка подписчиков" value={config.highlightSubs} onChange={value => update('highlightSubs', value)} />
-                {config.highlightSubs && <Field label="Фон подписчика"><InputColor value={config.subHighlightColor} onChange={value => update('subHighlightColor', value)} /></Field>}
+                {config.highlightSubs && colorField('subHighlightColor', 'Фон подписчика')}
                 <RowToggle label="Подсветка модераторов" value={config.highlightMods} onChange={value => update('highlightMods', value)} />
-                {config.highlightMods && <Field label="Фон модератора"><InputColor value={config.modHighlightColor} onChange={value => update('modHighlightColor', value)} /></Field>}
+                {config.highlightMods && colorField('modHighlightColor', 'Фон модератора')}
                 <RowToggle label="Подсветка VIP" value={config.highlightVips} onChange={value => update('highlightVips', value)} />
-                {config.highlightVips && <Field label="Фон VIP"><InputColor value={config.vipHighlightColor} onChange={value => update('vipHighlightColor', value)} /></Field>}
+                {config.highlightVips && colorField('vipHighlightColor', 'Фон VIP')}
               </Section>
             )}
 
@@ -1201,12 +1145,8 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                 )}
                 {config.bubbleSkinPreset !== 'none' && (
                   <>
-                    <Field label="Прозрачность">
-                      <InputRange value={config.bubbleSkinOpacity} onChange={value => update('bubbleSkinOpacity', value)} min={0} max={100} unit="%" />
-                    </Field>
-                    <Field label="Outset">
-                      <InputRange value={config.bubbleSkinOutset} onChange={value => update('bubbleSkinOutset', value)} min={0} max={24} unit="px" />
-                    </Field>
+                    {rangeField('bubbleSkinOpacity', 'Прозрачность', 0, 100, 1, '%')}
+                    {rangeField('bubbleSkinOutset', 'Outset', 0, 24, 1, 'px')}
                     <Field label="Offset">
                       <OffsetReset
                         x={config.bubbleSkinOffsetX}
@@ -1257,12 +1197,8 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                         onReset={() => { update('messageDecorationOffsetX', 0); update('messageDecorationOffsetY', 0); }}
                       />
                     </Field>
-                    <Field label="Размер">
-                      <InputRange value={config.messageDecorationSize} onChange={value => update('messageDecorationSize', value)} min={24} max={120} unit="px" />
-                    </Field>
-                    <Field label="Прозрачность">
-                      <InputRange value={config.messageDecorationOpacity} onChange={value => update('messageDecorationOpacity', value)} min={0} max={100} unit="%" />
-                    </Field>
+                    {rangeField('messageDecorationSize', 'Размер', 24, 120, 1, 'px')}
+                    {rangeField('messageDecorationOpacity', 'Прозрачность', 0, 100, 1, '%')}
                   </>
                 )}
               </Section>
@@ -1306,12 +1242,8 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                         onReset={() => { update('chatFrameDecorationOffsetX', 0); update('chatFrameDecorationOffsetY', 0); }}
                       />
                     </Field>
-                    <Field label="Размер">
-                      <InputRange value={config.chatFrameDecorationSize} onChange={value => update('chatFrameDecorationSize', value)} min={60} max={260} unit="px" />
-                    </Field>
-                    <Field label="Прозрачность">
-                      <InputRange value={config.chatFrameDecorationOpacity} onChange={value => update('chatFrameDecorationOpacity', value)} min={0} max={100} unit="%" />
-                    </Field>
+                    {rangeField('chatFrameDecorationSize', 'Размер', 60, 260, 1, 'px')}
+                    {rangeField('chatFrameDecorationOpacity', 'Прозрачность', 0, 100, 1, '%')}
                   </>
                 )}
               </Section>
@@ -1326,9 +1258,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                   <Select value={config.eventLabelMode} onChange={value => update('eventLabelMode', value)} options={[{ value: 'iconText', label: 'Icon + text' }, { value: 'text', label: 'Text only' }, { value: 'icon', label: 'Icon only' }]} />
                 </Field>
                 <EventLabelControls config={config} onUpdate={update} />
-                <Field label="Множитель времени">
-                  <InputRange value={config.eventDurationMultiplier} onChange={value => update('eventDurationMultiplier', value)} min={1} max={4} step={0.25} />
-                </Field>
+                {rangeField('eventDurationMultiplier', 'Множитель времени', 1, 4, 0.25)}
                 <RowToggle label="Hero для важных событий" value={config.heroEvents} onChange={value => update('heroEvents', value)} />
                 <RowToggle label="Премиум сабы/ресабы" value={config.enableSubStyles} onChange={value => update('enableSubStyles', value)} />
                 <RowToggle label="Акцент модераторов" value={config.enableModStyles} onChange={value => update('enableModStyles', value)} />
@@ -1358,9 +1288,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                 <Field label="Исчезновение">
                   <Select value={config.animationOut} onChange={value => update('animationOut', value)} options={[{ value: 'none', label: 'Нет' }, { value: 'fadeOut', label: 'Fade' }, { value: 'slideOutLeft', label: 'Left' }, { value: 'slideOutRight', label: 'Right' }, { value: 'shrinkOut', label: 'Shrink' }]} />
                 </Field>
-                <Field label="Скорость">
-                  <InputRange value={config.animationSpeed} onChange={value => update('animationSpeed', value)} min={100} max={1000} step={20} unit="мс" />
-                </Field>
+                {rangeField('animationSpeed', 'Скорость', 100, 1000, 20, 'мс')}
                 {!isKiku && (
                   <Field label="Частицы">
                     <Select value={config.particleMode} onChange={value => update('particleMode', value)} options={[{ value: 'off', label: 'Off' }, { value: 'roles', label: 'Роли' }, { value: 'events', label: 'События' }, { value: 'all', label: 'Все' }]} />
@@ -1390,9 +1318,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                     <Field label="Ник для упоминаний">
                       <InputText value={config.streamerName} onChange={value => update('streamerName', value.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 25))} placeholder="имя канала" />
                     </Field>
-                    <Field label="Цвет упоминания">
-                      <InputColor value={config.mentionColor} onChange={value => update('mentionColor', value)} />
-                    </Field>
+                    {colorField('mentionColor', 'Цвет упоминания')}
                   </>
                 )}
               </Section>
@@ -1401,10 +1327,8 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
             {has('badges-emotes') && (
               <Section title="Эмоуты и бейджи" defaultOpen={false}>
                 <RowToggle label="Показывать эмоуты" value={config.showEmotes} onChange={value => update('showEmotes', value)} />
-                {config.showEmotes && <Field label="Размер эмоутов"><InputRange value={config.emoteSize} onChange={value => update('emoteSize', value)} min={16} max={56} unit="px" /></Field>}
-                <Field label="Множитель emote-only">
-                  <InputRange value={config.emoteOnlyScale} onChange={value => update('emoteOnlyScale', value)} min={1} max={3} step={0.1} />
-                </Field>
+                {config.showEmotes && rangeField('emoteSize', 'Размер эмоутов', 16, 56, 1, 'px')}
+                {rangeField('emoteOnlyScale', 'Множитель emote-only', 1, 3, 0.1)}
                 {!isKiku && (
                   <>
                     <RowToggle label="Показывать бейджи" value={config.showBadges} onChange={value => update('showBadges', value)} />
@@ -1414,10 +1338,8 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                     <Field label="Позиция бейджей">
                       <Select value={config.badgePosition} onChange={value => update('badgePosition', value)} options={[{ value: 'beforeName', label: 'Перед именем' }, { value: 'aboveName', label: 'Над именем' }, { value: 'right', label: 'Справа' }]} />
                     </Field>
-                    {config.showBadges && <Field label="Размер бейджей"><InputRange value={config.badgeSize} onChange={value => update('badgeSize', value)} min={12} max={28} unit="px" /></Field>}
-                    <Field label="Прозрачность бейджей">
-                      <InputRange value={config.badgeOpacity} onChange={value => update('badgeOpacity', value)} min={20} max={100} unit="%" />
-                    </Field>
+                    {config.showBadges && rangeField('badgeSize', 'Размер бейджей', 12, 28, 1, 'px')}
+                    {rangeField('badgeOpacity', 'Прозрачность бейджей', 20, 100, 1, '%')}
                   </>
                 )}
               </Section>
@@ -1441,33 +1363,21 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                 <Field label="Направление">
                   <Select value={config.direction} onChange={value => update('direction', value)} options={[{ value: 'bottom-to-top', label: 'Снизу вверх' }, { value: 'top-to-bottom', label: 'Сверху вниз' }]} />
                 </Field>
-                <Field label="Макс. сообщений">
-                  <InputRange value={config.maxMessages} onChange={value => update('maxMessages', value)} min={3} max={50} />
-                </Field>
-                <Field label="Скрывать через" hint="0 = никогда">
-                  <InputRange value={config.hideAfter} onChange={value => update('hideAfter', value)} min={0} max={120} unit="с" />
-                </Field>
+                {rangeField('maxMessages', 'Макс. сообщений', 3, 50)}
+                {rangeField('hideAfter', 'Скрывать через', 0, 120, 1, 'с', '0 = никогда')}
                 {(!isKiku || config.kikuSceneMode === 'transparent') && (
                   <>
                     <Field label="Якорь">
                       <Select value={config.chatAnchor} onChange={value => update('chatAnchor', value)} options={[{ value: 'bottom-left', label: 'Bottom left' }, { value: 'bottom-right', label: 'Bottom right' }, { value: 'top-left', label: 'Top left' }, { value: 'top-right', label: 'Top right' }, { value: 'center-left', label: 'Center left' }, { value: 'center-right', label: 'Center right' }]} />
                     </Field>
-                    <Field label="Safe area X">
-                      <InputRange value={config.safeAreaX} onChange={value => update('safeAreaX', value)} min={0} max={80} unit="px" />
-                    </Field>
-                    <Field label="Safe area Y">
-                      <InputRange value={config.safeAreaY} onChange={value => update('safeAreaY', value)} min={0} max={80} unit="px" />
-                    </Field>
+                    {rangeField('safeAreaX', 'Safe area X', 0, 80, 1, 'px')}
+                    {rangeField('safeAreaY', 'Safe area Y', 0, 80, 1, 'px')}
                   </>
                 )}
                 {!isKiku && (
                   <>
-                    <Field label="Preview width">
-                      <InputRange value={config.previewCanvasWidth} onChange={value => update('previewCanvasWidth', value)} min={240} max={2000} step={20} unit="px" />
-                    </Field>
-                    <Field label="Preview height">
-                      <InputRange value={config.previewCanvasHeight} onChange={value => update('previewCanvasHeight', value)} min={160} max={1200} step={20} unit="px" />
-                    </Field>
+                    {rangeField('previewCanvasWidth', 'Preview width', 240, 2000, 20, 'px')}
+                    {rangeField('previewCanvasHeight', 'Preview height', 160, 1200, 20, 'px')}
                   </>
                 )}
               </Section>
@@ -1478,21 +1388,11 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                 <Field label="Frame style">
                   <Select value={config.chatFrameStyle} onChange={value => update('chatFrameStyle', value)} options={[{ value: 'none', label: 'None' }, { value: 'subtle', label: 'Subtle' }, { value: 'glass', label: 'Glass' }, { value: 'solid', label: 'Solid' }]} />
                 </Field>
-                <Field label="Frame background">
-                  <InputColor value={config.chatFrameBg} onChange={value => update('chatFrameBg', value)} />
-                </Field>
-                <Field label="Frame opacity">
-                  <InputRange value={config.chatFrameOpacity} onChange={value => update('chatFrameOpacity', value)} min={0} max={100} unit="%" />
-                </Field>
-                <Field label="Frame padding">
-                  <InputRange value={config.chatFramePadding} onChange={value => update('chatFramePadding', value)} min={0} max={32} unit="px" />
-                </Field>
-                <Field label="Frame radius">
-                  <InputRange value={config.chatFrameRadius} onChange={value => update('chatFrameRadius', value)} min={0} max={36} unit="px" />
-                </Field>
-                <Field label="Frame border">
-                  <InputColor value={config.chatFrameBorderColor} onChange={value => update('chatFrameBorderColor', value)} />
-                </Field>
+                {colorField('chatFrameBg', 'Frame background')}
+                {rangeField('chatFrameOpacity', 'Frame opacity', 0, 100, 1, '%')}
+                {rangeField('chatFramePadding', 'Frame padding', 0, 32, 1, 'px')}
+                {rangeField('chatFrameRadius', 'Frame radius', 0, 36, 1, 'px')}
+                {colorField('chatFrameBorderColor', 'Frame border')}
               </Section>
             )}
 
@@ -1502,9 +1402,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
                   <Select value={config.readabilityMode} onChange={value => update('readabilityMode', value)} options={[{ value: 'off', label: 'Off' }, { value: 'safe', label: 'OBS Safe' }, { value: 'highContrast', label: 'High contrast' }]} />
                 </Field>
                 <RowToggle label="Contrast guard" value={config.contrastGuard} onChange={value => update('contrastGuard', value)} />
-                <Field label="Мин. размер шрифта">
-                  <InputRange value={config.minReadableFontSize} onChange={value => update('minReadableFontSize', value)} min={10} max={24} unit="px" />
-                </Field>
+                {rangeField('minReadableFontSize', 'Мин. размер шрифта', 10, 24, 1, 'px')}
                 <Field label="Длинные слова">
                   <Select value={config.longWordMode} onChange={value => update('longWordMode', value)} options={[{ value: 'wrap', label: 'Wrap' }, { value: 'break', label: 'Break' }, { value: 'truncate', label: 'Truncate' }]} />
                 </Field>

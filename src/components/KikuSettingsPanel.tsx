@@ -1,10 +1,11 @@
+import { bindConfigFields } from './boundConfigFields';
 import { useEffect, useState } from 'react';
 import type { OverlayConfig } from '../types/chat';
 import {
   KIKU_EDIT_TARGETS, getKikuResetPatch, getKikuTargetAvailability, getKikuTargetOffsets,
   getKikuTargetPatch, type KikuEditTarget,
 } from '../utils/kikuComposition';
-import { ButtonGrid, Field, InputColor, InputRange, InputText, RowToggle, Section, Select } from './ConfiguratorControls';
+import { ButtonGrid, Field, InputText, RowToggle, Section, Select } from './ConfiguratorControls';
 import { KikuLayerPanel } from './KikuLayerPanel';
 import { EventLabelControls, RepeatBadgeControls, TimestampControls } from './MessageMetaControls';
 import { QuickSettingsPanel, type QuickSettingsView } from './QuickSettingsPanel';
@@ -54,6 +55,7 @@ export function KikuSettingsPanel({
   selectedTarget = 'chat', onSelectTarget, onExit, onCopyUrl, onOpen, onExportJson, onImportJson,
 }: Props) {
   const [quickView, setQuickView] = useState<QuickSettingsView | null>(null);
+  const { rangeField, colorField } = bindConfigFields(config, onUpdate);
   const patch = (values: Partial<OverlayConfig>) => {
     if (onPatch) onPatch(values);
     else for (const [key, value] of Object.entries(values)) onUpdate(key as keyof OverlayConfig, value);
@@ -96,12 +98,8 @@ export function KikuSettingsPanel({
           ]} />
         </Field>
         <p className="kiku-canvas-readout">Холст OBS <strong>{config.previewCanvasWidth} × {config.previewCanvasHeight}</strong></p>
-        {config.kikuSceneMode === 'transparent' && <Field label="Прозрачность рамки">
-          <InputRange value={config.kikuFrameOpacity} onChange={value => onUpdate('kikuFrameOpacity', value)} min={20} max={100} unit="%" />
-        </Field>}
-        <Field label="Прозрачность оформления карточек" hint="текст отдельно">
-          <InputRange value={config.kikuDecorationOpacity} onChange={value => onUpdate('kikuDecorationOpacity', value)} min={20} max={100} unit="%" />
-        </Field>
+        {config.kikuSceneMode === 'transparent' && rangeField('kikuFrameOpacity', 'Прозрачность рамки', 20, 100, 1, '%')}
+        {rangeField('kikuDecorationOpacity', 'Прозрачность оформления карточек', 20, 100, 1, '%', 'текст отдельно')}
       </Section>
 
       <Section title="Композиция" id="kiku-section-composition">
@@ -127,8 +125,8 @@ export function KikuSettingsPanel({
             { value: 'bottom-left', label: 'Слева снизу' }, { value: 'bottom-right', label: 'Справа снизу' },
             { value: 'center-left', label: 'Слева по центру' }, { value: 'center-right', label: 'Справа по центру' },
           ]} /></Field>
-          <Field label="Отступ по горизонтали"><InputRange value={config.safeAreaX} onChange={value => onUpdate('safeAreaX', value)} min={0} max={80} unit="px" /></Field>
-          <Field label="Отступ по вертикали"><InputRange value={config.safeAreaY} onChange={value => onUpdate('safeAreaY', value)} min={0} max={80} unit="px" /></Field>
+          {rangeField('safeAreaX', 'Отступ по горизонтали', 0, 80, 1, 'px')}
+          {rangeField('safeAreaY', 'Отступ по вертикали', 0, 80, 1, 'px')}
         </>}
       </Section>
 
@@ -140,12 +138,12 @@ export function KikuSettingsPanel({
       </Section>
 
       <Section title="Текст и имя" id="kiku-section-text">
-        <Field label="Размер текста"><InputRange value={config.fontSize} onChange={value => onUpdate('fontSize', value)} min={10} max={18} step={0.5} unit="px" /></Field>
-        <Field label="Размер имени"><InputRange value={config.usernameFontSize} onChange={value => onUpdate('usernameFontSize', value)} min={6} max={18} step={0.25} unit="px" /></Field>
-        <Field label="Ширина плашки имени"><InputRange value={config.kikuNameplateWidth} onChange={value => onUpdate('kikuNameplateWidth', value)} min={60} max={180} unit="px" /></Field>
+        {rangeField('fontSize', 'Размер текста', 10, 18, 0.5, 'px')}
+        {rangeField('usernameFontSize', 'Размер имени', 6, 18, 0.25, 'px')}
+        {rangeField('kikuNameplateWidth', 'Ширина плашки имени', 60, 180, 1, 'px')}
         <div className="kiku-paired-fields">
-          <Field label="Цвет текста"><InputColor value={config.textColor} onChange={value => onUpdate('textColor', value)} /></Field>
-          <Field label="Цвет имени"><InputColor value={config.customUsernameColor} onChange={value => onUpdate('customUsernameColor', value)} /></Field>
+          {colorField('textColor', 'Цвет текста')}
+          {colorField('customUsernameColor', 'Цвет имени')}
         </div>
         <Field label="Выравнивание текста"><Select value={config.textAlign} onChange={value => onUpdate('textAlign', value)} options={[
           { value: 'left', label: 'Слева' }, { value: 'center', label: 'По центру' }, { value: 'right', label: 'Справа' },
@@ -157,8 +155,8 @@ export function KikuSettingsPanel({
 
       <Section title="Эмоуты">
         <RowToggle label="Показывать эмоуты" value={config.showEmotes} onChange={value => onUpdate('showEmotes', value)} />
-        <Field label="Размер эмоутов"><InputRange value={config.emoteSize} onChange={value => onUpdate('emoteSize', value)} min={14} max={24} unit="px" /></Field>
-        <Field label="Множитель emote-only" hint="сообщение из эмоутов, до 42 px"><InputRange value={config.emoteOnlyScale} onChange={value => onUpdate('emoteOnlyScale', value)} min={1} max={42 / config.emoteSize} step={0.05} /></Field>
+        {rangeField('emoteSize', 'Размер эмоутов', 14, 24, 1, 'px')}
+        {rangeField('emoteOnlyScale', 'Множитель emote-only', 1, 42 / config.emoteSize, 0.05, '', 'сообщение из эмоутов, до 42 px')}
         <p className="kiku-control-hint">Если изображение недоступно, остаётся название эмоута. Его можно безопасно включать и выключать.</p>
       </Section>
 
@@ -166,8 +164,8 @@ export function KikuSettingsPanel({
         <Field label="Направление"><Select value={config.direction} onChange={value => onUpdate('direction', value)} options={[
           { value: 'top-to-bottom', label: 'Сверху вниз' }, { value: 'bottom-to-top', label: 'Снизу вверх' },
         ]} /></Field>
-        <Field label="Макс. сообщений"><InputRange value={config.maxMessages} onChange={value => onUpdate('maxMessages', value)} min={3} max={50} /></Field>
-        <Field label="Скрывать через" hint="0 = никогда"><InputRange value={config.hideAfter} onChange={value => onUpdate('hideAfter', value)} min={0} max={120} unit="с" /></Field>
+        {rangeField('maxMessages', 'Макс. сообщений', 3, 50)}
+        {rangeField('hideAfter', 'Скрывать через', 0, 120, 1, 'с', '0 = никогда')}
         <RowToggle label="Показывать время" value={config.showTimestamp} onChange={value => onUpdate('showTimestamp', value)} />
         {config.showTimestamp && <TimestampControls config={config} onUpdate={onUpdate} />}
         <RowToggle label="Сжатие повторов" value={config.enableSpamCollapse} onChange={value => onUpdate('enableSpamCollapse', value)} />
@@ -177,12 +175,12 @@ export function KikuSettingsPanel({
       </Section>
 
       <Section title="Эффекты текста и карточки" id="kiku-section-effects">
-        <Field label="Сила свечения" hint="0 = выключено"><InputRange value={config.textGlowIntensity} onChange={value => onUpdate('textGlowIntensity', value)} min={0} max={3} step={0.1} /></Field>
-        <Field label="Прозрачность текста"><InputRange value={config.messageTextOpacity} onChange={value => onUpdate('messageTextOpacity', value)} min={20} max={100} unit="%" /></Field>
-        <Field label="Обводка текста"><InputRange value={config.messageTextStrokeWidth} onChange={value => onUpdate('messageTextStrokeWidth', value)} min={0} max={2} step={0.1} unit="px" /></Field>
-        <Field label="Цвет обводки"><InputColor value={config.messageTextStrokeColor} onChange={value => onUpdate('messageTextStrokeColor', value)} /></Field>
+        {rangeField('textGlowIntensity', 'Сила свечения', 0, 3, 0.1, '', '0 = выключено')}
+        {rangeField('messageTextOpacity', 'Прозрачность текста', 20, 100, 1, '%')}
+        {rangeField('messageTextStrokeWidth', 'Обводка текста', 0, 2, 0.1, 'px')}
+        {colorField('messageTextStrokeColor', 'Цвет обводки')}
         <RowToggle label="Градиент имени" value={config.nicknameGradient} onChange={value => onUpdate('nicknameGradient', value)} />
-        <Field label="Второй цвет имени"><InputColor value={config.usernameGradientEnd} onChange={value => onUpdate('usernameGradientEnd', value)} /></Field>
+        {colorField('usernameGradientEnd', 'Второй цвет имени')}
         <RowToggle label="Блик на карточках" value={config.enableShimmer} onChange={value => onUpdate('enableShimmer', value)} />
       </Section>
 
@@ -194,7 +192,7 @@ export function KikuSettingsPanel({
           { value: 'iconText', label: 'Значок и текст' }, { value: 'text', label: 'Только текст' }, { value: 'icon', label: 'Только значок' },
         ]} /></Field>
         <EventLabelControls config={config} onUpdate={onUpdate} />
-        <Field label="Время показа событий" hint="множитель"><InputRange value={config.eventDurationMultiplier} onChange={value => onUpdate('eventDurationMultiplier', value)} min={1} max={3} step={0.1} /></Field>
+        {rangeField('eventDurationMultiplier', 'Время показа событий', 1, 3, 0.1, '', 'множитель')}
       </Section>
 
       <Section title="Движение">
@@ -206,7 +204,7 @@ export function KikuSettingsPanel({
           { value: 'none', label: 'Нет' }, { value: 'fadeOut', label: 'Затухание' }, { value: 'slideOutLeft', label: 'Влево' },
           { value: 'slideOutRight', label: 'Вправо' }, { value: 'shrinkOut', label: 'Сжатие' },
         ]} /></Field>
-        <Field label="Длительность анимации"><InputRange value={config.animationSpeed} onChange={value => onUpdate('animationSpeed', value)} min={100} max={1000} step={20} unit="мс" /></Field>
+        {rangeField('animationSpeed', 'Длительность анимации', 100, 1000, 20, 'мс')}
         <RowToggle label="Уменьшить движение" value={config.reducedMotion} onChange={value => onUpdate('reducedMotion', value)} />
         <p className="kiku-control-hint">Уменьшение движения отключает декоративный блик и сводит анимации сообщений к минимуму.</p>
       </Section>
@@ -220,7 +218,7 @@ export function KikuSettingsPanel({
         <Field label="Текст замены ссылки"><InputText value={config.linkReplacement} onChange={value => onUpdate('linkReplacement', value)} /></Field>
         <RowToggle label="Подсвечивать упоминания" value={config.highlightMentions} onChange={value => onUpdate('highlightMentions', value)} />
         <Field label="Ник для упоминаний"><InputText value={config.streamerName} onChange={value => onUpdate('streamerName', value.toLowerCase().replace(/[^a-z0-9_]/gu, '').slice(0, 25))} placeholder="имя канала" /></Field>
-        <Field label="Цвет упоминания"><InputColor value={config.mentionColor} onChange={value => onUpdate('mentionColor', value)} /></Field>
+        {colorField('mentionColor', 'Цвет упоминания')}
       </Section>
 
       <Section title="Сохранение и OBS" id="kiku-section-export">

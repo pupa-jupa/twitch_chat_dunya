@@ -1,5 +1,7 @@
+import { bindConfigFields } from './boundConfigFields';
+import type { ColorKey } from '../utils/normalizeOverlayConfig';
 import type { OverlayConfig } from '../types/chat';
-import { Field, InputColor, InputRange, RowToggle, Section, Select } from './ConfiguratorControls';
+import { Field, InputColor, RowToggle, Section, Select } from './ConfiguratorControls';
 
 export type QuickSettingsView = 'palette' | 'effects';
 interface Props {
@@ -7,12 +9,6 @@ interface Props {
   config: OverlayConfig;
   onUpdate: (key: keyof OverlayConfig, value: OverlayConfig[keyof OverlayConfig]) => void;
 }
-type ColorKey = 'textColor' | 'customUsernameColor' | 'usernameGradientEnd' | 'usernamePillBg'
-  | 'messageBg' | 'messageGradientStart' | 'messageGradientEnd' | 'messageBorderColor'
-  | 'glowColor' | 'messageTextStrokeColor' | 'chatFrameBg' | 'chatFrameBorderColor'
-  | 'subHighlightColor' | 'modHighlightColor' | 'vipHighlightColor' | 'mentionColor'
-  | 'timestampColor' | 'repeatBadgeColor' | 'repeatBadgeBg' | 'eventLabelColor' | 'eventLabelBg'
-  | 'eventLabelBorderColor' | 'eventLabelTextStrokeColor' | 'eventLabelGlowColor';
 interface ColorEntry { key: ColorKey; label: string; normalOnly?: boolean }
 const COLOR_GROUPS: Array<{ title: string; fields: ColorEntry[] }> = [
   { title: 'Текст и имя', fields: [
@@ -45,14 +41,11 @@ const COLOR_GROUPS: Array<{ title: string; fields: ColorEntry[] }> = [
     { key: 'repeatBadgeBg', label: 'Подложка счётчика' },
   ] },
 ];
-type NumberKey = { [K in keyof OverlayConfig]: OverlayConfig[K] extends number ? K : never }[keyof OverlayConfig];
 
 /** Alternate views of the same configuration; the original category controls stay available. */
 export function QuickSettingsPanel({ view, config, onUpdate }: Props) {
   const isKiku = config.theme === 'kiku';
-  const number = (key: NumberKey, label: string, min: number, max: number, step = 1, unit = '') => (
-    <Field label={label}><InputRange value={config[key]} onChange={value => onUpdate(key, value)} min={min} max={max} step={step} unit={unit} /></Field>
-  );
+  const { rangeField: number } = bindConfigFields(config, onUpdate);
   return <div data-quick-settings={view}>
     <p className="px-4 py-3 text-[11px] leading-relaxed text-white/55">
       {view === 'palette' ? 'Все доступные цвета в одном месте. Эти же настройки остаются в исходных разделах. Цвета выключенных эффектов сохраняются до их включения.'
