@@ -99,9 +99,11 @@ export function getPreviewDisplayDimensions(
 function ConfiguratorDialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = dialogRef.current;
     dialog?.showModal();
+    // Focusing before showModal() cannot select a field in a closed dialog.
+    dialog?.querySelector<HTMLElement>('[data-dialog-initial-focus]')?.focus();
     return () => dialog?.close();
   }, []);
 
@@ -1551,7 +1553,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
       {transfer && (
         <ConfiguratorDialog title={transfer.title} onClose={() => { importReadVersionRef.current += 1; setTransfer(null); }}>
           <textarea
-            autoFocus
+            data-dialog-initial-focus
             aria-label={transfer.kind === 'import' ? 'JSON для импорта' : 'Текст для ручного копирования'}
             readOnly={transfer.kind === 'copy'}
             value={transferText}

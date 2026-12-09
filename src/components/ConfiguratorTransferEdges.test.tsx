@@ -171,4 +171,27 @@ describe('editor transfer ownership', () => {
     expect(field.selectionEnd).toBe(field.value.length);
     expect(new URL(field.value).searchParams.get('fontSize')).toBe('22');
   });
+
+  it.each(['copy', 'import'] as const)('focuses the %s textarea after the native dialog takes focus', async kind => {
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.open = true;
+        this.querySelector<HTMLButtonElement>('button')?.focus();
+      },
+    });
+    clipboard(undefined);
+    await mount();
+    if (kind === 'copy') await click('Копировать');
+    else {
+      await click('OBS');
+      await click('Import JSON');
+    }
+    const field = textarea();
+    expect(document.activeElement).toBe(field);
+    if (kind === 'copy') {
+      expect(field.value).toBe(obsInput().value);
+      expect([field.selectionStart, field.selectionEnd]).toEqual([0, field.value.length]);
+    }
+  });
 });
