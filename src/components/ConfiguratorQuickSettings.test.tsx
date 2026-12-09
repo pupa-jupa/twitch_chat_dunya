@@ -53,17 +53,20 @@ async function color(label: string, value: string) {
 function params() { return new URL(container.querySelector<HTMLInputElement>('[aria-label="URL для OBS Browser Source"]')!.value).searchParams; }
 
 describe('quick access to Kiku and shared settings', () => {
-  it('offers a direct Kiku entry from every ordinary tab and a visible route back after exiting', async () => {
-    await mount();
-    await click('OBS');
-    await click('Настройки Kiku');
-    expect(params().get('theme')).toBe('kiku');
-    expect(params().get('channel')).toBe('quick_test');
-    await click('Другие темы');
-    expect(params().get('theme')).toBe('dark');
-    await click('Настройки Kiku');
-    expect(container.querySelector('[aria-label="Настройки Kiku"]')).not.toBeNull();
-  });
+  it.each(['Старт', 'Стиль', 'Ассеты', 'Поведение', 'OBS', 'Все цвета', 'Эффекты и движение', 'Точная настройка и диагностика'])(
+    'restores the selected ordinary tab after a round-trip through Kiku: %s', async tab => {
+      await mount();
+      await click(tab);
+      await click('Настройки Kiku');
+      expect(params().get('theme')).toBe('kiku');
+      expect(container.querySelector('[aria-label="Настройки Kiku"]')).not.toBeNull();
+      await click('Другие темы');
+      expect(params().get('channel')).toBe('quick_test');
+      expect(params().get('theme')).toBe('dark');
+      const selected = [...container.querySelectorAll('aside button[aria-pressed="true"]')];
+      expect(selected.some(button => button.textContent?.trim() === tab)).toBe(true);
+    },
+  );
 
   it('collects colors from different categories and keeps existing controls in sync', async () => {
     await mount();

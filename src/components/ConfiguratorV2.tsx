@@ -300,6 +300,20 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
     else if (config[key] !== value) delayAssetUrl(key, config[key], value);
     update(key, value);
   };
+  const assetInputs = (key: PreviewAssetUrlKey, urlLabel: string, fileLabel: string) => <>
+    <Field label={urlLabel}>
+      <AssetUrlInput value={config[key]} onChange={(value, defer) => applyAssetUrl(key, value, defer)}
+        onCommit={() => flushAssetUrl(key)} placeholder="https://... или data:image/..." />
+    </Field>
+    <Field label={fileLabel}>
+      <AssetFileInput assetUrl={config[key]} onLoad={value => applyAssetUrl(key, value)} />
+    </Field>
+  </>;
+  const assetOffset = (kind: 'bubbleSkin' | 'messageDecoration' | 'chatFrameDecoration') => {
+    const x = `${kind}OffsetX` as const, y = `${kind}OffsetY` as const;
+    return <Field label="Offset"><OffsetReset x={config[x]} y={config[y]}
+      onReset={() => { update(x, 0); update(y, 0); }} /></Field>;
+  };
   const isKiku = config.theme === 'kiku';
   const kikuEditor = useMemo<KikuCompositionEditor>(() => ({
     enabled: isKiku && kikuEditing,
@@ -324,7 +338,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
   const quickTabs = allTabs.filter(tab => tab.quickAccess);
   const activeTabMeta = allTabs.find(tab => tab.id === activeTab) ?? getDefaultConfiguratorTab();
   const activeSections = new Set(activeTabMeta.sectionIds);
-  const has = (sectionId: string) => !isKiku && activeSections.has(sectionId);
+  const showStandardSection = (sectionId: string) => !isKiku && activeSections.has(sectionId);
 
   const applyTheme = useCallback((theme: OverlayConfig['theme']) => {
     setActiveRecipe(null);
@@ -783,7 +797,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
 
             {!isKiku && (activeTab === 'palette' || activeTab === 'effects') && <QuickSettingsPanel key={activeTab} view={activeTab} config={config} onUpdate={update} />}
 
-            {has('connection') && (
+            {showStandardSection('connection') && (
               <Section title="Подключение">
                 <Field label="Twitch канал" hint="без #">
                   <InputText
@@ -795,7 +809,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
               </Section>
             )}
 
-            {has('recipes') && (
+            {showStandardSection('recipes') && (
               <Section title="Готовые сочетания">
                 <ButtonGrid
                   value={activeRecipe}
@@ -806,7 +820,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
               </Section>
             )}
 
-            {has('scene') && !isKiku && (
+            {showStandardSection('scene') && (
               <Section title="Сцена">
                 <ButtonGrid
                   value={config.sceneProfile}
@@ -822,13 +836,13 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
               </Section>
             )}
 
-            {has('asset-pack') && !isKiku && (
+            {showStandardSection('asset-pack') && (
               <Section title="Asset pack">
                 <ButtonGrid value={config.visualAssetPack} onChange={applyVisualAssets} options={VISUAL_ASSET_PACK_OPTIONS} />
               </Section>
             )}
 
-            {has('theme') && (
+            {showStandardSection('theme') && (
               <Section title="Тема">
                 <ButtonGrid
                   value={config.theme}
@@ -839,7 +853,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
               </Section>
             )}
 
-            {has('message-preset') && !isKiku && (
+            {showStandardSection('message-preset') && (
               <Section title="Vibe и пресет пузыря">
                 <Field label="Vibe pack">
                   <ButtonGrid
@@ -874,7 +888,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
               </Section>
             )}
 
-            {has('bubble-background') && !isKiku && (
+            {showStandardSection('bubble-background') && (
               <Section title="Фон сообщения">
                 {selectField('bubbleBackgroundMode', 'Тип фона', [
                   { value: 'solid', label: 'Заливка' },
@@ -909,7 +923,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
               </Section>
             )}
 
-            {has('typography') && !isKiku && (
+            {showStandardSection('typography') && (
               <Section title="Текст и ник" defaultOpen={false}>
                 {selectField('fontFamily', 'Шрифт', [
                   { value: 'Inter', label: 'Inter' },
@@ -981,7 +995,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
               </Section>
             )}
 
-            {has('colors') && !isKiku && (
+            {showStandardSection('colors') && (
               <Section title="Цвета" defaultOpen={false}>
                 {colorField('textColor', 'Цвет текста')}
                 {selectField('usernameColor', 'Цвет имён', commonSelectChoices.usernameColor)}
@@ -1008,7 +1022,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
               </Section>
             )}
 
-            {has('bubble-frame') && !isKiku && (
+            {showStandardSection('bubble-frame') && (
               <Section title="Рамки" defaultOpen={false}>
                 {toggleField('messageBorderLeft', 'Акцент-рамка слева')}
                 {selectField('accentVariant', 'Тип акцента', [
@@ -1032,7 +1046,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
               </Section>
             )}
 
-            {has('roles') && !isKiku && (
+            {showStandardSection('roles') && (
               <Section title="Подсветка ролей" defaultOpen={false}>
                 {selectField('roleStyleIntensity', 'Интенсивность ролей', [
                   { value: 'off', label: 'Off' },
@@ -1049,51 +1063,27 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
               </Section>
             )}
 
-            {has('bubble-skin') && !isKiku && (
+            {showStandardSection('bubble-skin') && (
               <Section title="Bubble skin">
                 <Field label="Asset pack">
                   <ButtonGrid value={config.visualAssetPack} onChange={applyVisualAssets} options={VISUAL_ASSET_PACK_OPTIONS} />
                 </Field>
                 {selectField('bubbleSkinPreset', 'Bubble skin', BUBBLE_SKIN_OPTIONS)}
-                {config.bubbleSkinPreset === 'custom' && (
-                  <>
-                    <Field label="Custom bubble URL">
-                      <AssetUrlInput value={config.bubbleSkinCustomUrl} onChange={(value, defer) => applyAssetUrl('bubbleSkinCustomUrl', value, defer)} onCommit={() => flushAssetUrl('bubbleSkinCustomUrl')} placeholder="https://... или data:image/..." />
-                    </Field>
-                    <Field label="Upload bubble">
-                      <AssetFileInput assetUrl={config.bubbleSkinCustomUrl} onLoad={value => applyAssetUrl('bubbleSkinCustomUrl', value)} />
-                    </Field>
-                  </>
-                )}
+                {config.bubbleSkinPreset === 'custom' && assetInputs('bubbleSkinCustomUrl', 'Custom bubble URL', 'Upload bubble')}
                 {config.bubbleSkinPreset !== 'none' && (
                   <>
                     {rangeField('bubbleSkinOpacity', 'Прозрачность', 0, 100, 1, '%')}
                     {rangeField('bubbleSkinOutset', 'Outset', 0, 24, 1, 'px')}
-                    <Field label="Offset">
-                      <OffsetReset
-                        x={config.bubbleSkinOffsetX}
-                        y={config.bubbleSkinOffsetY}
-                        onReset={() => { update('bubbleSkinOffsetX', 0); update('bubbleSkinOffsetY', 0); }}
-                      />
-                    </Field>
+                    {assetOffset('bubbleSkin')}
                   </>
                 )}
               </Section>
             )}
 
-            {has('message-decoration') && !isKiku && (
+            {showStandardSection('message-decoration') && (
               <Section title="Message decoration" defaultOpen={false}>
                 {selectField('messageDecorationPreset', 'Decoration', MESSAGE_DECORATION_OPTIONS)}
-                {config.messageDecorationPreset === 'custom' && (
-                  <>
-                    <Field label="Custom asset URL">
-                      <AssetUrlInput value={config.messageDecorationCustomUrl} onChange={(value, defer) => applyAssetUrl('messageDecorationCustomUrl', value, defer)} onCommit={() => flushAssetUrl('messageDecorationCustomUrl')} placeholder="https://... или data:image/..." />
-                    </Field>
-                    <Field label="Upload asset">
-                      <AssetFileInput assetUrl={config.messageDecorationCustomUrl} onLoad={value => applyAssetUrl('messageDecorationCustomUrl', value)} />
-                    </Field>
-                  </>
-                )}
+                {config.messageDecorationPreset === 'custom' && assetInputs('messageDecorationCustomUrl', 'Custom asset URL', 'Upload asset')}
                 {config.messageDecorationPreset !== 'none' && (
                   <>
                     {selectField('messageDecorationPosition', 'Позиция', [
@@ -1104,13 +1094,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
                       { value: 'bottom-left', label: 'Bottom left' },
                       { value: 'bottom-right', label: 'Bottom right' },
                     ])}
-                    <Field label="Offset">
-                      <OffsetReset
-                        x={config.messageDecorationOffsetX}
-                        y={config.messageDecorationOffsetY}
-                        onReset={() => { update('messageDecorationOffsetX', 0); update('messageDecorationOffsetY', 0); }}
-                      />
-                    </Field>
+                    {assetOffset('messageDecoration')}
                     {rangeField('messageDecorationSize', 'Размер', 24, 120, 1, 'px')}
                     {rangeField('messageDecorationOpacity', 'Прозрачность', 0, 100, 1, '%')}
                   </>
@@ -1118,19 +1102,10 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
               </Section>
             )}
 
-            {has('frame-decoration') && !isKiku && (
+            {showStandardSection('frame-decoration') && (
               <Section title="Frame decoration" defaultOpen={false}>
                 {selectField('chatFrameDecorationPreset', 'Decoration', CHAT_FRAME_DECORATION_OPTIONS)}
-                {config.chatFrameDecorationPreset === 'custom' && (
-                  <>
-                    <Field label="Custom frame URL">
-                      <AssetUrlInput value={config.chatFrameDecorationCustomUrl} onChange={(value, defer) => applyAssetUrl('chatFrameDecorationCustomUrl', value, defer)} onCommit={() => flushAssetUrl('chatFrameDecorationCustomUrl')} placeholder="https://... или data:image/..." />
-                    </Field>
-                    <Field label="Upload frame">
-                      <AssetFileInput assetUrl={config.chatFrameDecorationCustomUrl} onLoad={value => applyAssetUrl('chatFrameDecorationCustomUrl', value)} />
-                    </Field>
-                  </>
-                )}
+                {config.chatFrameDecorationPreset === 'custom' && assetInputs('chatFrameDecorationCustomUrl', 'Custom frame URL', 'Upload frame')}
                 {config.chatFrameDecorationPreset !== 'none' && (
                   <>
                     {selectField('chatFrameDecorationPosition', 'Позиция', [
@@ -1141,13 +1116,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
                       { value: 'center-left', label: 'Center left' },
                       { value: 'center-right', label: 'Center right' },
                     ])}
-                    <Field label="Offset">
-                      <OffsetReset
-                        x={config.chatFrameDecorationOffsetX}
-                        y={config.chatFrameDecorationOffsetY}
-                        onReset={() => { update('chatFrameDecorationOffsetX', 0); update('chatFrameDecorationOffsetY', 0); }}
-                      />
-                    </Field>
+                    {assetOffset('chatFrameDecoration')}
                     {rangeField('chatFrameDecorationSize', 'Размер', 60, 260, 1, 'px')}
                     {rangeField('chatFrameDecorationOpacity', 'Прозрачность', 0, 100, 1, '%')}
                   </>
@@ -1155,7 +1124,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
               </Section>
             )}
 
-            {has('events') && !isKiku && (
+            {showStandardSection('events') && (
               <Section title="События">
                 {selectField('eventCardTemplate', 'Шаблон события', [{ value: 'compact', label: 'Compact' }, { value: 'banner', label: 'Banner' }, { value: 'hero', label: 'Hero' }])}
                 {selectField('eventLabelMode', 'Event label', [{ value: 'iconText', label: 'Icon + text' }, { value: 'text', label: 'Text only' }, { value: 'icon', label: 'Icon only' }])}
@@ -1172,25 +1141,19 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
               </Section>
             )}
 
-            {has('motion') && (
+            {showStandardSection('motion') && (
               <Section title="Анимации" defaultOpen={false}>
-                {!isKiku && (
-                  <>
-                    {selectField('motionPreset', 'Motion preset', commonSelectChoices.motionPreset)}
-                    {selectField('revealSequence', 'Reveal sequence', commonSelectChoices.revealSequence)}
-                  </>
-                )}
+                {selectField('motionPreset', 'Motion preset', commonSelectChoices.motionPreset)}
+                {selectField('revealSequence', 'Reveal sequence', commonSelectChoices.revealSequence)}
                 {selectField('animationIn', 'Появление', [{ value: 'none', label: 'Нет' }, { value: 'fadeIn', label: 'Fade' }, { value: 'slideLeft', label: 'Slide left' }, { value: 'slideRight', label: 'Slide right' }, { value: 'slideUp', label: 'Slide up' }, { value: 'popIn', label: 'Pop' }, { value: 'bounceIn', label: 'Bounce' }])}
                 {selectField('animationOut', 'Исчезновение', [{ value: 'none', label: 'Нет' }, { value: 'fadeOut', label: 'Fade' }, { value: 'slideOutLeft', label: 'Left' }, { value: 'slideOutRight', label: 'Right' }, { value: 'shrinkOut', label: 'Shrink' }])}
                 {rangeField('animationSpeed', 'Скорость', 100, 1000, 20, 'мс')}
-                {!isKiku && (
-                  selectField('particleMode', 'Частицы', commonSelectChoices.particleMode)
-                )}
+                {selectField('particleMode', 'Частицы', commonSelectChoices.particleMode)}
                 {toggleField('reducedMotion', 'Reduced motion')}
               </Section>
             )}
 
-            {has('filters') && (
+            {showStandardSection('filters') && (
               <Section title="Фильтры" defaultOpen={false}>
                 {toggleField('enableSpamCollapse', 'Сжатие спама эмоутов')}
                 {config.enableSpamCollapse && <RepeatBadgeControls config={config} onUpdate={update} />}
@@ -1214,52 +1177,36 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
               </Section>
             )}
 
-            {has('badges-emotes') && (
+            {showStandardSection('badges-emotes') && (
               <Section title="Эмоуты и бейджи" defaultOpen={false}>
                 {toggleField('showEmotes', 'Показывать эмоуты')}
                 {config.showEmotes && rangeField('emoteSize', 'Размер эмоутов', 16, 56, 1, 'px')}
                 {rangeField('emoteOnlyScale', 'Множитель emote-only', 1, 3, 0.1)}
-                {!isKiku && (
-                  <>
-                    {toggleField('showBadges', 'Показывать бейджи')}
-                    {selectField('badgeStyle', 'Стиль бейджей', [{ value: 'native', label: 'Native' }, { value: 'mono', label: 'Mono' }, { value: 'hidden', label: 'Hidden' }, { value: 'grouped', label: 'Grouped' }])}
-                    {selectField('badgePosition', 'Позиция бейджей', [{ value: 'beforeName', label: 'Перед именем' }, { value: 'aboveName', label: 'Над именем' }, { value: 'right', label: 'Справа' }])}
-                    {config.showBadges && rangeField('badgeSize', 'Размер бейджей', 12, 28, 1, 'px')}
-                    {rangeField('badgeOpacity', 'Прозрачность бейджей', 20, 100, 1, '%')}
-                  </>
-                )}
+                {toggleField('showBadges', 'Показывать бейджи')}
+                {selectField('badgeStyle', 'Стиль бейджей', [{ value: 'native', label: 'Native' }, { value: 'mono', label: 'Mono' }, { value: 'hidden', label: 'Hidden' }, { value: 'grouped', label: 'Grouped' }])}
+                {selectField('badgePosition', 'Позиция бейджей', [{ value: 'beforeName', label: 'Перед именем' }, { value: 'aboveName', label: 'Над именем' }, { value: 'right', label: 'Справа' }])}
+                {config.showBadges && rangeField('badgeSize', 'Размер бейджей', 12, 28, 1, 'px')}
+                {rangeField('badgeOpacity', 'Прозрачность бейджей', 20, 100, 1, '%')}
               </Section>
             )}
 
-            {has('layout') && (
+            {showStandardSection('layout') && (
               <Section title="Компоновка">
-                {!isKiku && (
-                  <>
-                    {selectField('layoutTemplate', 'Шаблон', [{ value: 'classicBubble', label: 'Classic Bubble' }, { value: 'streamerCard', label: 'Streamer Card' }, { value: 'compactLine', label: 'Compact Line' }, { value: 'eventFirst', label: 'Event First' }, { value: 'bentoPriority', label: 'Bento Priority' }, { value: 'smsBubble', label: 'SMS Bubble' }])}
-                    {selectField('density', 'Плотность', [{ value: 'compact', label: 'Compact' }, { value: 'normal', label: 'Normal' }, { value: 'relaxed', label: 'Relaxed' }])}
-                    {selectField('layoutStyle', 'Стиль разметки', [{ value: 'vertical', label: 'Вертикальный' }, { value: 'inline', label: 'Inline' }, { value: 'bento', label: 'Bento' }])}
-                  </>
-                )}
+                {selectField('layoutTemplate', 'Шаблон', [{ value: 'classicBubble', label: 'Classic Bubble' }, { value: 'streamerCard', label: 'Streamer Card' }, { value: 'compactLine', label: 'Compact Line' }, { value: 'eventFirst', label: 'Event First' }, { value: 'bentoPriority', label: 'Bento Priority' }, { value: 'smsBubble', label: 'SMS Bubble' }])}
+                {selectField('density', 'Плотность', [{ value: 'compact', label: 'Compact' }, { value: 'normal', label: 'Normal' }, { value: 'relaxed', label: 'Relaxed' }])}
+                {selectField('layoutStyle', 'Стиль разметки', [{ value: 'vertical', label: 'Вертикальный' }, { value: 'inline', label: 'Inline' }, { value: 'bento', label: 'Bento' }])}
                 {selectField('direction', 'Направление', [{ value: 'bottom-to-top', label: 'Снизу вверх' }, { value: 'top-to-bottom', label: 'Сверху вниз' }])}
                 {rangeField('maxMessages', 'Макс. сообщений', 3, 50)}
                 {rangeField('hideAfter', 'Скрывать через', 0, 120, 1, 'с', '0 = никогда')}
-                {(!isKiku || config.kikuSceneMode === 'transparent') && (
-                  <>
-                    {selectField('chatAnchor', 'Якорь', [{ value: 'bottom-left', label: 'Bottom left' }, { value: 'bottom-right', label: 'Bottom right' }, { value: 'top-left', label: 'Top left' }, { value: 'top-right', label: 'Top right' }, { value: 'center-left', label: 'Center left' }, { value: 'center-right', label: 'Center right' }])}
-                    {rangeField('safeAreaX', 'Safe area X', 0, 80, 1, 'px')}
-                    {rangeField('safeAreaY', 'Safe area Y', 0, 80, 1, 'px')}
-                  </>
-                )}
-                {!isKiku && (
-                  <>
-                    {rangeField('previewCanvasWidth', 'Preview width', 240, 2000, 20, 'px')}
-                    {rangeField('previewCanvasHeight', 'Preview height', 160, 1200, 20, 'px')}
-                  </>
-                )}
+                {selectField('chatAnchor', 'Якорь', [{ value: 'bottom-left', label: 'Bottom left' }, { value: 'bottom-right', label: 'Bottom right' }, { value: 'top-left', label: 'Top left' }, { value: 'top-right', label: 'Top right' }, { value: 'center-left', label: 'Center left' }, { value: 'center-right', label: 'Center right' }])}
+                {rangeField('safeAreaX', 'Safe area X', 0, 80, 1, 'px')}
+                {rangeField('safeAreaY', 'Safe area Y', 0, 80, 1, 'px')}
+                {rangeField('previewCanvasWidth', 'Preview width', 240, 2000, 20, 'px')}
+                {rangeField('previewCanvasHeight', 'Preview height', 160, 1200, 20, 'px')}
               </Section>
             )}
 
-            {has('chat-frame') && !isKiku && (
+            {showStandardSection('chat-frame') && (
               <Section title="Контейнер чата" defaultOpen={false}>
                 {selectField('chatFrameStyle', 'Frame style', [{ value: 'none', label: 'None' }, { value: 'subtle', label: 'Subtle' }, { value: 'glass', label: 'Glass' }, { value: 'solid', label: 'Solid' }])}
                 {colorField('chatFrameBg', 'Frame background')}
@@ -1270,7 +1217,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
               </Section>
             )}
 
-            {has('readability') && (
+            {showStandardSection('readability') && (
               <Section title="Читаемость" defaultOpen={false}>
                 {selectField('readabilityMode', 'Readability mode', [{ value: 'off', label: 'Off' }, { value: 'safe', label: 'OBS Safe' }, { value: 'highContrast', label: 'High contrast' }])}
                 {toggleField('contrastGuard', 'Contrast guard')}
@@ -1279,7 +1226,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
               </Section>
             )}
 
-            {has('export') && (
+            {showStandardSection('export') && (
               <Section title="Экспорт">
                 <div className="grid grid-cols-2 gap-2">
                   <button type="button" onClick={copyUrl} className="rounded-md bg-violet-600 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-500">Copy URL</button>
@@ -1299,7 +1246,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
               </Section>
             )}
 
-            {has('diagnostics') && (
+            {showStandardSection('diagnostics') && (
               <Section title="Diagnostics">
                 {toggleField('showDiagnostics', 'Показывать diagnostics')}
                 <div className="grid grid-cols-2 gap-2">
