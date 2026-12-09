@@ -16,7 +16,8 @@ describe('animation CPU limits', () => {
 
     expect(legendary).toMatch(/animation:[^;]+\s3;/u);
     expect(legendaryBorder).toMatch(/animation:[^;]+\s3;/u);
-    expect(platinum).toMatch(/animation:[^;]+\s3\s*!important;/u);
+    // Three finite iterations; the accessibility opt-out must be able to win.
+    expect(platinum).toMatch(/animation:\s*bitsShimmer 2s ease-in-out 3;/u);
     expect(`${legendary}${legendaryBorder}${platinum}`).not.toContain('infinite');
   });
 

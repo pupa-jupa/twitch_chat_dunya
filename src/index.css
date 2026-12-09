@@ -743,7 +743,7 @@ select {
 
 .bits-platinum {
   border-left: 4px solid rgba(0,210,255,0.95) !important;
-  animation: bitsShimmer 2s ease-in-out 3 !important;
+  animation: bitsShimmer 2s ease-in-out 3;
   background: var(--message-card-bg, linear-gradient(
     rgba(0,16,28,0.96),
     rgba(0,16,28,0.96)
