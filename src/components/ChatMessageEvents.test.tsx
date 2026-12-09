@@ -169,6 +169,20 @@ describe('badge image fallbacks', () => {
     expect(container.textContent).toContain('Viewer');
   });
 
+  it('restores a loaded replacement badge in the same message slot after an image error', async () => {
+    await render({ badges: [{ type: 'vip', version: '1' }] });
+    const badge = container.querySelector<HTMLImageElement>('img[alt="vip"]')!;
+    await act(async () => badge.dispatchEvent(new Event('error')));
+    expect(badge.style.display).toBe('none');
+    await render({ badges: [{ type: 'moderator', version: '1' }] });
+    const next = container.querySelector<HTMLImageElement>('img[alt="moderator"]')!;
+    expect(next).toBe(badge);
+    await act(async () => next.dispatchEvent(new Event('load')));
+    expect(next.style.display).toBe('');
+    expect(next.title).toBe('moderator');
+    expect(container.textContent).toContain('Thanks for the stream');
+  });
+
   it('hides a badge whose CDN request fails while preserving the donor and event', async () => {
     await render({ systemEvent: 'sub', badges: [{ type: 'subscriber', version: '1' }] });
     const badge = container.querySelector<HTMLImageElement>('img[alt="subscriber"]')!;

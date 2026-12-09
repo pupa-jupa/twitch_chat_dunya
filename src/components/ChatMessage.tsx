@@ -1,7 +1,7 @@
 import { formatChatTimestamp } from '../utils/chatTimestamp';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChatMessage as IChatMessage, OverlayConfig } from '../types/chat';
-import { getBubbleSkinStyle, getBubbleSkinUrl, getMessageDecorationStyle, getMessageDecorationUrl } from '../utils/chatSkinAssets';
+import { getBubbleSkinStyle, getMessageDecorationStyle, getMessageDecorationUrl } from '../utils/chatSkinAssets';
 import { resolveBackgroundImageLayer, resolveMessageStyle } from '../utils/messageStyleEngine';
 import { getMessageDisplayFlags, getRoleAccentColor, sanitizeMessageText } from '../utils/overlayConfigTools';
 import { BunnyEarsSvg } from './BunnyEars';
@@ -48,7 +48,8 @@ function BadgeIcon({ type, size = 18 }: { type: string; version?: string; size?:
       title={type}
       className="inline-block align-middle flex-shrink-0"
       style={{ width: size, height: size, marginRight: 3 }}
-      onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+      onError={(e) => { e.currentTarget.style.display = 'none'; }}
+      onLoad={(e) => { if (e.currentTarget.style.display === 'none') e.currentTarget.style.removeProperty('display'); }}
     />
   );
 }
@@ -174,52 +175,6 @@ function sliceMessageEmotes(
       .map(position => ({ start: position.start - start, end: position.end - start }));
     return positions.length > 0 ? [{ ...emote, positions }] : [];
   });
-}
-
-function BubbleSkinLayer({
-  url,
-  style,
-  isCustom,
-  onPointerDown,
-  onLostPointerCapture,
-}: {
-  url: string | null;
-  style: React.CSSProperties;
-  isCustom: boolean;
-  onPointerDown?: (e: React.PointerEvent<HTMLElement>) => void;
-  onLostPointerCapture?: (e: React.PointerEvent<HTMLElement>) => void;
-}) {
-  const interactionStyle: React.CSSProperties = onPointerDown ? { pointerEvents: 'auto', cursor: 'grab' } : {};
-
-  if (url && !isCustom) {
-    return (
-      <img
-        src={url}
-        alt=""
-        aria-hidden="true"
-        className="message-bubble-skin"
-        style={{
-          ...style,
-          ...interactionStyle,
-        }}
-        onPointerDown={onPointerDown as React.PointerEventHandler<HTMLImageElement> | undefined}
-        onLostPointerCapture={onLostPointerCapture as React.PointerEventHandler<HTMLImageElement> | undefined}
-      />
-    );
-  }
-
-  return (
-    <div
-      aria-hidden="true"
-      className={`message-bubble-skin${isCustom ? ' message-bubble-skin-frame' : ' message-bubble-skin-css'}`}
-      style={{
-        ...style,
-        ...interactionStyle,
-      }}
-      onPointerDown={onPointerDown}
-      onLostPointerCapture={onLostPointerCapture}
-    />
-  );
 }
 
 function getBitsTier(amount: number): { cls: string; label: string; color: string; icon: string } {
@@ -681,7 +636,6 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
       : styleResolution.usernameStyle;
     if (styleResolution.bubbleClassName) bubbleClass += ` ${styleResolution.bubbleClassName}`;
     const messageDecorationUrl = getMessageDecorationUrl(config);
-    const bubbleSkinUrl = getBubbleSkinUrl(config);
     const bubbleSkinStyle = config.bubbleSkinPreset !== 'none'
       ? getBubbleSkinStyle(config, isSmsRight)
       : null;
@@ -747,10 +701,10 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
       />
     );
     const skinNode = bubbleSkinStyle && (
-      <BubbleSkinLayer
-        url={bubbleSkinUrl}
-        style={bubbleSkinStyle}
-        isCustom={isCustomBubbleSkin}
+      <div
+        aria-hidden="true"
+        className={`message-bubble-skin ${isCustomBubbleSkin ? 'message-bubble-skin-frame' : 'message-bubble-skin-css'}`}
+        style={onUpdateConfig ? { ...bubbleSkinStyle, pointerEvents: 'auto', cursor: 'grab' } : bubbleSkinStyle}
         onPointerDown={onUpdateConfig ? handleBubbleSkinPointerDown : undefined}
         onLostPointerCapture={onUpdateConfig ? stopDragSession : undefined}
       />

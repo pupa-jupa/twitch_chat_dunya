@@ -185,6 +185,7 @@ describe('SMS and broadcast decoration content', () => {
     });
     const frame = element('.message-bubble-skin');
     const decoration = element<HTMLImageElement>('.message-decoration-asset');
+    expect(frame.tagName).toBe('DIV');
     expect(frame.classList.contains(skinClass)).toBe(true);
     expect(frame.style.opacity).toBe('0.45');
     if (skin === 'custom') expect(frame.style.backgroundImage).toBe('url("https://example.com/frame.png")');
