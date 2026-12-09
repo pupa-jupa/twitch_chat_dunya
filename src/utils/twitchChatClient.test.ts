@@ -73,6 +73,23 @@ describe('Twitch chat session', () => {
     client.dispose();
   });
 
+  it('preserves replay order across a long quiet tail, refreshed tombstone and explicit reset', () => {
+    const { client, sockets } = setup({ hideCommands: true });
+    const input = sockets[0];
+    input.receive(Array.from({ length: 4002 }, (_, i) => privmsg(String(i), '!hidden')).join('\r\n'));
+    // IDs 2002..4001 remain; refreshing the oldest protects it past the next eviction.
+    input.receive('@target-msg-id=2002 :srv CLEARMSG #test :removed');
+    input.receive(privmsg('4002', '!hidden'));
+    input.receive([privmsg('2002'), privmsg('2003'), privmsg('4002')].join('\r\n'));
+    expect(client.getSnapshot().messages.map(m => m.id)).toEqual(['2003']);
+    client.disconnect();
+    client.connect();
+    sockets[1].open();
+    sockets[1].receive(privmsg('2002'));
+    expect(client.getSnapshot().messages.map(m => m.id)).toEqual(['2002']);
+    client.dispose();
+  });
+
   it('deduplicates a retained ID even when hidden traffic ages it out of the replay window', () => {
     const onMessage = vi.fn();
     const { client, sockets } = setup({ hideCommands: true, onMessage });

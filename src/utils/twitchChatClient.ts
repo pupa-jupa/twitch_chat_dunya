@@ -50,6 +50,8 @@ export function createTwitchChatClient(
   let pongTimer: ReturnType<typeof setTimeout> | null = null;
   let pingTimer: ReturnType<typeof setInterval> | null = null;
   const seenIds = new Set<string>();
+  let oldest: SetIterator<string> | undefined;
+  const resetSeen = () => { oldest = undefined; seenIds.clear(); };
   const clears = createModerationHistory(MAX_SEEN_IDS);
   const retainedIds = new Map<string, number>();
 
@@ -79,9 +81,12 @@ export function createTwitchChatClient(
   };
   const remember = (id: string) => {
     seenIds.add(id);
-    if (seenIds.size > MAX_SEEN_IDS) seenIds.delete(seenIds.values().next().value!);
+    // Only advance on overflow: every yielded ID is deleted before the next call.
+    if (seenIds.size > MAX_SEEN_IDS) seenIds.delete((oldest ??= seenIds.values()).next().value!);
   };
   const rememberRemoved = (id: string) => {
+    // A deletion may refresh the same ID many times without any overflow.
+    oldest = undefined;
     seenIds.delete(id);
     remember(id);
   };
@@ -242,7 +247,7 @@ export function createTwitchChatClient(
     clearRetry();
     closeSocket();
     retryAttempt = 0;
-    seenIds.clear();
+    resetSeen();
     clears.reset();
     wanted = Boolean(channel);
     replaceHistory([]);
@@ -254,7 +259,7 @@ export function createTwitchChatClient(
     wanted = false;
     clearRetry();
     closeSocket();
-    seenIds.clear();
+    resetSeen();
     clears.reset();
     replaceHistory([]);
     snapshot = { ...snapshot, status: 'disconnected' };
