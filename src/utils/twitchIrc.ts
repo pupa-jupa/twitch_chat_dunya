@@ -53,6 +53,13 @@ export function parseEmotes(value: string, length: number): EmoteData[] {
   });
 }
 
+/** Only a positive, integer, decimal UNIX millisecond tag can order server events. */
+export function readServerTime(value: string | undefined): number | undefined {
+  if (!value || !/^\d+$/u.test(value)) return undefined;
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n > 0 ? n : undefined;
+}
+
 export function toChatMessage(parsed: IRCMessage, now: number, fallbackId: string): ChatMessage | null {
   if (parsed.command !== 'PRIVMSG' && parsed.command !== 'USERNOTICE') return null;
   const { tags, params, prefix, command } = parsed;
@@ -67,13 +74,14 @@ export function toChatMessage(parsed: IRCMessage, now: number, fallbackId: strin
     const [type, version = '1'] = value.split('/');
     return { type, version };
   });
-  const serverTime = Number(tags['tmi-sent-ts']);
+  const serverTime = readServerTime(tags['tmi-sent-ts']);
   const bits = positiveNumber(tags.bits);
   const plan = tags['msg-param-sub-plan'];
   const emotes = tags.emotes ? parseEmotes(tags.emotes, [...message].length) : [];
   return { id: tags.id || fallbackId, username, displayName: tags['display-name'] || username,
     color: tags.color || defaultColor(username), message, badges, emotes,
-    timestamp: Number.isFinite(serverTime) && serverTime > 0 ? serverTime : now,
+    timestamp: serverTime ?? now, serverTimed: serverTime === undefined ? undefined : true,
+    userId: tags['user-id'] || undefined,
     isSubscriber: badges.some(b => b.type === 'subscriber') || tags.subscriber === '1',
     isMod: badges.some(b => b.type === 'moderator') || tags.mod === '1', isVip: badges.some(b => b.type === 'vip'),
     isBroadcaster: badges.some(b => b.type === 'broadcaster'), isAction,

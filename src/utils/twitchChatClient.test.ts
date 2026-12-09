@@ -431,3 +431,69 @@ describe('Twitch chat session', () => {
     client.dispose();
   });
 });
+
+describe('time and identity of IRC moderation', () => {
+  const msg = (id: string, ts?: string, login = 'alice', uid = '101') =>
+    `@id=${id};user-id=${uid}${ts === undefined ? '' : ';tmi-sent-ts=' + ts} :${login}!u@host PRIVMSG #test :hello`;
+  const clear = (ts?: string, target = '', uid = '') =>
+    `@room-id=1;target-user-id=${uid}${ts === undefined ? '' : ';tmi-sent-ts=' + ts} :tmi.twitch.tv CLEARCHAT #test${target ? ' :' + target : ''}`;
+
+  it('gives the same surviving IDs for all 24 permutations without sorting unaffected rows', () => {
+    // Include a tie: clear at T wins because IRC supplies no sub-millisecond sequence.
+    const messages = [msg('old', '99'), msg('same', '100'), msg('new', '101')];
+    for (const a of [0, 1, 2, 3]) for (const b of [0, 1, 2, 3]) for (const c of [0, 1, 2, 3]) {
+      const order = [a, b, c];
+      if (new Set(order).size !== 3) continue;
+      order.push([0, 1, 2, 3].find(n => !order.includes(n))!);
+      const { client, sockets } = setup();
+      sockets[0].receive(order.map(i => [...messages, clear('100')][i]).join('\r\n'));
+      expect(client.getSnapshot().messages.map(m => m.id), String(order)).toEqual(['new']);
+      client.dispose();
+    }
+  });
+
+  it('does not apply an already-observed or regressing clear to a later undated delivery', () => {
+    const { client, sockets } = setup();
+    sockets[0].receive([clear('90'), msg('untimed'), clear('90'), clear('89'), msg('past', '89')].join('\r\n'));
+    expect(client.getSnapshot().messages.map(m => m.id)).toEqual(['untimed']);
+    client.dispose();
+  });
+
+  it.each(['', 'junk', '1.5', '-1', '0', '1e15', '9007199254740992'])('never orders moderation using an invalid server tag %j or a local clock', invalid => {
+    const { client, sockets } = setup();
+    sockets[0].receive([msg('old', '900'), clear(invalid), msg('missing'), msg('also-old', '1'), clear('300'), msg('undated', invalid), msg('new', '310')].join('\r\n'));
+    expect(client.getSnapshot().messages.map(m => m.id)).toEqual(['undated', 'new']);
+    client.dispose();
+  });
+
+  it('uses stable author IDs across renames and keeps other owners of reused logins', () => {
+    const { client, sockets } = setup();
+    sockets[0].receive([msg('alias', '2', 'previous'), msg('other', '2', 'current', '202'), clear('6', 'current', '101'),
+      msg('late', '3', 'another'), msg('late-untagged', '3', 'current', ''), msg('later-untagged', '8', 'current', '')].join('\r\n'));
+    expect(client.getSnapshot().messages.map(m => m.id)).toEqual(['other', 'later-untagged']);
+    client.dispose();
+  });
+
+  it('survives automatic reconnect only in the same subscription and keeps ordinary callback order', () => {
+    const delivered: string[] = [];
+    const { client, sockets } = setup({ onMessage: m => delivered.push(m.id) });
+    sockets[0].receive([clear('100', 'alice', '101'), msg('old', '90'), msg('b', '400', 'bob', '202'), msg('a', '200')].join('\r\n'));
+    sockets[0].close(); vi.advanceTimersByTime(1000); sockets[1].open();
+    sockets[1].receive([msg('replay-old', '80'), msg('post', '102')].join('\r\n'));
+    client.updateOptions({ channel: 'second', onMessage: m => delivered.push(m.id) });
+    sockets[2].open(); sockets[2].receive(msg('other-room', '30').replace('#test', '#second'));
+    expect(delivered).toEqual(['b', 'a', 'post', 'other-room']);
+    expect(client.getSnapshot().messages.map(m => m.id)).toEqual(['other-room']);
+    client.dispose();
+  });
+
+  it('caps actor bookkeeping independently of room clears and exact message tombstones', () => {
+    const { client, sockets } = setup();
+    sockets[0].receive([clear('8'), '@target-msg-id=deleted :tmi.twitch.tv CLEARMSG #test :x'].join('\r\n'));
+    for (let n = 0; n < 2200; n++) sockets[0].receive(clear('20', 'user' + n, String(n + 1)));
+    sockets[0].receive([msg('too-old', '7', 'user0', '1'), msg('aged-out', '11', 'user0', '1'),
+      msg('still-retained', '11', 'user2199', '2200'), msg('deleted', '30', 'other', '9999')].join('\r\n'));
+    expect(client.getSnapshot().messages.map(m => m.id)).toEqual(['aged-out']);
+    client.dispose();
+  });
+});

@@ -1,5 +1,6 @@
 import { BOTS, type ChatMessage } from '../types/chat';
-import { parseIRCLine, toChatMessage } from './twitchIrc';
+import { createModerationHistory } from './twitchModeration';
+import { parseIRCLine, readServerTime, toChatMessage } from './twitchIrc';
 
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
 export type TwitchSocket = Pick<WebSocket, 'readyState' | 'send' | 'close' | 'onopen' | 'onmessage' | 'onerror' | 'onclose'>;
@@ -49,6 +50,7 @@ export function createTwitchChatClient(
   let pongTimer: ReturnType<typeof setTimeout> | null = null;
   let pingTimer: ReturnType<typeof setInterval> | null = null;
   const seenIds = new Set<string>();
+  const clears = createModerationHistory(MAX_SEEN_IDS);
   const retainedIds = new Map<string, number>();
 
   const notify = () => {
@@ -186,14 +188,15 @@ export function createTwitchChatClient(
         }
         if (command === 'CLEARCHAT') {
           const target = params[1]?.toLowerCase();
-          const previous = snapshot.messages;
-          if (previous.length > 0 && (!target || previous.some(message => message.username === target))) {
-            const remaining: ChatMessage[] = [];
-            for (const message of previous) {
-              if (!target || message.username === target) rememberRemoved(message.id);
-              else remaining.push(message);
-            }
-            replaceHistory(remaining);
+          const remove = clears.onClear(target, tags['target-user-id'], readServerTime(tags['tmi-sent-ts']));
+          if (remove) {
+            const previous = snapshot.messages;
+            const remaining = previous.filter(message => {
+              if (!remove(message)) return true;
+              rememberRemoved(message.id);
+              return false;
+            });
+            if (remaining.length !== previous.length) replaceHistory(remaining);
           }
           continue;
         }
@@ -215,6 +218,7 @@ export function createTwitchChatClient(
         remember(message.id);
         if (options.hideBots && BOTS.includes(message.username)) continue;
         if (options.hideCommands && message.message.startsWith('!')) continue;
+        if (clears.rejects(message)) continue;
         appendMessage(message);
         options.onMessage?.(message);
       }
@@ -239,6 +243,7 @@ export function createTwitchChatClient(
     closeSocket();
     retryAttempt = 0;
     seenIds.clear();
+    clears.reset();
     wanted = Boolean(channel);
     replaceHistory([]);
     snapshot = { ...snapshot, status: channel === null ? 'error' : channel ? 'connecting' : 'disconnected' };
@@ -250,6 +255,7 @@ export function createTwitchChatClient(
     clearRetry();
     closeSocket();
     seenIds.clear();
+    clears.reset();
     replaceHistory([]);
     snapshot = { ...snapshot, status: 'disconnected' };
     notify();

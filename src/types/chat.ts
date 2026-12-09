@@ -22,6 +22,9 @@ export interface ChatMessage {
   badges: Badge[];
   emotes: EmoteData[];
   timestamp: number;
+  /** IRC provenance only. Local display timestamps must never order moderator actions. */
+  serverTimed?: true;
+  userId?: string;
   isSubscriber: boolean;
   isMod: boolean;
   isVip: boolean;
