@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { BOTS, ChatMessage, OverlayConfig } from '../types/chat';
 import { useTwitchChat } from '../hooks/useTwitchChat';
 import { ChatMessageItem, getMessageAnimationDurationMs } from './ChatMessage';
-import { getChatFrameDecorationStyle, getChatFrameDecorationUrl } from '../utils/chatSkinAssets';
+import { formatCustomBubbleBackground, getChatFrameDecorationStyle, getChatFrameDecorationUrl } from '../utils/chatSkinAssets';
 import { getAnchorStyle, getFrameStyle } from '../utils/overlayConfigTools';
 import { KikuFrame } from './KikuFrame';
 import { createDragOffsetUpdater, getPreviewDragDelta, startPointerDragSession } from '../utils/resourceLifecycle';
@@ -163,6 +163,11 @@ function ChatOverlayComponent({ config, isPreview = false, externalMessages, onU
     return display.length === previousDisplay.current.length &&
       display.every((message, index) => message === previousDisplay.current[index]) ? previousDisplay.current : display;
   }, [inputMessages, hideBots, hideCommands, maxMessages, enableSpamCollapse, collapseSameUser, priorityMode]);
+  const needsCustomSkin = displayMessages.length > 0 && config.layoutTemplate !== 'kikuChat' && config.bubbleSkinPreset === 'custom';
+  const customBubbleBackground = useMemo(() =>
+    needsCustomSkin ? formatCustomBubbleBackground(config.bubbleSkinCustomUrl) : undefined,
+  [needsCustomSkin, config.bubbleSkinCustomUrl]);
+
   useLayoutEffect(() => { previousDisplay.current = displayMessages; }, [displayMessages]);
 
   const previousTiming = useRef<{ policy: string; starts: Map<string, number> } | null>(null);
@@ -398,6 +403,7 @@ function ChatOverlayComponent({ config, isPreview = false, externalMessages, onU
               isPreview={isPreview}
               onUpdateConfig={onUpdateConfig}
               previewScale={previewScale}
+              customBubbleBackground={customBubbleBackground}
               onFlowLayoutChange={onFlowLayoutChange}
             />
           ))}

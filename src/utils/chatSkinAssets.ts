@@ -367,7 +367,12 @@ function dragTranslate(x: number, y: number, mirrorH = false): string | undefine
   return `translate(${effectiveX}px, ${y}px)`;
 }
 
-export function getBubbleSkinStyle(config: OverlayConfig, mirrorH = false): CSSProperties {
+export function formatCustomBubbleBackground(value: string): string | undefined {
+  const url = normalizeCustomAssetUrl(value);
+  return url ? `url("${url}")` : undefined;
+}
+
+export function getBubbleSkinStyle(config: OverlayConfig, mirrorH = false, customBackground?: string): CSSProperties {
   const outset = Math.max(0, config.bubbleSkinOutset);
   const ox = config.bubbleSkinOffsetX ?? 0;
   const oy = config.bubbleSkinOffsetY ?? 0;
@@ -385,10 +390,9 @@ export function getBubbleSkinStyle(config: OverlayConfig, mirrorH = false): CSSP
   };
 
   if (config.bubbleSkinPreset === 'custom') {
-    const url = normalizeCustomAssetUrl(config.bubbleSkinCustomUrl);
     return {
       ...base,
-      backgroundImage: url ? `url("${url}")` : undefined,
+      backgroundImage: customBackground ?? formatCustomBubbleBackground(config.bubbleSkinCustomUrl),
       backgroundRepeat: 'no-repeat',
       backgroundPosition: 'center',
       backgroundSize: '100% 100%',

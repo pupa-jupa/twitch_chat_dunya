@@ -28,6 +28,28 @@ function renderCards(messages: ChatMessage[], patch: Partial<OverlayConfig> = {}
 }
 
 describe('overlay message pipeline', () => {
+  it('prepares a custom skin once for the whole set of rows and not for an absent skin layer', () => {
+    const asset = '  https://example.invalid/custom-bubble.webp  ';
+    const messages = Array.from({ length: 8 }, (_, index) => message(String(index)));
+    const rawTrim = String.prototype.trim;
+    let preparations = 0;
+    const trim = vi.spyOn(String.prototype, 'trim').mockImplementation(function(this: string) {
+      if (String(this) === asset) preparations++;
+      return rawTrim.call(this);
+    });
+    try {
+      const custom = { bubbleSkinPreset: 'custom' as const, bubbleSkinCustomUrl: asset };
+      renderCards([], custom);
+      renderCards(messages, { ...custom, layoutTemplate: 'kikuChat' });
+      renderCards(messages, { ...custom, bubbleSkinPreset: 'none' });
+      expect(preparations).toBe(0);
+      const cards = renderCards(messages, custom);
+      expect(cards).toHaveLength(8);
+      for (const card of cards) expect(card.querySelector<HTMLElement>('.message-bubble-skin')?.style.backgroundImage)
+        .toBe('url("https://example.invalid/custom-bubble.webp")');
+      expect(preparations).toBe(1);
+    } finally { trim.mockRestore(); }
+  });
   it('filters hidden messages before taking the newest visible message limit', () => {
     const cards = renderCards([
       message('too-old'), message('visible-one'), message('visible-two'),

@@ -21,6 +21,7 @@ interface Props {
   onFlowLayoutChange?: (durationMs: number) => void;
   previewScale?: number;
   kikuEditor?: KikuCompositionEditor;
+  customBubbleBackground?: string;
 }
 
 function BadgeIcon({ type, size = 18 }: { type: string; version?: string; size?: number }) {
@@ -279,7 +280,7 @@ interface Confetti { id: number; cx: string; cy: string; cx2: string; cr: string
 const NO_PARTICLES: Particle[] = [];
 const NO_CONFETTI: Confetti[] = [];
 
-function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible = true, config, onUpdateConfig, onFlowLayoutChange, previewScale = 1, kikuEditor }: Props) {
+function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible = true, config, onUpdateConfig, onFlowLayoutChange, previewScale = 1, kikuEditor, customBubbleBackground }: Props) {
   const kiku = config.layoutTemplate === 'kikuChat';
   const sms = config.layoutTemplate === 'smsBubble';
   const isSpecial = message.isBroadcaster || message.isMod || message.isVip || message.isSubscriber;
@@ -637,7 +638,7 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
     if (styleResolution.bubbleClassName) bubbleClass += ` ${styleResolution.bubbleClassName}`;
     const messageDecorationUrl = getMessageDecorationUrl(config);
     const bubbleSkinStyle = config.bubbleSkinPreset !== 'none'
-      ? getBubbleSkinStyle(config, isSmsRight)
+      ? getBubbleSkinStyle(config, isSmsRight, customBubbleBackground)
       : null;
     const isCustomBubbleSkin = config.bubbleSkinPreset === 'custom';
 
