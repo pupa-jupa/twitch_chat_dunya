@@ -25,20 +25,23 @@ describe('chat skin assets', () => {
     expect(next.messageDecorationPosition).toBe('right');
   });
 
-  it('applies generated OBS asset packs as draggable custom assets', () => {
+  it.each([
+    ['porcelainTea', 'porcelain-tea'], ['moonlitLinen', 'moonlit-linen'], ['sageGlass', 'sage-glass'],
+    ['velvetPearl', 'velvet-pearl'], ['auroraLoft', 'aurora-loft'], ['sterileBroadcast', 'sterile-broadcast'],
+  ] as const)('preserves the three asset paths and resets drag offsets for %s', (pack, directory) => {
     const next = applyVisualAssetPack(makeConfig({
       messageDecorationOffsetX: 9,
       bubbleSkinOffsetX: 8,
       chatFrameDecorationOffsetX: 7,
-    }), 'porcelainTea');
+    }), pack);
 
-    expect(next.visualAssetPack).toBe('porcelainTea');
+    expect(next.visualAssetPack).toBe(pack);
     expect(next.messageDecorationPreset).toBe('custom');
     expect(next.bubbleSkinPreset).toBe('custom');
     expect(next.chatFrameDecorationPreset).toBe('custom');
-    expect(getMessageDecorationUrl(next)).toContain('porcelain-tea/message-ornament');
-    expect(getBubbleSkinUrl(next)).toContain('porcelain-tea/bubble-skin');
-    expect(getChatFrameDecorationUrl(next)).toContain('porcelain-tea/corner-cluster');
+    expect(getMessageDecorationUrl(next)).toContain(`${directory}/message-ornament`);
+    expect(getBubbleSkinUrl(next)).toContain(`${directory}/bubble-skin`);
+    expect(getChatFrameDecorationUrl(next)).toContain(`${directory}/corner-cluster`);
     expect(next.messageDecorationOffsetX).toBe(0);
     expect(next.bubbleSkinOffsetX).toBe(0);
     expect(next.chatFrameDecorationOffsetX).toBe(0);

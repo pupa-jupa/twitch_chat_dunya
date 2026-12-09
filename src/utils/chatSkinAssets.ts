@@ -92,6 +92,24 @@ const CHAT_FRAME_DECORATION_URLS: Record<Exclude<ChatFrameDecorationPreset, 'non
   vibeRibbon: frameVibeRibbonUrl,
 };
 
+type GeneratedArt = {
+  message: { url: string; position: OverlayConfig['messageDecorationPosition']; size: number; opacity: number };
+  bubble: { url: string; opacity: number; outset: number };
+  frame: { url: string; position: OverlayConfig['chatFrameDecorationPosition']; size: number; opacity: number };
+};
+
+function generatedPack(visualAssetPack: VisualAssetPack, { message, bubble, frame }: GeneratedArt): Partial<OverlayConfig> {
+  return {
+    visualAssetPack,
+    messageDecorationPreset: 'custom', messageDecorationCustomUrl: message.url,
+    bubbleSkinPreset: 'custom', bubbleSkinCustomUrl: bubble.url,
+    chatFrameDecorationPreset: 'custom', chatFrameDecorationCustomUrl: frame.url,
+    messageDecorationPosition: message.position, messageDecorationSize: message.size, messageDecorationOpacity: message.opacity,
+    bubbleSkinOpacity: bubble.opacity, bubbleSkinOutset: bubble.outset,
+    chatFrameDecorationPosition: frame.position, chatFrameDecorationSize: frame.size, chatFrameDecorationOpacity: frame.opacity,
+  };
+}
+
 export const VISUAL_ASSET_PACKS: Record<Exclude<VisualAssetPack, 'none'>, Partial<OverlayConfig>> = {
   cozy: {
     visualAssetPack: 'cozy',
@@ -145,130 +163,44 @@ export const VISUAL_ASSET_PACKS: Record<Exclude<VisualAssetPack, 'none'>, Partia
     chatFrameDecorationSize: 170,
     chatFrameDecorationOpacity: 66,
   },
-  porcelainTea: {
-    visualAssetPack: 'porcelainTea',
-    messageDecorationPreset: 'custom',
-    messageDecorationCustomUrl: porcelainTeaMessageUrl,
-    bubbleSkinPreset: 'custom',
-    bubbleSkinCustomUrl: porcelainTeaBubbleUrl,
-    chatFrameDecorationPreset: 'custom',
-    chatFrameDecorationCustomUrl: porcelainTeaFrameUrl,
-    messageDecorationPosition: 'top-left',
-    messageDecorationSize: 48,
-    messageDecorationOpacity: 70,
-    bubbleSkinOpacity: 68,
-    bubbleSkinOutset: 16,
-    chatFrameDecorationPosition: 'bottom-right',
-    chatFrameDecorationSize: 176,
-    chatFrameDecorationOpacity: 84,
-  },
-  moonlitLinen: {
-    visualAssetPack: 'moonlitLinen',
-    messageDecorationPreset: 'custom',
-    messageDecorationCustomUrl: moonlitLinenMessageUrl,
-    bubbleSkinPreset: 'custom',
-    bubbleSkinCustomUrl: moonlitLinenBubbleUrl,
-    chatFrameDecorationPreset: 'custom',
-    chatFrameDecorationCustomUrl: moonlitLinenFrameUrl,
-    messageDecorationPosition: 'top-right',
-    messageDecorationSize: 48,
-    messageDecorationOpacity: 68,
-    bubbleSkinOpacity: 66,
-    bubbleSkinOutset: 16,
-    chatFrameDecorationPosition: 'top-right',
-    chatFrameDecorationSize: 178,
-    chatFrameDecorationOpacity: 82,
-  },
-  sageGlass: {
-    visualAssetPack: 'sageGlass',
-    messageDecorationPreset: 'custom',
-    messageDecorationCustomUrl: sageGlassMessageUrl,
-    bubbleSkinPreset: 'custom',
-    bubbleSkinCustomUrl: sageGlassBubbleUrl,
-    chatFrameDecorationPreset: 'custom',
-    chatFrameDecorationCustomUrl: sageGlassFrameUrl,
-    messageDecorationPosition: 'left',
-    messageDecorationSize: 46,
-    messageDecorationOpacity: 68,
-    bubbleSkinOpacity: 66,
-    bubbleSkinOutset: 16,
-    chatFrameDecorationPosition: 'bottom-right',
-    chatFrameDecorationSize: 180,
-    chatFrameDecorationOpacity: 82,
-  },
-  velvetPearl: {
-    visualAssetPack: 'velvetPearl',
-    messageDecorationPreset: 'custom',
-    messageDecorationCustomUrl: velvetPearlMessageUrl,
-    bubbleSkinPreset: 'custom',
-    bubbleSkinCustomUrl: velvetPearlBubbleUrl,
-    chatFrameDecorationPreset: 'custom',
-    chatFrameDecorationCustomUrl: velvetPearlFrameUrl,
-    messageDecorationPosition: 'top-left',
-    messageDecorationSize: 50,
-    messageDecorationOpacity: 70,
-    bubbleSkinOpacity: 68,
-    bubbleSkinOutset: 16,
-    chatFrameDecorationPosition: 'top-left',
-    chatFrameDecorationSize: 184,
-    chatFrameDecorationOpacity: 84,
-  },
-  auroraLoft: {
-    visualAssetPack: 'auroraLoft',
-    messageDecorationPreset: 'custom',
-    messageDecorationCustomUrl: auroraLoftMessageUrl,
-    bubbleSkinPreset: 'custom',
-    bubbleSkinCustomUrl: auroraLoftBubbleUrl,
-    chatFrameDecorationPreset: 'custom',
-    chatFrameDecorationCustomUrl: auroraLoftFrameUrl,
-    messageDecorationPosition: 'top-right',
-    messageDecorationSize: 48,
-    messageDecorationOpacity: 68,
-    bubbleSkinOpacity: 66,
-    bubbleSkinOutset: 16,
-    chatFrameDecorationPosition: 'bottom-right',
-    chatFrameDecorationSize: 178,
-    chatFrameDecorationOpacity: 80,
-  },
-  sterileBroadcast: {
-    visualAssetPack: 'sterileBroadcast',
-    messageDecorationPreset: 'custom',
-    messageDecorationCustomUrl: sterileBroadcastMessageUrl,
-    bubbleSkinPreset: 'custom',
-    bubbleSkinCustomUrl: sterileBroadcastBubbleUrl,
-    chatFrameDecorationPreset: 'custom',
-    chatFrameDecorationCustomUrl: sterileBroadcastFrameUrl,
-    messageDecorationPosition: 'left',
-    messageDecorationSize: 32,
-    messageDecorationOpacity: 52,
-    bubbleSkinOpacity: 44,
-    bubbleSkinOutset: 4,
-    chatFrameDecorationPosition: 'bottom-right',
-    chatFrameDecorationSize: 104,
-    chatFrameDecorationOpacity: 34,
-  },
+  porcelainTea: generatedPack('porcelainTea', {
+    message: { url: porcelainTeaMessageUrl, position: 'top-left', size: 48, opacity: 70 },
+    bubble: { url: porcelainTeaBubbleUrl, opacity: 68, outset: 16 },
+    frame: { url: porcelainTeaFrameUrl, position: 'bottom-right', size: 176, opacity: 84 },
+  }),
+  moonlitLinen: generatedPack('moonlitLinen', {
+    message: { url: moonlitLinenMessageUrl, position: 'top-right', size: 48, opacity: 68 },
+    bubble: { url: moonlitLinenBubbleUrl, opacity: 66, outset: 16 },
+    frame: { url: moonlitLinenFrameUrl, position: 'top-right', size: 178, opacity: 82 },
+  }),
+  sageGlass: generatedPack('sageGlass', {
+    message: { url: sageGlassMessageUrl, position: 'left', size: 46, opacity: 68 },
+    bubble: { url: sageGlassBubbleUrl, opacity: 66, outset: 16 },
+    frame: { url: sageGlassFrameUrl, position: 'bottom-right', size: 180, opacity: 82 },
+  }),
+  velvetPearl: generatedPack('velvetPearl', {
+    message: { url: velvetPearlMessageUrl, position: 'top-left', size: 50, opacity: 70 },
+    bubble: { url: velvetPearlBubbleUrl, opacity: 68, outset: 16 },
+    frame: { url: velvetPearlFrameUrl, position: 'top-left', size: 184, opacity: 84 },
+  }),
+  auroraLoft: generatedPack('auroraLoft', {
+    message: { url: auroraLoftMessageUrl, position: 'top-right', size: 48, opacity: 68 },
+    bubble: { url: auroraLoftBubbleUrl, opacity: 66, outset: 16 },
+    frame: { url: auroraLoftFrameUrl, position: 'bottom-right', size: 178, opacity: 80 },
+  }),
+  sterileBroadcast: generatedPack('sterileBroadcast', {
+    message: { url: sterileBroadcastMessageUrl, position: 'left', size: 32, opacity: 52 },
+    bubble: { url: sterileBroadcastBubbleUrl, opacity: 44, outset: 4 },
+    frame: { url: sterileBroadcastFrameUrl, position: 'bottom-right', size: 104, opacity: 34 },
+  }),
 };
 
 export function applyVisualAssetPack(config: OverlayConfig, pack: VisualAssetPack): OverlayConfig {
-  if (pack === 'none') {
-    return {
-      ...config,
-      visualAssetPack: 'none',
-      messageDecorationPreset: 'none',
-      bubbleSkinPreset: 'none',
-      chatFrameDecorationPreset: 'none',
-      messageDecorationOffsetX: 0,
-      messageDecorationOffsetY: 0,
-      bubbleSkinOffsetX: 0,
-      bubbleSkinOffsetY: 0,
-      chatFrameDecorationOffsetX: 0,
-      chatFrameDecorationOffsetY: 0,
-    };
-  }
+  const assets: Partial<OverlayConfig> = pack === 'none'
+    ? { visualAssetPack: 'none', messageDecorationPreset: 'none', bubbleSkinPreset: 'none', chatFrameDecorationPreset: 'none' }
+    : VISUAL_ASSET_PACKS[pack];
   return {
-    ...config,
-    ...VISUAL_ASSET_PACKS[pack],
-    visualAssetPack: pack,
+    ...config, ...assets, visualAssetPack: pack,
     messageDecorationOffsetX: 0,
     messageDecorationOffsetY: 0,
     bubbleSkinOffsetX: 0,
