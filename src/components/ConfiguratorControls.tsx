@@ -76,6 +76,27 @@ export function AssetUrlInput({ value, onChange, onCommit, placeholder }: {
   }} onBlur={() => { setDraft(value); onCommit(); }} />;
 }
 
+/** Editor actions own validated values immediately; other consumers keep the frame-coalesced contract. */
+function useDraftEdit<T>(value: T, onChange: (next: T) => void) {
+  const editor = useContext(ConfiguratorRangeContext);
+  const lastCommittedValueRef = useRef(value);
+  const { schedule: queue, flush: flushQueued } = useFrameCoalescer((pending: { next: T; sourceValue: T }) => {
+    if (pending.sourceValue !== value) return;
+    lastCommittedValueRef.current = pending.next;
+    onChange(pending.next);
+  });
+  const schedule = (next: T) => {
+    if (!editor) return queue({ next, sourceValue: value });
+    lastCommittedValueRef.current = next;
+    editor.edits.range(() => onChange(next));
+  };
+  const flush = () => {
+    if (!editor) flushQueued();
+    else if (editor.edits.current() !== editor.edits.getSnapshot()) flushSync(editor.edits.publish);
+  };
+  return { editor, lastCommittedValueRef, schedule, flush };
+}
+
 export function InputRange({
   value,
   onChange,
@@ -92,28 +113,16 @@ export function InputRange({
   unit?: string;
 }) {
   const labelId = useContext(FieldLabelContext);
-  const editor = useContext(ConfiguratorRangeContext);
+  const { editor, lastCommittedValueRef, schedule, flush } = useDraftEdit(value, onChange);
   const [draft, setDraft] = useState(value);
   const isInteractingRef = useRef(false);
-  const lastCommittedValueRef = useRef(value);
-  const { schedule: queue, flush } = useFrameCoalescer((pending: { next: number; sourceValue: number }) => {
-    if (pending.sourceValue !== value) return;
-    lastCommittedValueRef.current = pending.next;
-    onChange(pending.next);
-  });
-  const schedule = (next: number) => editor
-    ? editor.edits.range(() => onChange(next))
-    : queue({ next, sourceValue: value });
-
   useLayoutEffect(() => {
     if (editor || !isInteractingRef.current || value !== lastCommittedValueRef.current) setDraft(value);
     lastCommittedValueRef.current = value;
   }, [value, editor]);
 
   const finishInteraction = () => {
-    if (editor) {
-      if (editor.edits.current() !== editor.edits.getSnapshot()) flushSync(editor.edits.publish);
-    } else flush();
+    flush();
     isInteractingRef.current = false;
   };
 
@@ -149,18 +158,13 @@ function isValidHexColor(value: string): boolean {
 
 export function InputColor({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const labelId = useContext(FieldLabelContext);
-  const [draft, setDraft] = useState(value);
+  const { editor, lastCommittedValueRef, schedule, flush } = useDraftEdit(value, onChange);
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = draft ?? value;
   const isEditingRef = useRef(false);
-  const lastCommittedValueRef = useRef(value);
-  const { schedule: queue, flush } = useFrameCoalescer((pending: { next: string; sourceValue: string }) => {
-    if (pending.sourceValue !== value) return;
-    lastCommittedValueRef.current = pending.next;
-    onChange(pending.next);
-  });
-  const schedule = (next: string) => queue({ next, sourceValue: value });
 
   useEffect(() => {
-    if (!isEditingRef.current || value !== lastCommittedValueRef.current) setDraft(value);
+    if (!isEditingRef.current || value !== lastCommittedValueRef.current) setDraft(null);
     lastCommittedValueRef.current = value;
   }, [value]);
 
@@ -170,14 +174,21 @@ export function InputColor({ value, onChange }: { value: string; onChange: (valu
     if (color) schedule(color);
   };
   const flushTextValue = (next: string) => {
+    if (editor) {
+      // Input already submitted every valid value. Never replay an old draft over a newer import.
+      isEditingRef.current = false;
+      flush();
+      setDraft(null);
+      return;
+    }
     const color = normalizeCssColor(next);
     if (color) { schedule(color); setDraft(color); }
     else setDraft(value);
     flush();
     isEditingRef.current = false;
   };
-  const pickerValue = isValidHexColor(draft)
-    ? draft
+  const pickerValue = isValidHexColor(shown)
+    ? shown
     : isValidHexColor(value) ? value : '#000000';
 
   return (
@@ -204,7 +215,7 @@ export function InputColor({ value, onChange }: { value: string; onChange: (valu
       <input
         type="text"
         aria-labelledby={labelId}
-        value={draft}
+        value={shown}
         onFocus={() => { isEditingRef.current = true; }}
         onChange={event => scheduleTextValue(event.target.value)}
         onBlur={event => flushTextValue(event.currentTarget.value)}

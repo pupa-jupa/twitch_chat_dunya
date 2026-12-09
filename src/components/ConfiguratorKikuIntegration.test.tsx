@@ -154,6 +154,57 @@ describe('configurator slider handoff', () => {
   });
 });
 
+describe('configurator color handoff', () => {
+  const storageKey = 'twitch-chat-overlay.config.v3';
+  async function start() {
+    await mount();
+    await enterKiku();
+    await act(async () => {
+      container.querySelector('aside')!.querySelectorAll<HTMLButtonElement>('button[aria-controls][aria-expanded="false"]').forEach(el => el.click());
+      vi.advanceTimersByTime(301);
+    });
+    return field<HTMLInputElement>('Цвет текста', 'text');
+  }
+
+  it.each([['text', '#abc', '#aabbcc'], ['text', 'rgba(10,20,30,0.5)', 'rgba(10,20,30,0.5)'], ['color', '#aabbcc', '#aabbcc']] as const)(
+    'keeps the last valid %s %s on pagehide before a frame, without earlier storage writes', async (kind, input, expected) => {
+      await start();
+      const writes = vi.spyOn(Storage.prototype, 'setItem');
+      const control = field<HTMLInputElement>('Цвет текста', kind);
+      await act(async () => control.focus()); await edit(control, input);
+      expect(writes).not.toHaveBeenCalled();
+      await act(async () => window.dispatchEvent(new Event('pagehide')));
+      expect(JSON.parse(localStorage.getItem(storageKey)!).config.textColor).toBe(expected);
+      await act(async () => vi.advanceTimersByTime(350));
+      expect(writes).toHaveBeenCalledTimes(1);
+    });
+
+  it('uses the last valid input for Copy/Open/JSON, not its uncommitted display or later invalid draft', async () => {
+    const copied: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (v: string) => { copied.push(v); } } });
+    const control = await start();
+    await act(async () => control.focus());
+    for (const color of ['#abc', '#ccc', '#abc', '#g']) await edit(control, color);
+    expect(control.value).toBe('#g');
+    await click('Copy URL'); await click('Открыть', container.querySelector('aside')!); await click('Export JSON');
+    expect([new URL(copied[0]).searchParams.get('textColor'), launched[0].textColor, JSON.parse(copied[1]).textColor])
+      .toEqual(['#aabbcc', '#aabbcc', '#aabbcc']);
+    await act(async () => control.blur());
+    expect(control.value).toBe('#aabbcc');
+  });
+
+  it('lets an external import supersede a valid focused edit before its frame, without replaying on blur', async () => {
+    const control = await start();
+    await click('Import JSON');
+    await edit(field<HTMLTextAreaElement>('JSON для импорта'), '{"textColor":"#445566"}');
+    await act(async () => control.focus());
+    await edit(control, '#abc');
+    await click('Применить настройки');
+    await act(async () => { control.blur(); vi.advanceTimersByTime(32); });
+    expect([control.value, obs().searchParams.get('textColor')]).toEqual(['#445566', '#445566']);
+  });
+});
+
 describe('Kiku workspace integration and restoration', () => {
   it('persists independent flower offsets and preserves them in partial imports and OBS URLs', async () => {
     window.history.replaceState({}, '', '/editor?theme=kiku&kikuFlowerOffsetX=25&kikuFlowerOffsetY=-12&hideAfter=0&animationIn=none');
