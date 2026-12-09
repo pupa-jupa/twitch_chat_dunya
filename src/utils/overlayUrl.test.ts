@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildOverlayUrl } from './overlayUrl';
+import { buildOverlayUrl, exceedsOverlayNavigationLimit } from './overlayUrl';
 
 describe('overlay URL builder', () => {
   it('preserves an HTTP entry point while replacing search and hash', () => {
@@ -60,4 +60,12 @@ describe('overlay URL builder', () => {
     expect(actual).toBe(`${href}?channel=%D1%87%D0%B0%D1%82+%2B+%7E&mode=overlay&asset=${encodeURIComponent(asset)}&empty=&flag=false`);
     expect(new URL(actual).searchParams.get('asset')).toBe(asset);
   });
+});
+
+it.each([-1, 0, 1])('checks the final serialized navigation limit with offset %i', offset => {
+  const base = 'file:///tmp/чат/index.html';
+  const empty = buildOverlayUrl(base, { image: 'Ж+' });
+  const url = buildOverlayUrl(base, { image: 'Ж+' + 'a'.repeat(2 * 1024 * 1024 + offset - empty.length) });
+  expect(url.length).toBe(2 * 1024 * 1024 + offset);
+  expect(exceedsOverlayNavigationLimit(url)).toBe(offset > 0);
 });

@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react';
 import { OverlayConfig } from './types/chat';
 import { ConfiguratorV2 } from './components/ConfiguratorV2';
 import { OverlayPage, parseConfigFromUrl } from './components/OverlayPage';
-import { buildOverlayUrl } from './utils/overlayUrl';
 
 type AppMode = 'configurator' | 'overlay';
 
@@ -43,8 +42,8 @@ export default function App() {
 
   return (
     <ConfiguratorV2
-      onLaunchOverlay={(config) => {
-        window.open(buildOverlayUrl(window.location.href, config), '_blank');
+      onLaunchOverlay={(_config, href) => {
+        window.open(href, '_blank');
       }}
     />
   );

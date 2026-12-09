@@ -205,6 +205,48 @@ describe('configurator color handoff', () => {
   });
 });
 
+describe('oversize overlay handoff', () => {
+  const key = 'twitch-chat-overlay.config.v3';
+  const asset = 'data:image/png;base64,' + 'A'.repeat(800_000);
+  const originals = { messageDecorationCustomUrl: asset + 'm', chatFrameDecorationCustomUrl: asset + 'f', bubbleSkinCustomUrl: asset + 'b' };
+  async function openLarge() {
+    window.history.replaceState({}, '', '/editor');
+    localStorage.setItem(key, JSON.stringify({ config: { theme: 'dark', channel: 'large', ...originals }, savedBeforeKiku: null }));
+    await mount();
+    await act(async () => container.querySelector('aside')!.querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"][aria-controls]').forEach(el => el.click()));
+    return field<HTMLInputElement>('URL для OBS Browser Source').value;
+  }
+  it('opens no blank window or automatic clipboard write and preserves the full JSON and explicit raw-copy choice', async () => {
+    const copied: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (v: string) => { copied.push(v); } } });
+    const href = await openLarge();
+    expect(href.length).toBeGreaterThan(2 * 1024 * 1024);
+    await click('Открыть оверлей');
+    expect(launched).toHaveLength(0);
+    expect(copied).toHaveLength(0);
+    expect(container.querySelector('dialog textarea')).toBeNull();
+    expect(document.activeElement?.textContent).toBe('Копировать JSON настроек');
+    await click('Копировать JSON настроек');
+    const restored = JSON.parse(copied[0]);
+    expect(Object.entries(originals).every(([k,v]) => restored[k] === v)).toBe(true);
+    await click('Копировать');
+    expect(copied).toHaveLength(1);
+    await click('Копировать адрес как текст');
+    expect(copied.length === 2 && copied[1] === href).toBe(true);
+  });
+  it('respects cancellation without discarding data, and exposes the full manual fallback only on request', async () => {
+    const href = await openLarge();
+    await click('Открыть оверлей'); await click('Закрыть окно');
+    expect(container.querySelector('dialog')).toBeNull();
+    await click('Копировать');
+    expect(container.querySelector('dialog textarea')).toBeNull();
+    await click('Копировать адрес как текст');
+    const manual = field<HTMLTextAreaElement>('Текст для ручного копирования');
+    expect(manual.readOnly && manual.value === href).toBe(true);
+    expect(launched).toHaveLength(0);
+  });
+});
+
 describe('Kiku workspace integration and restoration', () => {
   it('persists independent flower offsets and preserves them in partial imports and OBS URLs', async () => {
     window.history.replaceState({}, '', '/editor?theme=kiku&kikuFlowerOffsetX=25&kikuFlowerOffsetY=-12&hideAfter=0&animationIn=none');

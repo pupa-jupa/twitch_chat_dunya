@@ -31,13 +31,13 @@ import { QuickSettingsPanel } from './QuickSettingsPanel';
 import { EventLabelControls, RepeatBadgeControls, TimestampControls } from './MessageMetaControls';
 export { KikuSettingsPanel as KikuSettings } from './KikuSettingsPanel';
 import { type KikuCompositionEditor, type KikuEditTarget } from '../utils/kikuComposition';
-import { buildOverlayUrl } from '../utils/overlayUrl';
+import { buildOverlayUrl, exceedsOverlayNavigationLimit } from '../utils/overlayUrl';
 import { getBrowserStorage, readConfiguratorStartup, saveOverlayConfig, startConfiguratorAutosave, tryCopyText } from '../utils/configuratorPersistence';
 import { parseConfigFromSearch } from './OverlayPage';
 import { normalizeAssetUrl } from '../utils/normalizeOverlayConfig';
 
 interface Props {
-  onLaunchOverlay: (config: OverlayConfig) => void;
+  onLaunchOverlay: (config: OverlayConfig, href: string) => void;
 }
 
 type PreviewBg = 'checker' | 'dark' | 'bright' | 'chroma' | 'game' | 'noise';
@@ -188,7 +188,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
   const [copyNotice, setCopyNotice] = useState('');
   const [showReadme, setShowReadme] = useState(false);
   const [storageWarning, setStorageWarning] = useState(false);
-  const [transfer, setTransfer] = useState<{ kind: 'copy' | 'import'; title: string } | null>(null);
+  const [transfer, setTransfer] = useState<{ kind: 'copy' | 'import'; title: string } | { kind: 'long-url'; title: string; href: string } | null>(null);
   const [transferText, setTransferText] = useState('');
   const [transferError, setTransferError] = useState('');
   const importReadVersionRef = useRef(0);
@@ -345,9 +345,10 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
     dispatchConfig({ type: 'recipe', recipeId });
   }, []);
 
+  const sourceHref = window.location.href;
   const overlayUrl = useMemo(
-    () => buildOverlayUrl(window.location.href, effectiveConfig),
-    [effectiveConfig],
+    () => buildOverlayUrl(sourceHref, effectiveConfig),
+    [sourceHref, effectiveConfig],
   );
 
   const showCopiedState = useCallback((title: string) => {
@@ -383,11 +384,20 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
     const current = edits.current().config;
     return current === config ? effectiveConfig : resolveEffectiveOverlayConfig(current);
   };
-  const openOverlay = () => onLaunchOverlay(currentEffective());
-  const copyUrl = () => {
+  const transferOverlay = (copy: boolean) => {
     const current = currentEffective();
-    return copyText(current === effectiveConfig ? overlayUrl : buildOverlayUrl(window.location.href, current), 'URL для OBS');
+    const base = window.location.href;
+    const href = current === effectiveConfig && base === sourceHref ? overlayUrl : buildOverlayUrl(base, current);
+    if (exceedsOverlayNavigationLimit(href)) {
+      importReadVersionRef.current += 1;
+      setTransfer({ kind: 'long-url', title: 'Ссылка слишком длинная', href });
+      return;
+    }
+    if (copy) void copyText(href, 'URL для OBS');
+    else onLaunchOverlay(current, href);
   };
+  const openOverlay = () => transferOverlay(false);
+  const copyUrl = () => transferOverlay(true);
 
   const exportJson = useCallback(async () => {
     await copyText(JSON.stringify(edits.current().config, null, 2), 'Экспорт JSON');
@@ -1470,6 +1480,15 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
       )}
       {transfer && (
         <ConfiguratorDialog title={transfer.title} onClose={() => { importReadVersionRef.current += 1; setTransfer(null); }}>
+          {transfer.kind === 'long-url' ? <>
+            <p>С такой ссылкой вместо оверлея может открыться пустая вкладка. Замените встроенные изображения ссылками. JSON сохранит настройки с картинками для импорта в редактор.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" data-dialog-initial-focus className="rounded-md bg-violet-600 px-3 py-2 text-sm"
+                onClick={() => { setTransfer(null); void exportJson(); }}>Копировать JSON настроек</button>
+              <button type="button" className="rounded-md border border-white/20 px-3 py-2 text-sm"
+                onClick={() => { setTransfer(null); void copyText(transfer.href, 'Полный адрес'); }}>Копировать адрес как текст</button>
+            </div>
+          </> : <>
           <textarea
             data-dialog-initial-focus
             aria-label={transfer.kind === 'import' ? 'JSON для импорта' : 'Текст для ручного копирования'}
@@ -1484,6 +1503,7 @@ export function ConfiguratorV2({ onLaunchOverlay }: Props) {
           {transfer.kind === 'import' && (
             <button type="button" onClick={applyImportedJson} disabled={!transferText.trim()} className="mt-3 rounded-md bg-violet-600 px-4 py-2 text-sm disabled:opacity-40">Применить настройки</button>
           )}
+          </>}
         </ConfiguratorDialog>
       )}
     </div>
