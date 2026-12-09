@@ -23,10 +23,11 @@ export function readSavedConfiguratorState(storage?: Pick<Storage, 'getItem'>): 
   return readConfiguratorStartup(storage).state;
 }
 
-export function readConfiguratorStartup(storage?: Pick<Storage, 'getItem'>): {
+interface WorkspaceStart {
   state: ConfiguratorThemeTransition;
-  storedValue: string | null;
-} {
+  storedValue: string | null | undefined; // undefined is an explicit URL import
+}
+export function readConfiguratorStartup(storage?: Pick<Storage, 'getItem'>): WorkspaceStart {
   // An unreadable workspace is not permission to overwrite a nonempty one.
   let storedValue: string | null = null;
   try {
@@ -42,23 +43,47 @@ export function readConfiguratorStartup(storage?: Pick<Storage, 'getItem'>): {
   } catch { return { state: { config: DEFAULT_CONFIG, savedBeforeKiku: null }, storedValue }; }
 }
 
-export function saveOverlayConfig(
-  storage: (Pick<Storage, 'setItem'> & Partial<Pick<Storage, 'getItem'>>) | undefined,
-  config: OverlayConfig,
-  savedBeforeKiku: OverlayConfig | null = null,
-  expectedStoredValue?: string | null,
-): boolean {
+type WorkspaceStorage = Pick<Storage, 'setItem'> & Partial<Pick<Storage, 'getItem'>>;
+type WriteResult = { kind: 'saved'; raw: string } | { kind: 'conflict'; raw: string | null } | { kind: 'error' };
+
+function writeWorkspace(storage: WorkspaceStorage | undefined, state: ConfiguratorThemeTransition, expected?: string | null): WriteResult {
   try {
-    if (!storage) return false;
-    const normalized = normalizeOverlayConfig(config);
-    const value = JSON.stringify({
-      config: normalized,
-      savedBeforeKiku: normalized.theme === 'kiku' ? normalizeSnapshot(savedBeforeKiku) : null,
-    });
-    if (expectedStoredValue !== undefined && storage.getItem?.(STORAGE_KEY) !== expectedStoredValue) return true;
-    if (value !== expectedStoredValue) storage.setItem(STORAGE_KEY, value);
-    return true;
-  } catch { return false; }
+    if (!storage) return { kind: 'error' };
+    const config = normalizeOverlayConfig(state.config);
+    const raw = JSON.stringify({ config, savedBeforeKiku: config.theme === 'kiku' ? normalizeSnapshot(state.savedBeforeKiku) : null });
+    const current = expected === undefined ? undefined : storage.getItem?.(STORAGE_KEY);
+    if (current !== expected && current !== raw) return { kind: 'conflict', raw: current ?? null };
+    if (current !== raw) storage.setItem(STORAGE_KEY, raw);
+    return { kind: 'saved', raw };
+  } catch { return { kind: 'error' }; }
+}
+
+export function saveOverlayConfig(
+  storage: WorkspaceStorage | undefined, config: OverlayConfig,
+  savedBeforeKiku: OverlayConfig | null = null, expectedStoredValue?: string | null,
+): boolean {
+  return writeWorkspace(storage, { config, savedBeforeKiku }, expectedStoredValue).kind !== 'error';
+}
+
+export type WorkspaceSaveStatus = 'saved' | 'conflict' | 'changed-again' | 'error';
+/** Preserve the entire observed envelope, including Kiku's return snapshot. This is not a cross-tab transaction. */
+export function createWorkspaceSaver(startup: WorkspaceStart) {
+  let expected = startup.storedValue;
+  let offered: string | null | undefined;
+  return (storage: WorkspaceStorage | undefined, state: ConfiguratorThemeTransition, replace = false): WorkspaceSaveStatus => {
+    const dirty = state !== startup.state;
+    const compare = replace && offered !== undefined ? offered : expected;
+    const result = writeWorkspace(storage, state, compare);
+    if (result.kind === 'saved') {
+      expected = result.raw;
+      offered = undefined;
+    } else if (result.kind === 'conflict') {
+      if (!dirty) return 'saved'; // An idle editor does not claim the other tab's version.
+      if (replace || offered === undefined) offered = result.raw;
+      if (replace) return 'changed-again';
+    }
+    return result.kind;
+  };
 }
 
 export async function tryCopyText(text: string, clipboard?: Pick<Clipboard, 'writeText'>): Promise<boolean> {

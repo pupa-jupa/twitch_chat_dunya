@@ -179,3 +179,54 @@ describe('configurator clipboard and storage boundaries', () => {
     expect(state.savedBeforeKiku).toBeNull();
   });
 });
+
+describe('workspace revisions in a stale editing tab', () => {
+  const key = 'twitch-chat-overlay.config.v3';
+  function fixture() {
+    let raw: string | null = JSON.stringify({ channel: 'first' });
+    const storage = { getItem: () => raw, setItem: vi.fn((_key: string, value: string) => { raw = value; }) };
+    const start = persistence.readConfiguratorStartup(storage);
+    return { storage, start, save: persistence.createWorkspaceSaver(start) };
+  }
+
+  it('does not split the foreign or draft Kiku envelopes, even when replacing after a second external save', () => {
+    const { storage, start, save } = fixture();
+    const draft = configuratorConfigReducer(start.state, { type: 'theme', theme: 'kiku' });
+    const remote = JSON.stringify({ config: { theme: 'light', channel: 'remote' }, savedBeforeKiku: null });
+    storage.setItem(key, remote);
+    expect(save(storage, draft)).toBe('conflict');
+    expect(storage.getItem()).toBe(remote);
+    const changedAgain = JSON.stringify({ config: { channel: 'newest' }, savedBeforeKiku: null });
+    storage.setItem(key, changedAgain);
+    expect(save(storage, draft, true)).toBe('changed-again');
+    expect(storage.getItem()).toBe(changedAgain);
+    expect(save(storage, draft, true)).toBe('saved');
+    expect(persistence.readSavedConfiguratorState(storage)).toEqual(draft);
+  });
+
+  it.each([null, JSON.stringify({ config: { channel: 'saved_before_read_failed' }, savedBeforeKiku: null })])(
+    'checks recovered storage before a normal edit after startup read failed', recovered => {
+      const storage = { getItem: vi.fn().mockImplementationOnce(() => { throw Error('read temporarily denied'); }).mockReturnValue(recovered), setItem: vi.fn() };
+      const start = persistence.readConfiguratorStartup(storage);
+      const save = persistence.createWorkspaceSaver(start);
+      const draft = { ...start.state, config: { ...start.state.config, fontFamily: 'Georgia' } };
+      expect(save(storage, draft)).toBe(recovered === null ? 'saved' : 'conflict');
+      expect(storage.setItem).toHaveBeenCalledTimes(recovered === null ? 1 : 0);
+      if (recovered !== null) {
+        expect(save(storage, draft, true)).toBe('saved');
+        expect(storage.setItem).toHaveBeenCalledTimes(1);
+      }
+    },
+  );
+
+  it('acknowledges an identical full envelope from another tab without rewriting it', () => {
+    const { storage, start, save } = fixture();
+    const newest = { ...start.state, config: { ...start.state.config, channel: 'same' } };
+    persistence.saveOverlayConfig(storage, newest.config);
+    storage.setItem.mockClear();
+    expect(save(storage, newest)).toBe('saved');
+    expect(storage.setItem).not.toHaveBeenCalled();
+    expect(save(storage, { ...newest, config: { ...newest.config, channel: 'later' } })).toBe('saved');
+    expect(storage.setItem).toHaveBeenCalledTimes(1);
+  });
+});

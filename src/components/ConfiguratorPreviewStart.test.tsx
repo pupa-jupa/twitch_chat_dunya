@@ -140,7 +140,20 @@ describe('general editor start and demo workflows', () => {
 
       await edit(channel(), 'explicit_edit');
       await act(async () => vi.advanceTimersByTime(300));
+      expect(window.localStorage.getItem(key)).toBe(newer);
+      expect(channel().value).toBe('explicit_edit');
+      expect(container.textContent).toContain('Ваш черновик не сохранён');
+      const newest = JSON.stringify({ config: { channel: 'another_save' }, savedBeforeKiku: null });
+      window.localStorage.setItem(key, newest);
+      await click('Заменить сохранённые настройки');
+      expect(window.localStorage.getItem(key)).toBe(newest);
+      expect(container.textContent).toContain('снова изменились');
+      await click('Заменить сохранённые настройки');
       expect(JSON.parse(window.localStorage.getItem(key)!).config.channel).toBe('explicit_edit');
+      expect(container.textContent).not.toContain('Ваш черновик не сохранён');
+      await edit(channel(), 'next_edit');
+      await act(async () => vi.advanceTimersByTime(300));
+      expect(JSON.parse(window.localStorage.getItem(key)!).config.channel).toBe('next_edit');
     },
   );
   it('normalizes a channel to Twitch length while keeping the visible field and OBS URL consistent', async () => {

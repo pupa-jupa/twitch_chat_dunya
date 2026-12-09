@@ -19,6 +19,7 @@ import {
   getVisibleConfiguratorTabs,
   STARTER_RECIPES,
   type ConfiguratorTabId,
+  type ConfiguratorThemeTransition,
   type StarterRecipeId,
 } from '../utils/configuratorModel';
 import { applyMessageStylePreset } from '../utils/messageStyleEngine';
@@ -33,7 +34,7 @@ import { EventLabelControls, RepeatBadgeControls, TimestampControls } from './Me
 export { KikuSettingsPanel as KikuSettings } from './KikuSettingsPanel';
 import { type KikuCompositionEditor, type KikuEditTarget } from '../utils/kikuComposition';
 import { buildOverlayUrl, exceedsOverlayNavigationLimit } from '../utils/overlayUrl';
-import { getBrowserStorage, readConfiguratorStartup, saveOverlayConfig, startConfiguratorAutosave, tryCopyText } from '../utils/configuratorPersistence';
+import { getBrowserStorage, readConfiguratorStartup, createWorkspaceSaver, startConfiguratorAutosave, tryCopyText, type WorkspaceSaveStatus } from '../utils/configuratorPersistence';
 import { parseConfigFromSearch } from './OverlayPage';
 import { normalizeAssetUrl } from '../utils/normalizeOverlayConfig';
 
@@ -190,7 +191,8 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
   const [copied, setCopied] = useState(false);
   const [copyNotice, setCopyNotice] = useState('');
   const [showReadme, setShowReadme] = useState(false);
-  const [storageWarning, setStorageWarning] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<WorkspaceSaveStatus>('saved');
+  const [workspaceSaver] = useState(() => createWorkspaceSaver(startup));
   const [transfer, setTransfer] = useState<{ kind: 'copy' | 'import'; title: string } | { kind: 'long-url'; title: string; href: string } | null>(null);
   const [transferText, setTransferText] = useState('');
   const [transferError, setTransferError] = useState('');
@@ -209,19 +211,20 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
     dispatchConfig({ type: 'update', update });
   }, []);
 
+  const saveWorkspace = useCallback((state: ConfiguratorThemeTransition, replace = false) => {
+    const status = workspaceSaver(getBrowserStorage(window), state, replace);
+    setSaveStatus(status);
+    return status === 'saved';
+  }, [workspaceSaver]);
+
   useLayoutEffect(() => {
-    const autosave = startConfiguratorAutosave(state => {
-      const initialValue = state === startup.state ? startup.storedValue : undefined;
-      const saved = saveOverlayConfig(getBrowserStorage(window), state.config, state.savedBeforeKiku, initialValue);
-      setStorageWarning(!saved);
-      return saved;
-    }, window, document, edits.current);
+    const autosave = startConfiguratorAutosave(saveWorkspace, window, document, edits.current);
     autosaveRef.current = autosave;
     return () => {
       autosave.dispose();
       autosaveRef.current = null;
     };
-  }, [edits, startup]);
+  }, [edits, saveWorkspace]);
 
   useLayoutEffect(() => {
     autosaveRef.current?.schedule(configState);
@@ -702,7 +705,12 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
               </button>
             </div>
             {copyNotice && <p role="status" className="mt-2 text-[11px] text-emerald-300">{copyNotice}</p>}
-            {storageWarning && <p role="status" className="mt-2 text-[11px] text-amber-200">Автосохранение недоступно. Текущие настройки работают; сохраните их через Export JSON.</p>}
+            {saveStatus === 'error' && <p role="status" className="mt-2 text-[11px] text-amber-200">Автосохранение недоступно. Текущие настройки работают; сохраните их через Export JSON.</p>}
+            {(saveStatus === 'conflict' || saveStatus === 'changed-again') && <div className="mt-2 text-xs text-amber-200">
+              <p role="status">{saveStatus === 'changed-again' ? 'Настройки в другой вкладке снова изменились.' : 'В другой вкладке сохранены новые настройки.'} Ваш черновик не сохранён.</p>
+              <button type="button" className="mr-3 underline" onClick={exportJson}>Копировать JSON черновика</button>
+              <button type="button" className="underline" onClick={() => saveWorkspace(edits.current(), true)}>Заменить сохранённые настройки</button>
+            </div>}
           </div>
         </main>
 

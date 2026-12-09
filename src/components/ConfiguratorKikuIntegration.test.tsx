@@ -502,6 +502,9 @@ describe('workspace persistence ownership', () => {
       expect(storage.getItem(key)).toBe(seed);
       await edit(field('Twitch канал'), 'intentional_edit');
       await act(async () => window.dispatchEvent(new Event('pagehide')));
+      expect(storage.getItem(key)).toBe(seed);
+      expect(container.textContent).toContain('Ваш черновик не сохранён');
+      await click('Заменить сохранённые настройки');
       expect(JSON.parse(storage.getItem(key)!).config.channel).toBe('intentional_edit');
     },
   );
