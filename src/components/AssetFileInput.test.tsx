@@ -51,6 +51,19 @@ class ControlledFileReader extends EventTarget {
   }
 }
 
+let waitForDecode = false;
+const probes: ControlledImage[] = [];
+class ControlledImage {
+  onload: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  canceled = false;
+  set src(_value: string) {
+    probes.push(this);
+    if (!waitForDecode) queueMicrotask(() => this.onload?.());
+  }
+  removeAttribute() { this.canceled = true; }
+}
+
 const originalUrl = 'https://example.com/original.png';
 const uploadedUrl = 'data:image/png;base64,bmV3';
 let root: Root;
@@ -59,6 +72,9 @@ let container: HTMLDivElement;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('FileReader', ControlledFileReader);
+  vi.stubGlobal('Image', ControlledImage);
+  waitForDecode = false;
+  probes.length = 0;
   ControlledFileReader.instances = [];
   container = document.createElement('div');
   document.body.append(container);
@@ -101,6 +117,51 @@ const image = () => new File(['image bytes'], 'asset.png', { type: 'image/png' }
 const latestReader = () => ControlledFileReader.instances.at(-1)!;
 
 describe('AssetFileInput file read boundaries', () => {
+  it('does not replace the last asset on an empty, unreadable or undecodable choice; a later valid choice succeeds', async () => {
+    await mount();
+    await choose([new File([], 'empty.png', { type: 'image/png' })]);
+    expect(displayedAsset()).toBe(originalUrl);
+    expect(container.querySelector('[role=status]')?.textContent).toContain('изображение');
+    expect(fileInput().getAttribute('aria-describedby')).toBe(container.querySelector('[role=status]')?.id);
+    expect(ControlledFileReader.instances).toHaveLength(0);
+    await choose([image()]);
+    await act(async () => latestReader().fail());
+    expect(container.querySelector('[role=status]')?.textContent).toContain('прочитать');
+    waitForDecode = true;
+    await choose([image()]);
+    await act(async () => latestReader().complete(uploadedUrl));
+    await act(async () => probes.at(-1)!.onerror!());
+    expect(displayedAsset()).toBe(originalUrl);
+    expect(container.querySelector('[role=status]')?.textContent).toContain('изображение');
+    await choose([image()]);
+    await act(async () => latestReader().complete(uploadedUrl));
+    await act(async () => probes.at(-1)!.onload!());
+    expect(displayedAsset()).toBe(uploadedUrl);
+    expect(container.querySelector('[role=status]')).toBeNull();
+    expect(fileInput().hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it.each(['newer upload', 'clear', 'unmount', 'pagehide'])('discards both queued decode results after %s', async action => {
+    waitForDecode = true;
+    await mount();
+    await choose([image()]);
+    await act(async () => latestReader().complete(uploadedUrl));
+    const first = probes.at(-1)!;
+    const oldSuccess = first.onload!, oldFailure = first.onerror!;
+    expect(displayedAsset()).toBe(originalUrl);
+    if (action === 'newer upload') {
+      await choose([image()]);
+      await act(async () => latestReader().complete('data:image/gif;base64,bmV3'));
+      await act(async () => probes.at(-1)!.onload!());
+    } else if (action === 'clear') await mount({manualUrl: ''});
+    else if (action === 'unmount') await mount({showInput: false});
+    else await act(async () => { window.dispatchEvent(new Event('pagehide')); });
+    expect(first.canceled).toBe(true);
+    await act(async () => { oldFailure(); oldSuccess(); });
+    expect(displayedAsset()).toBe(action === 'newer upload' ? 'data:image/gif;base64,bmV3' : action === 'clear' ? '' : originalUrl);
+    expect(container.querySelector('[role=status]')).toBeNull();
+  });
+
   it.each([null, []])('preserves the selected asset when the chooser returns %j', async files => {
     await mount();
     await choose(files);

@@ -113,6 +113,12 @@ async function upload(label: string, contents: string) {
 }
 
 function controlledFileReaders() {
+  // This suite controls stale read delivery. Native decode success/failure has a separate browser oracle.
+  vi.stubGlobal('Image', class {
+    onload: (() => void) | null = null;
+    set src(_value: string) { queueMicrotask(() => this.onload?.()); }
+    removeAttribute() {}
+  });
   const readers: Array<{ result: string; onload: (() => void) | null }> = [];
   vi.stubGlobal('FileReader', class {
     result = '';

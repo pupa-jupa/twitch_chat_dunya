@@ -319,42 +319,72 @@ export function ButtonGrid<T extends string>({
 
 export function AssetFileInput({ onLoad, assetUrl }: { onLoad: (dataUrl: string) => void; assetUrl?: string }) {
   const labelId = useContext(FieldLabelContext);
-  const readerRef = useRef<FileReader | null>(null);
+  const [error, setError] = useState('');
+  const errorId = useId();
+  const active = useRef<(() => void) | null>(null);
   const assetUrlRef = useRef(assetUrl);
   assetUrlRef.current = assetUrl;
-  useEffect(() => () => {
-    const reader = readerRef.current;
-    readerRef.current = null;
-    reader?.abort();
+  const cancel = () => {
+    const previous = active.current;
+    active.current = null;
+    previous?.();
+  };
+  useLayoutEffect(() => {
+    setError('');
+    window.addEventListener('pagehide', cancel);
+    return () => { window.removeEventListener('pagehide', cancel); cancel(); };
   }, [assetUrl]);
-  return (
+  return <>
     <input
       type="file"
       aria-labelledby={labelId}
+      aria-describedby={error ? errorId : undefined}
       accept="image/png,image/webp,image/jpeg,image/gif"
       onChange={event => {
-        const file = event.target.files?.[0];
+        const file = event.currentTarget.files?.[0];
         if (!file) return;
-        const previousReader = readerRef.current;
-        readerRef.current = null;
-        previousReader?.abort();
+        event.currentTarget.value = '';
+        cancel();
+        setError('');
+        const invalid = 'Не удалось открыть изображение. Выберите другой файл.';
+        const unreadable = 'Не удалось прочитать файл. Выберите его ещё раз.';
+        if (!file.size) { setError(invalid); return; }
         const reader = new FileReader();
+        let probe: HTMLImageElement | undefined;
         const startingUrl = assetUrlRef.current;
-        readerRef.current = reader;
+        const stop = () => {
+          reader.abort();
+          if (probe) { probe.onload = probe.onerror = null; probe.removeAttribute('src'); }
+        };
+        active.current = stop;
+        const owns = () => active.current === stop && assetUrlRef.current === startingUrl;
+        const finish = (url: string | null, message = '') => {
+          if (!owns()) return;
+          active.current = null;
+          if (url !== null) onLoad(url);
+          else setError(message);
+        };
+        reader.onerror = () => finish(null, unreadable);
         reader.onload = () => {
-          if (readerRef.current !== reader || assetUrlRef.current !== startingUrl) return;
-          readerRef.current = null;
-          if (typeof reader.result === 'string') onLoad(reader.result);
+          if (!owns()) return;
+          const url = reader.result;
+          if (typeof url !== 'string' || !url.startsWith('data:') || !normalizeAssetUrl(url)) {
+            finish(null, invalid);
+            return;
+          }
+          probe = new Image();
+          probe.onload = () => finish(url);
+          probe.onerror = () => finish(null, invalid);
+          probe.src = url; // Validate locally, never fetch a remote image to validate it.
         };
-        reader.onloadend = () => {
-          if (readerRef.current === reader) readerRef.current = null;
-        };
-        reader.readAsDataURL(file);
-        event.target.value = '';
+        reader.onloadend = () => { if (!probe) finish(null); };
+        try { reader.readAsDataURL(file); }
+        catch { finish(null, unreadable); }
       }}
       className="block w-full text-[10px] text-white/50 file:mr-2 file:rounded-md file:border-0 file:bg-white/10 file:px-2 file:py-1.5 file:text-[10px] file:text-white/75 hover:file:bg-white/15"
     />
-  );
+    {error && <p id={errorId} role="status" className="mt-1 text-xs text-amber-200">{error}</p>}
+  </>;
 }
 
 export function OffsetReset({
