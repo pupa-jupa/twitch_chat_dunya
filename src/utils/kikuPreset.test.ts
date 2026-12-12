@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CONFIG, type OverlayConfig } from '../types/chat';
+import { DEFAULT_CONFIG } from '../types/chat';
 import * as kikuPreset from './kikuPreset';
 
 describe('Kiku configurator controls', () => {
@@ -26,58 +26,31 @@ describe('Kiku configurator controls', () => {
     expect(kikuPreset.resolveEffectiveOverlayConfig({ ...DEFAULT_CONFIG, theme: 'kiku', emoteSize: 24, emoteOnlyScale: 3 }).emoteOnlyScale).toBe(1.75);
     expect(kikuPreset.resolveEffectiveOverlayConfig({ ...DEFAULT_CONFIG, theme: 'kiku', emoteSize: 14, emoteOnlyScale: 3 }).emoteOnlyScale).toBe(3);
   });
-  it('switches scene mode with matching preview dimensions', () => {
-    const applySceneMode = (kikuPreset as unknown as {
-      applyKikuSceneMode?: (config: OverlayConfig, mode: 'transparent' | 'room' | 'bubbles') => OverlayConfig;
-    }).applyKikuSceneMode;
 
-    expect(typeof applySceneMode).toBe('function');
-
+  it.each([
+    ['room', 1920, 1080], ['transparent', 950, 790], ['bubbles', 500, 790],
+  ] as const)('keeps editor and overlay dimensions in sync for %s', (mode, width, height) => {
     const base = { ...DEFAULT_CONFIG, theme: 'kiku' as const };
-    expect(applySceneMode!(base, 'room')).toMatchObject({
-      kikuSceneMode: 'room',
-      previewCanvasWidth: 1920,
-      previewCanvasHeight: 1080,
-    });
-    expect(applySceneMode!(base, 'transparent')).toMatchObject({
-      kikuSceneMode: 'transparent',
-      previewCanvasWidth: 950,
-      previewCanvasHeight: 790,
-    });
-    expect(applySceneMode!(base, 'bubbles')).toMatchObject({
-      kikuSceneMode: 'bubbles',
-      previewCanvasWidth: 500,
-      previewCanvasHeight: 790,
-    });
+    const expected = { kikuSceneMode: mode, previewCanvasWidth: width, previewCanvasHeight: height };
+    expect(kikuPreset.applyKikuSceneMode(base, mode)).toMatchObject(expected);
+    expect(kikuPreset.resolveEffectiveOverlayConfig({ ...base, kikuSceneMode: mode })).toMatchObject(expected);
   });
 
-  it('supports shrinking and expanding the Kiku nameplate around its original width', () => {
-    const resolve = (kikuPreset as unknown as {
-      resolveEffectiveOverlayConfig?: (config: OverlayConfig) => OverlayConfig & { kikuNameplateWidth: number };
-    }).resolveEffectiveOverlayConfig;
-
-    expect(typeof resolve).toBe('function');
-    expect(kikuPreset.KIKU_THEME_VALUES).toMatchObject({ kikuNameplateWidth: 78 });
-
-    const base = { ...DEFAULT_CONFIG, theme: 'kiku' as const, kikuNameplateWidth: 78 } as OverlayConfig;
-    expect(resolve!({ ...base, kikuNameplateWidth: 60 } as OverlayConfig).kikuNameplateWidth).toBe(60);
-    expect(resolve!({ ...base, kikuNameplateWidth: 180 } as OverlayConfig).kikuNameplateWidth).toBe(180);
-    expect(resolve!({ ...base, kikuNameplateWidth: 20 } as OverlayConfig).kikuNameplateWidth).toBe(60);
-    expect(resolve!({ ...base, kikuNameplateWidth: 240 } as OverlayConfig).kikuNameplateWidth).toBe(180);
-    expect(resolve!({ ...base, kikuNameplateWidth: Number.NaN } as OverlayConfig).kikuNameplateWidth).toBe(78);
+  it('uses the readable preset for new Kiku scenes and invalid style inputs', () => {
+    const expected = { textColor: '#383653', customUsernameColor: '#642D49', kikuNameplateWidth: 136, usernameFontSize: 10.5, textGlowIntensity: 0 };
+    expect(kikuPreset.KIKU_THEME_VALUES).toMatchObject(expected);
+    expect(kikuPreset.resolveEffectiveOverlayConfig({
+      ...DEFAULT_CONFIG, theme: 'kiku', textColor: '', customUsernameColor: 'invalid',
+      usernameFontSize: NaN, kikuNameplateWidth: NaN, textGlowIntensity: NaN,
+    })).toMatchObject(expected);
   });
 
-  it('allows larger Kiku username text while keeping invalid values safe', () => {
-    const resolve = (kikuPreset as unknown as {
-      resolveEffectiveOverlayConfig?: (config: OverlayConfig) => OverlayConfig;
-    }).resolveEffectiveOverlayConfig;
-
-    expect(typeof resolve).toBe('function');
-
-    const base = { ...DEFAULT_CONFIG, theme: 'kiku' as const, usernameFontSize: 7.75 } as OverlayConfig;
-    expect(resolve!({ ...base, usernameFontSize: 18 }).usernameFontSize).toBe(18);
-    expect(resolve!({ ...base, usernameFontSize: 24 }).usernameFontSize).toBe(18);
-    expect(resolve!({ ...base, usernameFontSize: 4 }).usernameFontSize).toBe(6);
-    expect(resolve!({ ...base, usernameFontSize: Number.NaN }).usernameFontSize).toBe(7.75);
+  it.each([
+    ['kikuNameplateWidth', 60, 60], ['kikuNameplateWidth', 180, 180],
+    ['kikuNameplateWidth', 20, 60], ['kikuNameplateWidth', 240, 180],
+    ['usernameFontSize', 18, 18], ['usernameFontSize', 24, 18], ['usernameFontSize', 4, 6],
+  ] as const)('bounds %s from %s to %s', (key, value, expected) => {
+    const config = kikuPreset.resolveEffectiveOverlayConfig({ ...DEFAULT_CONFIG, theme: 'kiku', [key]: value });
+    expect(config[key]).toBe(expected);
   });
 });

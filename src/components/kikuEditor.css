@@ -9,7 +9,6 @@
 .kiku-shimmer-band { animation: kikuShimmerSweep 4.5s ease-in-out infinite; pointer-events: none; }
 @keyframes kikuShimmerSweep { 0%, 30% { transform: translateX(-460px); } 75%, 100% { transform: translateX(460px); } }
 .kiku-navigation { position: sticky; top: 0; z-index: 30; background: #241c2f; }
-.kiku-navigation .kiku-section-nav { position: static; }
 .kiku-settings-panel [id^='kiku-section-'] { scroll-margin-top: 140px; }
 .kiku-quick-nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 16px; border-bottom: 1px solid #ffffff1a; }
 .kiku-quick-nav button { border: 1px solid #f6c5d24d; border-radius: 6px; padding: 8px 10px; background: #f6c5d20a; color: #f7d4dd; font-size: 11px; cursor: pointer; }

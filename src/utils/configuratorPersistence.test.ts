@@ -6,6 +6,15 @@ import { configuratorConfigReducer, type ConfiguratorThemeTransition } from './c
 afterEach(() => vi.useRealTimers());
 
 describe('configurator clipboard and storage boundaries', () => {
+  it('fills missing Kiku text fields without replacing explicitly saved original or custom values', () => {
+    const config = { theme: 'kiku', textColor: '#ffffff', kikuNameplateWidth: 78, timestampOpacity: 72 };
+    const read = (data: unknown) => persistence.readSavedOverlayConfig({ getItem: () => JSON.stringify(data) });
+    for (const saved of [config, { config }]) {
+      expect(read(saved)).toMatchObject({ ...config, usernameFontSize: 10.5, mentionColor: '#72316A' });
+    }
+    expect(read({ theme: 'dark' }).mentionColor).toBe(DEFAULT_CONFIG.mentionColor);
+  });
+
   it.each(['pagehide', 'hidden'] as const)('flushes the current workspace on %s before the debounce finishes', event => {
     vi.useFakeTimers();
     const config = { ...DEFAULT_CONFIG, channel: 'latest_edit', theme: 'kiku' as const };

@@ -221,10 +221,6 @@
       "text": "// current zone each time; a fixed UTC reference formats that local clock."
     },
     {
-      "path": "src/utils/configCompatibility.test.ts",
-      "text": "// Golden result from RC19. A removed optional field differs from one reset to its default."
-    },
-    {
       "path": "src/utils/configuratorEditStore.test.ts",
       "text": "// Compare the entire normalized transition, not only the projected fields."
     },

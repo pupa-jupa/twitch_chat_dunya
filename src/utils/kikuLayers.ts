@@ -1,40 +1,31 @@
-export type KikuLayerId = 'roleMarker' | 'paw' | 'nameplate' | 'body' | 'chat' | 'frame';
-export type KikuLayerScope = 'card' | 'scene';
+const layers = {
+  card: ['roleMarker', 'paw', 'nameplate', 'body'],
+  scene: ['chat', 'frame'],
+} as const;
+export type KikuLayerScope = keyof typeof layers;
+export type KikuLayerId<S extends KikuLayerScope = KikuLayerScope> = typeof layers[S][number];
 export type KikuLayerMove = 'up' | 'down' | 'front' | 'back';
-
-export const KIKU_CARD_LAYERS = [
-  { id: 'roleMarker', label: 'Значок роли' },
-  { id: 'paw', label: 'Лапка' },
-  { id: 'nameplate', label: 'Плашка имени' },
-  { id: 'body', label: 'Плашка сообщения' },
-] as const satisfies readonly { id: KikuLayerId; label: string }[];
-
-export const KIKU_SCENE_LAYERS = [
-  { id: 'chat', label: 'Область чата' },
-  { id: 'frame', label: 'Рамка' },
-] as const satisfies readonly { id: KikuLayerId; label: string }[];
 
 export const KIKU_LAYER_FIELDS = {
   card: 'kikuCardLayerOrder',
   scene: 'kikuSceneLayerOrder',
 } as const;
 
-export const DEFAULT_KIKU_CARD_LAYER_ORDER = KIKU_CARD_LAYERS.map(layer => layer.id).join(',');
-export const DEFAULT_KIKU_SCENE_LAYER_ORDER = KIKU_SCENE_LAYERS.map(layer => layer.id).join(',');
+export const DEFAULT_KIKU_CARD_LAYER_ORDER = layers.card.join(',');
+export const DEFAULT_KIKU_SCENE_LAYER_ORDER = layers.scene.join(',');
 
-export function getKikuLayerOrder(scope: KikuLayerScope, value: unknown): KikuLayerId[] {
-  const defaults: KikuLayerId[] = (scope === 'card' ? KIKU_CARD_LAYERS : KIKU_SCENE_LAYERS).map(layer => layer.id);
-  const order: KikuLayerId[] = [];
-  if (typeof value === 'string') {
-    for (const token of value.split(',')) {
-      const id = token.trim() as KikuLayerId;
-      if (defaults.includes(id) && !order.includes(id)) order.push(id);
-    }
+export function getKikuLayerOrder<S extends KikuLayerScope>(scope: S, value: unknown): KikuLayerId<S>[] {
+  const defaults: readonly KikuLayerId<S>[] = layers[scope];
+  if (typeof value !== 'string' || value === (scope === 'card' ? DEFAULT_KIKU_CARD_LAYER_ORDER : DEFAULT_KIKU_SCENE_LAYER_ORDER)) {
+    return [...defaults];
   }
-  for (const id of defaults) {
-    if (!order.includes(id)) order.push(id);
+  const order: KikuLayerId<S>[] = [];
+  for (const [token] of value.matchAll(/[^,]+/g)) {
+    const id = token.trim() as KikuLayerId<S>;
+    if (defaults.includes(id) && !order.includes(id)) order.push(id);
+    if (order.length === defaults.length) return order;
   }
-  return order;
+  return order.concat(defaults.filter(id => !order.includes(id)));
 }
 
 export function normalizeKikuLayerOrder(scope: KikuLayerScope, value: unknown): string {

@@ -183,10 +183,9 @@ body {
 .kiku-canvas-readout { display: flex; justify-content: space-between; gap: 8px; margin: 0; padding: 8px 10px; color: #c0b6c7; background: #30263a; border-radius: 5px; }
 .kiku-canvas-readout strong { color: #f4bbce; font-weight: 600; }
 .kiku-control-hint { margin: 0; color: #b6adbf; font-size: 11px; line-height: 1.55; }
-.kiku-section-nav { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: wrap; gap: 5px; padding: 9px 12px; background: #241c2f; border-bottom: 1px solid #514153; }
+.kiku-section-nav { display: flex; flex-wrap: wrap; gap: 5px; padding: 9px 12px; border-bottom: 1px solid #514153; }
 .kiku-section-nav button { padding: 5px 7px; border-radius: 4px; color: #e4cad8; font-size: 11px; }
 .kiku-section-nav button:hover, .kiku-section-nav button:focus-visible { background: #49384f; color: #fff; }
-.kiku-settings-panel [id^='kiku-section-'] { scroll-margin-top: 85px; }
 .kiku-coordinate-row, .kiku-paired-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
 .kiku-coordinate { display: flex; align-items: center; gap: 6px; padding: 7px 9px; background: #30263a; border-radius: 5px; color: #c0b6c7; }
 .kiku-coordinate input { min-width: 0; width: 100%; border: 0; outline: none; background: transparent; color: #fff; }
@@ -230,6 +229,11 @@ body {
   }
 
   .configurator-workspace--kiku { grid-template-columns: 1fr; }
+
+  body:has(.configurator-workspace--kiku),
+  .configurator-workspace--kiku .configurator-inspector > .configurator-scroll-area {
+    overflow: visible;
+  }
 
   .configurator-preview {
     min-height: 360px;
@@ -860,28 +864,18 @@ select {
 
 .kiku-stage--room {
   display: grid;
+  container-type: size;
   place-items: center;
   background: transparent;
 }
 
-.kiku-stage--transparent {
-  display: flex;
-  box-sizing: border-box;
-}
-
+.kiku-stage--transparent,
 .kiku-stage--bubbles {
   display: flex;
   box-sizing: border-box;
 }
 
-.kiku-transparent-canvas {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
-}
-
+.kiku-transparent-canvas,
 .kiku-bubbles-canvas {
   position: relative;
   width: 100%;
@@ -892,7 +886,7 @@ select {
 
 .kiku-room-canvas {
   position: relative;
-  width: min(100%, calc(100vh * 16 / 9));
+  width: min(100%, calc(100cqh * 16 / 9));
   max-height: 100%;
   aspect-ratio: 16 / 9;
   flex: none;
@@ -904,15 +898,9 @@ select {
 
 .kiku-room-chat-slot {
   position: absolute;
-  left: 14.0625%;
-  top: 29.9074%;
   width: 22.3958%;
   height: 42%;
   overflow: hidden;
-}
-
-.kiku-chat-frame--transparent {
-  min-height: 420px;
 }
 
 .kiku-chat-frame--bubbles {
@@ -920,13 +908,6 @@ select {
   justify-content: center;
   min-height: 0;
   overflow: hidden;
-}
-
-.kiku-frame-message-list--bubbles {
-  flex: 0 1 430px;
-  width: min(430px, 100%);
-  max-width: 430px;
-  overflow: visible;
 }
 
 .kiku-overlay-vector {
@@ -939,7 +920,8 @@ select {
   user-select: none;
 }
 
-.kiku-frame-message-list {
+.kiku-frame-message-list,
+.kiku-message-list {
   position: relative;
   width: 100%;
   height: 100%;
@@ -947,10 +929,16 @@ select {
   overflow: hidden;
 }
 
-.kiku-message-list {
-  gap: 0 !important;
-  padding: 0;
-  box-sizing: border-box;
+.kiku-frame-message-list--bubbles { flex: 0 1 430px; max-width: 430px; }
+.kiku-message-list { display: flex; }
+.kiku-message-list[data-kiku-anchor] { overflow: visible; }
+
+.kiku-message-list[data-kiku-anchor^='bottom'][data-chat-direction='top-to-bottom']::before,
+.kiku-message-list[data-kiku-anchor^='top'][data-chat-direction='bottom-to-top']::before,
+.kiku-message-list[data-kiku-anchor^='center']::before,
+.kiku-message-list[data-kiku-anchor^='center']::after {
+  content: '';
+  flex: 1 0 0;
 }
 
 .kiku-message {
@@ -977,26 +965,12 @@ select {
 }
 
 .kiku-message-vector-artwork,
-.kiku-overlay-vector-artwork {
-  opacity: var(--kiku-art-opacity, 1);
-  pointer-events: none;
-  user-select: none;
-}
-
-.kiku-role-marker {
-  opacity: var(--kiku-art-opacity, 1);
-  pointer-events: none;
-  user-select: none;
-}
-
+.kiku-overlay-vector-artwork,
+.kiku-role-marker,
 .kiku-nameplate-artwork {
   opacity: var(--kiku-art-opacity, 1);
   pointer-events: none;
   user-select: none;
-}
-
-.kiku-nameplate-slice {
-  pointer-events: none;
 }
 
 .kiku-nameplate {
@@ -1014,7 +988,6 @@ select {
   line-height: 1;
   letter-spacing: .45px;
   color: var(--kiku-name-color, #ffffff);
-  text-shadow: 0 0 3px currentColor, 0 0 6px currentColor;
   white-space: nowrap;
   overflow: hidden;
 }
@@ -1041,10 +1014,6 @@ select {
   letter-spacing: .7px;
   color: var(--kiku-text-color, #fbfbfb);
   text-align: center;
-  text-shadow:
-    0 0 3px currentColor,
-    0 0 7px currentColor,
-    0 1px 2px rgba(137, 132, 184, .52);
   overflow-wrap: anywhere;
   overflow: hidden;
 }
@@ -1057,19 +1026,12 @@ select {
 }
 
 .kiku-message-copy {
-  display: -webkit-box;
   width: 100%;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
+  flex-shrink: 0;
 }
 
 .kiku-message-content { display: flex; flex-direction: column; align-items: inherit; width: 100%; min-height: 0; gap: 2px; }
-.kiku-message-copy--natural { display: block; -webkit-line-clamp: unset !important; overflow: visible; flex-shrink: 0; }
 .kiku-message-footer { display: flex; align-items: center; justify-content: center; width: 100%; flex-shrink: 0; gap: 4px; }
-
-.kiku-message-body[data-kiku-max-lines='1'] .kiku-message-copy { -webkit-line-clamp: 1; }
-.kiku-message-body[data-kiku-max-lines='2'] .kiku-message-copy { -webkit-line-clamp: 2; }
-.kiku-message-body[data-kiku-max-lines='3'] .kiku-message-copy { -webkit-line-clamp: 3; }
 
 .kiku-event-label {
   display: block;

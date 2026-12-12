@@ -107,6 +107,24 @@ describe('Kiku editing handle accessibility and keyboard controls', () => {
     expect(patches).toEqual([]);
   });
 
+  it.each(['svg', 'html'])('keeps the %s handle ready for arrow keys after pointer selection', async kind => {
+    await render(kind === 'html' ? { sourceSize: { width: 500, height: 790 }, target: 'chat' } : {});
+    await pointer('pointerdown');
+    await pointer('pointerup');
+    expect(document.activeElement).toBe(handle());
+    await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })));
+    expect(patches).toEqual([kind === 'html'
+      ? { kikuChatOffsetX: 1, kikuChatOffsetY: 0 }
+      : { kikuBodyOffsetX: 13, kikuBodyOffsetY: -8 }]);
+  });
+
+  it('selects on an assistive click without a pointer or keyboard event', async () => {
+    await render();
+    await act(async () => handle().dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(selections).toEqual(['body']);
+    expect(patches).toEqual([]);
+  });
+
   it.each([
     ['ArrowLeft', false, { kikuBodyOffsetX: 11, kikuBodyOffsetY: -8 }],
     ['ArrowRight', false, { kikuBodyOffsetX: 13, kikuBodyOffsetY: -8 }],
@@ -183,6 +201,16 @@ describe('Kiku editing handle pointer coordinates', () => {
 });
 
 describe('Kiku editing handle pointer lifecycle', () => {
+  it('does not start a drag when selection removes the live card before pointer capture', async () => {
+    const onDragChange = vi.fn();
+    await render({ kikuEditor: { ...props.kikuEditor!, onSelectTarget: () => root.render(null), onDragChange } });
+    await pointer('pointerdown');
+    await pointer('pointermove', 7, 110, 210);
+    await pointer('pointerup');
+    expect(patches).toEqual([]);
+    expect(onDragChange).not.toHaveBeenCalled();
+  });
+
   it('coalesces Kiku moves to the latest clamped coordinates and flushes on release', async () => {
     await render();
     await pointer('pointerdown');
@@ -207,6 +235,28 @@ describe('Kiku editing handle pointer lifecycle', () => {
     await frame();
     expect(patches).toEqual([]);
     expect(captured.has(7)).toBe(false);
+  });
+
+  it.each(['reset', 'selection'])('discards queued and later pointer moves after a new %s', async action => {
+    await render({ kikuEditor: { ...props.kikuEditor!, selectedTarget: 'body' } });
+    await pointer('pointerdown');
+    await pointer('pointermove', 7, 110, 205, 0, window, false);
+    if (action === 'reset') await render({ config: DEFAULT_CONFIG });
+    else await render({ kikuEditor: { ...props.kikuEditor!, selectedTarget: 'paw' } });
+    await frame();
+    await pointer('pointermove', 7, 120, 215);
+    expect(patches).toEqual([]);
+    expect(captured.size).toBe(0);
+  });
+
+  it('keeps arrow movements when the pointer is released after a keyboard correction', async () => {
+    await render();
+    await pointer('pointerdown');
+    await pointer('pointermove', 7, 110, 205, 0, window, false);
+    await key('ArrowLeft');
+    await pointer('pointerup');
+    expect(patches).toEqual([{ kikuBodyOffsetX: 11, kikuBodyOffsetY: -8 }]);
+    expect(captured.size).toBe(0);
   });
 
   it('announces drag visibility only for the captured pointer and restores it on release', async () => {

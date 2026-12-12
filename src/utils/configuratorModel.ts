@@ -1,4 +1,4 @@
-import type { OverlayConfig } from '../types/chat';
+import { DEFAULT_CONFIG, type OverlayConfig } from '../types/chat';
 import { applyVisualAssetPack } from './chatSkinAssets';
 import { applySceneProfile, applyStylePack, applyThemePreset } from './overlayConfigTools';
 import { isConfigEnumValue, normalizeOverlayConfig } from './normalizeOverlayConfig';
@@ -68,8 +68,11 @@ export function configuratorConfigReducer(
   if (action.type === 'import') {
     const replacesWorkspace = Object.prototype.hasOwnProperty.call(action.input, 'theme')
       && isConfigEnumValue('theme', action.input.theme);
+    const leavingKiku = replacesWorkspace && state.config.theme === 'kiku' && action.input.theme !== 'kiku';
+    const base = leavingKiku && state.config.layoutTemplate === 'kikuChat'
+      ? { ...state.config, layoutTemplate: DEFAULT_CONFIG.layoutTemplate } : state.config;
     return {
-      config: normalizeOverlayConfig(action.input, state.config),
+      config: normalizeOverlayConfig(action.input, base),
       savedBeforeKiku: replacesWorkspace ? null : state.savedBeforeKiku,
     };
   }
@@ -80,7 +83,7 @@ export function configuratorConfigReducer(
 const KIKU_OPERATIONAL_KEYS = [
   'channel', 'maxMessages', 'hideAfter', 'eventDurationMultiplier', 'showTimestamp',
   'showEmotes', 'emoteOnlyScale', 'hideBots', 'hideCommands', 'linkHandling', 'linkReplacement',
-  'highlightMentions', 'mentionColor', 'streamerName', 'collapseSameUser', 'priorityMode',
+  'highlightMentions', 'streamerName', 'collapseSameUser', 'priorityMode',
   'enableSpamCollapse', 'reducedMotion', 'showDiagnostics',
 ] as const satisfies readonly (keyof OverlayConfig)[];
 

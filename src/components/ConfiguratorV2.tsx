@@ -174,14 +174,14 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
   const [liveChannel, setLiveChannel] = useState('');
   const [previewBg, setPreviewBg] = useState<PreviewBg>('checker');
   const [previewZoom, setPreviewZoom] = useState(100);
-  const [kikuEditing, setKikuEditing] = useState(false);
+  const [demoState, setDemoState] = useState<'running' | 'paused' | 'editing'>('running');
+  const simRunning = demoState === 'running';
   const [kikuDragging, setKikuDragging] = useState(false);
   const [kikuEditTarget, setKikuEditTarget] = useState<KikuEditTarget>('chat');
   const [demoMessages, setDemoMessages] = useState<ChatMessage[]>(DEMO_MESSAGES);
   const appendDemo = useCallback((message: ChatMessage) => {
     setDemoMessages(prev => [...prev, message].slice(-MAX_MESSAGES));
   }, []);
-  const [simRunning, setSimRunning] = useState(true);
   const [copied, setCopied] = useState(false);
   const [copyNotice, setCopyNotice] = useState('');
   const [showReadme, setShowReadme] = useState(false);
@@ -302,6 +302,8 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
       onReset={() => { update(x, 0); update(y, 0); }} /></Field>;
   };
   const isKiku = config.theme === 'kiku';
+  const kikuEditing = demoState === 'editing';
+  if (!isKiku && kikuEditing) setDemoState('paused');
   if (!getKikuTargetAvailability(kikuEditTarget, effectiveConfig.kikuSceneMode)) setKikuEditTarget('chat');
   const kikuEditor = useMemo<KikuCompositionEditor>(() => ({
     enabled: isKiku && kikuEditing,
@@ -534,7 +536,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
             <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-white/[0.06] bg-black/12 px-3 py-2">
               <button
                 type="button"
-                onClick={() => setSimRunning(value => !value)}
+                onClick={() => setDemoState(simRunning ? 'paused' : 'running')}
                 disabled={kikuEditor.enabled}
                 title={kikuEditor.enabled ? 'Демо приостановлено для редактирования композиции' : undefined}
                 aria-pressed={simRunning}
@@ -674,7 +676,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
 
         <aside className="configurator-inspector flex min-h-0 flex-col border-l border-white/10 bg-slate-900/72">
           {!isKiku && <div className="shrink-0 border-b border-white/10 p-3">
-            <button type="button" onClick={() => { setKikuEditing(false); applyTheme('kiku'); }}
+            <button type="button" onClick={() => applyTheme('kiku')}
               className="mb-3 w-full rounded-md border border-pink-200/40 bg-pink-300/10 px-3 py-2 text-xs font-semibold text-pink-100 hover:bg-pink-300/20">
               Настройки Kiku
             </button>
@@ -720,10 +722,10 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
                 onSceneModeChange={mode => setConfig(prev => applyKikuSceneMode(prev, mode))}
                 onPatch={handlePreviewConfigUpdate}
                 editing={kikuEditing}
-                onEditingChange={value => { setKikuEditing(value); if (value) setSimRunning(false); }}
+                onEditingChange={value => setDemoState(value ? 'editing' : 'paused')}
                 selectedTarget={kikuEditTarget}
                 onSelectTarget={setKikuEditTarget}
-                onExit={() => { setKikuEditing(false); applyTheme(configState.savedBeforeKiku?.theme ?? 'dark'); }}
+                onExit={() => applyTheme(configState.savedBeforeKiku?.theme ?? 'dark')}
                 onCopyUrl={copyUrl}
                 onOpen={openOverlay}
                 onExportJson={exportJson}

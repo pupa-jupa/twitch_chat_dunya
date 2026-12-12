@@ -65,6 +65,19 @@ describe('Kiku editable composition coordinates', () => {
     expect(composition.getKikuLocalDelta(10, 20, { a: 0, b: 1, c: -1, d: 0 })).toEqual({ x: 20, y: -10 });
   });
 
+  it('inverts reflected and sheared screen axes, with a screen fallback for singular matrices', () => {
+    const factors = [-1, -.25, 0, .25, 1];
+    for (const a of factors) for (const b of factors) for (const c of factors) for (const d of factors) {
+      const matrix = { a, b, c, d };
+      for (const [x, y] of [[5, -3], [-7, 9]]) {
+        const sx = a * x + c * y, sy = b * x + d * y;
+        expect(composition.getKikuLocalDelta(sx, sy, matrix), JSON.stringify(matrix)).toEqual(
+          a * d === b * c ? { x: sx, y: sy } : { x, y },
+        );
+      }
+    }
+  });
+
   it('resets only the selected component and bounds keyboard or pointer updates', () => {
     const config = { ...DEFAULT_CONFIG, kikuBodyOffsetX: 40, kikuBodyOffsetY: -12, kikuPawOffsetX: 8 };
     expect(composition.getKikuResetPatch('body')).toEqual({ kikuBodyOffsetX: 0, kikuBodyOffsetY: 0 });

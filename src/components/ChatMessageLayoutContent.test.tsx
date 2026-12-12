@@ -56,6 +56,15 @@ function body() {
 }
 
 describe('message layout and badge placement', () => {
+  it('uses the plain text template after hiding an oversized emote', async () => {
+    const config = { layoutTemplate: 'kikuChat', emoteSize: 24, emoteOnlyScale: 1.75 } as const;
+    const input = { ...message, message: 'Kappa', emotes: [{ id: '25', positions: [{ start: 0, end: 4 }] }] };
+    await render({ ...config, showEmotes: true }, input);
+    expect(element('.kiku-message').dataset.kikuLines).toBe('2');
+    await render({ ...config, showEmotes: false }, input);
+    expect(element('.kiku-message-copy').textContent).toBe('Kappa');
+    expect(element('.kiku-message').dataset.kikuLines).toBe('1');
+  });
   it('keeps whole Unicode-indexed emotes across Kiku card boundaries', async () => {
     const positions = Array.from({ length: 30 }, (_, i) => ({ start: 1 + i * 5, end: 5 + i * 5 }));
     await render({ layoutTemplate: 'kikuChat', fontSize: 18, showEmotes: true }, {
@@ -64,13 +73,42 @@ describe('message layout and badge placement', () => {
     expect(container.querySelectorAll('img[alt="Kappa"]')).toHaveLength(30);
   });
 
+  it.each([true, false])('sizes a continuation from the whole message, emote-only = %s', async only => {
+    const prefix = only ? 'Kappa '.repeat(20) : 'x'.repeat(88) + ' ';
+    const text = prefix + 'Kappa';
+    const positions = Array.from(text.matchAll(/Kappa/g), m => ({ start: m.index, end: m.index + 4 }));
+    await render({ layoutTemplate: 'kikuChat', showEmotes: true, fontSize: 14.5, emoteSize: 24, emoteOnlyScale: 1.75 },
+      { ...message, message: text, emotes: [{ id: '25', positions }] });
+    const cards = [...container.querySelectorAll<HTMLElement>('.kiku-message')];
+    expect(cards).toHaveLength(2);
+    const last = cards[1];
+    expect(last.style.getPropertyValue('--kiku-emote-size')).toBe(only ? '42px' : '24px');
+    expect(last.querySelector('img')?.style.height).toBe(only ? '42px' : '24px');
+    expect(last.dataset.kikuLines).toBe(only ? '2' : '1');
+  });
+
   it('keeps mention boundaries from the original text when wrapping Kiku cards', async () => {
     const config = { layoutTemplate: 'kikuChat', fontSize: 14.5, streamerName: 'alice', highlightMentions: true } as const;
     await render(config, { ...message, message: 'x'.repeat(89) + '@alice' });
     expect(container.querySelector('.message-mention-token')).toBeNull();
     await render(config, { ...message, message: 'x'.repeat(86) + ' @alice' });
     expect(container.querySelector('.message-mention-token')?.textContent).toBe('@alice');
+    await render(config, { ...message, message: 'x'.repeat(83) + '-@aliceKappa',
+      emotes: [{ id: '25', positions: [{ start: 90, end: 94 }] }] });
+    expect(container.querySelector('.message-mention-token')).toBeNull();
+    await render(config, { ...message, message: 'x'.repeat(84) + '-@alice\u0301' });
+    expect(element('.message-mention-token').textContent).toBe('@alice\u0301');
   });
+
+  it.each([['Kappa@alice @alice', 0], ['@aliceKappa @alice', 6]] as const)(
+    'does not turn an emote boundary into a mention in %s', async (text, start) => {
+      await render({ layoutTemplate: 'kikuChat', showEmotes: true, highlightMentions: true, streamerName: 'alice' }, {
+        ...message, message: text, emotes: [{ id: '25', positions: [{ start, end: start + 4 }] }],
+      });
+      expect(container.querySelectorAll('.message-mention-token')).toHaveLength(1);
+      expect(element('.message-mention-token').textContent).toBe('@alice');
+    },
+  );
 
   it('uses only the active template’s style path while retaining its message shell on switches', async () => {
     const resolve = vi.spyOn(messageStyles, 'resolveMessageStyle');
@@ -270,6 +308,14 @@ describe('message body typography and Kiku pagination', () => {
       .toBe('https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/1.0');
     expect(bodies[1].querySelector('.message-mention-token')?.textContent).toBe('@alice');
     expect(bodies[1].textContent).toBe(' @alice');
+  });
+
+  it('preserves original spacing and emote coordinates when no link was removed', async () => {
+    await render({ layoutTemplate: 'kikuChat', linkHandling: 'hide', showEmotes: true }, {
+      ...message, message: '🙂  Kappa', emotes: [{ id: '25', positions: [{ start: 3, end: 7 }] }],
+    });
+    expect(element('.kiku-message-copy').textContent).toBe('🙂  ');
+    expect(element('img').getAttribute('alt')).toBe('Kappa');
   });
 
   it('paginates sanitized Kiku text without applying stale source emote offsets', async () => {

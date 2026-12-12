@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { BOTS, ChatMessage, OverlayConfig } from '../types/chat';
+import { BOTS, DEFAULT_CONFIG, ChatMessage, OverlayConfig } from '../types/chat';
 import { useTwitchChat } from '../hooks/useTwitchChat';
 import { ChatMessageItem, getMessageAnimationDurationMs, sliceMessageEmotes } from './ChatMessage';
 import { formatCustomBubbleBackground, getChatFrameDecorationStyle, getChatFrameDecorationUrl } from '../utils/chatSkinAssets';
@@ -19,6 +19,21 @@ interface Props {
 }
 
 type DisplayMessage = ChatMessage & { spamCount?: number };
+
+const sceneFields = new Set<keyof OverlayConfig>([
+  'kikuFrameOffsetX', 'kikuFrameOffsetY', 'kikuChatOffsetX', 'kikuChatOffsetY',
+  'kikuFrameOpacity', 'kikuSceneLayerOrder', 'safeAreaX', 'safeAreaY', 'chatAnchor',
+]);
+const cardFields = (Object.keys(DEFAULT_CONFIG) as (keyof OverlayConfig)[]).filter(key => !sceneFields.has(key));
+
+function useCardConfig(config: OverlayConfig) {
+  const committed = useRef(config);
+  const previous = committed.current;
+  const result = config !== previous && config.layoutTemplate === 'kikuChat' &&
+    cardFields.every(key => config[key] === previous[key]) ? previous : config;
+  useLayoutEffect(() => { committed.current = result; }, [result]);
+  return result;
+}
 
 function sameDisplayMessage(previous: DisplayMessage, next: DisplayMessage): boolean {
   return previous === next || (previous.badges === next.badges &&
@@ -247,17 +262,14 @@ function ChatOverlayComponent({ config, isPreview = false, externalMessages, onU
         height: '100%',
       };
 
-  const anchorStyle = getAnchorStyle(config);
-  const frameStyle = getFrameStyle(config);
-  const chatFrameDecorationUrl = getChatFrameDecorationUrl(config);
-
+  const cardConfig = useCardConfig(config);
   const cards = displayMessages.map(message => (
     <ChatMessageItem
       key={message.id}
       message={message}
       lifetimeStartedAt={lifetimeStarts.get(message.id)}
       documentVisible={documentVisible}
-      config={config}
+      config={cardConfig}
       isPreview={isPreview}
       onUpdateConfig={onUpdateConfig}
       previewScale={previewScale}
@@ -274,19 +286,8 @@ function ChatOverlayComponent({ config, isPreview = false, externalMessages, onU
           ref={containerRef}
           className="kiku-message-list"
           data-chat-direction={config.direction}
-          style={{
-            display: 'flex',
-            flexDirection: isBottomToTop ? 'column-reverse' : 'column',
-            justifyContent: config.kikuSceneMode === 'bubbles'
-              ? config.chatAnchor.startsWith('top') ? isBottomToTop ? 'flex-end' : 'flex-start'
-                : config.chatAnchor.startsWith('bottom') ? isBottomToTop ? 'flex-start' : 'flex-end' : 'center'
-              : undefined,
-            gap: `${config.messageGap}px`,
-            width: '100%',
-            height: '100%',
-            position: 'relative',
-            overflow: config.kikuSceneMode === 'bubbles' ? 'visible' : 'hidden',
-          }}
+          data-kiku-anchor={config.kikuSceneMode === 'bubbles' ? config.chatAnchor : undefined}
+          style={{ flexDirection: isBottomToTop ? 'column-reverse' : 'column' }}
         >
           {cards}
         </div>
@@ -294,6 +295,7 @@ function ChatOverlayComponent({ config, isPreview = false, externalMessages, onU
     );
   }
 
+  const chatFrameDecorationUrl = getChatFrameDecorationUrl(config);
   return (
     <div
       style={{
@@ -305,7 +307,7 @@ function ChatOverlayComponent({ config, isPreview = false, externalMessages, onU
         padding: `${config.safeAreaY}px ${config.safeAreaX}px`,
         boxSizing: 'border-box',
         position: 'relative',
-        ...anchorStyle,
+        ...getAnchorStyle(config),
       }}
     >
       {isPreview && !externalMessages && status !== 'connected' && config.channel && (
@@ -333,7 +335,7 @@ function ChatOverlayComponent({ config, isPreview = false, externalMessages, onU
 
       <div
         style={{
-          ...frameStyle,
+          ...getFrameStyle(config),
           position: 'relative',
           display: 'flex',
           flexDirection: isBottomToTop ? 'column-reverse' : 'column',

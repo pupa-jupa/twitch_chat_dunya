@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { OverlayConfig } from '../types/chat';
-import type { KikuEditTarget } from '../utils/kikuComposition';
+import { getKikuTarget, type KikuEditTarget } from '../utils/kikuComposition';
 import {
-  KIKU_CARD_LAYERS, KIKU_SCENE_LAYERS, KIKU_LAYER_FIELDS,
+  KIKU_LAYER_FIELDS,
   getKikuLayerOrder, moveKikuLayer, normalizeKikuLayerOrder,
   type KikuLayerId, type KikuLayerMove, type KikuLayerScope,
 } from '../utils/kikuLayers';
@@ -21,8 +21,7 @@ export function KikuLayerPanel({ scope, config, selectedTarget, editing, onUpdat
   const [announcement, setAnnouncement] = useState('');
   const field = KIKU_LAYER_FIELDS[scope];
   const order = getKikuLayerOrder(scope, config[field]);
-  const metadata = scope === 'card' ? KIKU_CARD_LAYERS : KIKU_SCENE_LAYERS;
-  const label = (id: KikuLayerId) => metadata.find(layer => layer.id === id)!.label;
+  const label = (id: KikuLayerId) => id === 'frame' ? 'Рамка' : getKikuTarget(id).label;
   const selectedLayer = selectedTarget === 'flower' ? 'body' : selectedTarget;
   const selectedIndex = order.indexOf(selectedLayer);
   const title = scope === 'card' ? 'Слои карточки' : 'Слои сцены';

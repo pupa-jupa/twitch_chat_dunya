@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
+import readable from '../../docs/examples/kiku-readable.json';
 import { DEFAULT_CONFIG, THEMES, type ChatMessage, type OverlayConfig } from '../types/chat';
 import { parseConfigFromSearch } from '../components/OverlayPage';
 import {
@@ -36,6 +37,18 @@ const sampleMessage: ChatMessage = {
   isBroadcaster: false,
   isAction: false,
 };
+
+it('applies the published Kiku palette only where the URL has no override', () => {
+  expect(parseConfigFromSearch('?theme=kiku')).toMatchObject(readable);
+  const overrides = {
+    mentionColor: '#012345', timestampColor: '#888888', timestampOpacity: 83,
+    repeatBadgeBg: '#abcdef', repeatBadgeBgOpacity: 35, repeatBadgeColor: '#098765',
+    textColor: '#ffffff', customUsernameColor: '#ffffff', usernameFontSize: 7.75, kikuNameplateWidth: 78,
+  };
+  const query = new URLSearchParams({ theme: 'kiku' });
+  for (const [key, value] of Object.entries(overrides)) query.set(key, String(value));
+  expect(parseConfigFromSearch('?' + query)).toMatchObject(overrides);
+});
 
 function expectFiniteNumber(value: unknown, key: string) {
   expect(typeof value, key).toBe('number');
@@ -176,6 +189,5 @@ it('keeps each published partial preset: own keys, order and values for URL/JSON
   const families = { THEMES, MESSAGE_STYLE_PRESETS, STYLE_PACKS, SCENE_PROFILES };
   const wire = Object.fromEntries(Object.entries(families).map(([kind, rows]) =>
     [kind, Object.entries(rows).map(([name, patch]) => [name, Object.entries(patch)])]));
-  // Golden result from RC19. A removed optional field differs from one reset to its default.
-  expect(createHash('sha256').update(JSON.stringify(wire)).digest('hex')).toBe('c69b8cdb662fd46d4fd57ff66251de84573d2216df2a15e80f2469160bebbf5f');
+  expect(createHash('sha256').update(JSON.stringify(wire)).digest('hex')).toBe('8320e63e5fd6e623e87771aa026feac657448f560f6c440302e163698bf8cefb');
 });

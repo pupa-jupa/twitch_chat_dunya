@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, Profiler } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +12,35 @@ const roots: Root[] = [];
 afterEach(() => { for (const root of roots.splice(0)) act(() => root.unmount()); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('Kiku natural body sizing', () => {
+  it('commits a fitting card once and still follows later growth and shrinkage', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const phases: string[] = [];
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(18);
+    let resized: () => void;
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { resized = callback; }
+      observe() {}
+      disconnect() {}
+    });
+    const container = document.createElement('div');
+    const root = createRoot(container); roots.push(root);
+    act(() => root.render(<Profiler id="card" onRender={(_, phase) => phases.push(phase)}>
+      <KikuMessage message={message} config={{ ...DEFAULT_CONFIG, fontSize: 14.5, messageTextStrokeWidth: 0 }}>Hi</KikuMessage>
+    </Profiler>));
+    const body = () => container.querySelector('[data-kiku-layer="body"] foreignObject')?.getAttribute('height');
+    expect(body()).toBe('39');
+    expect(phases).toEqual(['mount']);
+    height.mockReturnValue(60);
+    act(() => resized());
+    expect(body()).toBe('65');
+    height.mockReturnValue(18);
+    act(() => resized());
+    expect(body()).toBe('39');
+  });
+  it.each(['👩‍💻', '🇺🇦', 'e\u0301', 'а\u0483', 'а\u0489', '👍🏽', '❤️'])('keeps %s intact at the card boundary', cluster => {
+    const prefix = 'x'.repeat(88);
+    expect(splitKikuMessageText(prefix + cluster)).toEqual([prefix, cluster]);
+  });
   it('bounds continuation cards for expanded links without discarding the tail', () => {
     const text = sanitizeMessageText('1 ' + 'http://x '.repeat(55), {
       ...DEFAULT_CONFIG, linkHandling: 'replace', linkReplacement: 'x'.repeat(1000),

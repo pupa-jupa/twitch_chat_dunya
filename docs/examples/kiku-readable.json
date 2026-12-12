@@ -1,0 +1,16 @@
+{
+  "textColor": "#383653",
+  "customUsernameColor": "#642D49",
+  "usernameFontSize": 10.5,
+  "kikuNameplateWidth": 136,
+  "nicknameGradient": false,
+  "mentionColor": "#72316A",
+  "textGlowIntensity": 0,
+  "messageTextOpacity": 100,
+  "messageTextStrokeWidth": 0,
+  "timestampColor": "#504C6D",
+  "timestampOpacity": 100,
+  "repeatBadgeBg": "#62435E",
+  "repeatBadgeBgOpacity": 100,
+  "repeatBadgeColor": "#FFFFFF"
+}

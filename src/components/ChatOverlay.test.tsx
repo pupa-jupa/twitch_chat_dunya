@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG, type ChatMessage, type OverlayConfig } from '../types/chat';
 import { ChatOverlay, collapseSameUserMessages, collapseSpamMessages } from './ChatOverlay';
+import * as layers from '../utils/kikuLayers';
 
 const baseMessage: ChatMessage = {
   id: 'first', username: 'alice', displayName: 'Alice', color: '#ffffff',
@@ -226,6 +227,26 @@ describe('overlay connection ownership', () => {
     vi.restoreAllMocks();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it('moves the Kiku scene without rebuilding each card and still applies card edits', async () => {
+    const order = vi.spyOn(layers, 'getKikuLayerOrder');
+    const cards = [message('older'), message('latest')];
+    const render = (patch: Partial<OverlayConfig>) => act(async () => {
+      root.render(<ChatOverlay config={{ ...config, theme: 'kiku', layoutTemplate: 'kikuChat', ...patch }}
+        isPreview externalMessages={cards} />);
+    });
+    const cardPaints = () => order.mock.calls.filter(([scope]) => scope === 'card').length;
+    await render({});
+    expect(cardPaints()).toBeGreaterThanOrEqual(2);
+    order.mockClear();
+    await render({ kikuChatOffsetX: 18, kikuFrameOffsetY: -5 });
+    expect(container.querySelector('[data-kiku-composition]')?.getAttribute('transform')).toBe('translate(0 -5)');
+    expect(container.querySelector('[data-kiku-layer="chat"] foreignObject')?.getAttribute('x')).toBe('288');
+    expect(cardPaints()).toBe(0);
+    await render({ kikuChatOffsetX: 22, kikuNameplateWidth: 180 });
+    expect(container.querySelectorAll('[data-kiku-nameplate-width="180"]')).toHaveLength(2);
+    expect(container.querySelector('[data-kiku-layer="chat"] foreignObject')?.getAttribute('x')).toBe('292');
   });
 
   it.each([false, true])('preserves the remaining message deadline after moderation (already expired=%s)', async expired => {

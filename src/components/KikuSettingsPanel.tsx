@@ -1,10 +1,10 @@
 import { editorMenus } from './editorEnumMenus';
 import { bindConfigFields } from './boundConfigFields';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { OverlayConfig } from '../types/chat';
+import { activeKikuTextPreset, KIKU_TEXT_PRESETS } from '../utils/kikuPreset';
 import {
-  KIKU_EDIT_TARGETS, getKikuResetPatch, getKikuTargetAvailability, getKikuTargetOffsets,
-  getKikuTargetPatch, type KikuEditTarget,
+  KIKU_EDIT_TARGETS, boundKikuOffset, getKikuResetPatch, getKikuTargetAvailability, type KikuEditTarget,
 } from '../utils/kikuComposition';
 import { ButtonGrid, Field, InputText, RowToggle, Section } from './ConfiguratorControls';
 import { KikuLayerPanel } from './KikuLayerPanel';
@@ -30,22 +30,17 @@ interface Props {
 function Coordinate({ label, axis, value, limit, onChange }: {
   label: string; axis: 'X' | 'Y'; value: number; limit: number; onChange: (value: number) => void;
 }) {
-  const [draft, setDraft] = useState(String(value));
-  useEffect(() => setDraft(String(value)), [value]);
-  const commit = () => {
-    const number = draft.trim() ? Number(draft) : value;
-    const bounded = Number.isFinite(number) ? Math.round(Math.max(-limit, Math.min(limit, number))) : value;
-    setDraft(String(bounded));
-    onChange(bounded);
-  };
+  const [clearedAt, setClearedAt] = useState<number | null>(null);
   return (
     <label className="kiku-coordinate">
       <span>{axis}</span>
       <input type="number" aria-label={`${label}: ${axis}`} min={-limit} max={limit} step={1}
-        value={draft} onChange={event => {
-          setDraft(event.target.value);
-          if (event.target.value.trim() && Number.isFinite(event.target.valueAsNumber)) onChange(event.target.valueAsNumber);
-        }} onBlur={commit} onKeyDown={event => { if (event.key === 'Enter') { commit(); event.currentTarget.blur(); } }} />
+        value={clearedAt === value ? '' : value} onChange={event => {
+          const next = event.target.valueAsNumber;
+          if (!Number.isFinite(next)) return setClearedAt(value);
+          setClearedAt(null);
+          onChange(boundKikuOffset(next, limit));
+        }} onBlur={() => setClearedAt(null)} onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
       <span>px</span>
     </label>
   );
@@ -63,7 +58,6 @@ export function KikuSettingsPanel({
   };
   const targets = KIKU_EDIT_TARGETS.filter(target => getKikuTargetAvailability(target.id, config.kikuSceneMode));
   const currentTarget = targets.find(target => target.id === selectedTarget) ?? targets[0];
-  const offsets = getKikuTargetOffsets(config, currentTarget.id);
   const modeHasAnchor = config.kikuSceneMode !== 'room';
 
   return (
@@ -103,11 +97,11 @@ export function KikuSettingsPanel({
         <Field label="Элемент">
           <ButtonGrid value={currentTarget.id} onChange={target => onSelectTarget?.(target)} options={targets.map(target => ({ value: target.id, label: target.label }))} />
         </Field>
-        <div className="kiku-coordinate-row">
-          <Coordinate label={currentTarget.label} axis="X" value={offsets.x} limit={currentTarget.limit}
-            onChange={x => patch(getKikuTargetPatch(config, currentTarget.id, x, offsets.y))} />
-          <Coordinate label={currentTarget.label} axis="Y" value={offsets.y} limit={currentTarget.limit}
-            onChange={y => patch(getKikuTargetPatch(config, currentTarget.id, offsets.x, y))} />
+        <div className="kiku-coordinate-row" key={currentTarget.id}>
+          <Coordinate label={currentTarget.label} axis="X" value={config[currentTarget.xKey]} limit={currentTarget.limit}
+            onChange={x => onUpdate(currentTarget.xKey, x)} />
+          <Coordinate label={currentTarget.label} axis="Y" value={config[currentTarget.yKey]} limit={currentTarget.limit}
+            onChange={y => onUpdate(currentTarget.yKey, y)} />
         </div>
         <div className="kiku-actions-row">
           <button type="button" onClick={() => patch(getKikuResetPatch(currentTarget.id))}>Сбросить элемент</button>
@@ -133,6 +127,12 @@ export function KikuSettingsPanel({
       </Section>
 
       <Section title="Текст и имя" id="kiku-section-text">
+        <Field label="Оформление текста">
+          <ButtonGrid value={activeKikuTextPreset(config)} onChange={id => patch(KIKU_TEXT_PRESETS[id])} options={[
+            { value: 'readable', label: 'Тёмный текст' }, { value: 'original', label: 'Оригинал' },
+          ]} />
+        </Field>
+        <p className="kiku-control-hint">По умолчанию текст тёмный. В оригинале буквы белые, со свечением и узкой плашкой имени.</p>
         {rangeField('fontSize', 'Размер текста', 10, 18, 0.5, 'px')}
         {rangeField('usernameFontSize', 'Размер имени', 6, 18, 0.25, 'px')}
         {rangeField('kikuNameplateWidth', 'Ширина плашки имени', 60, 180, 1, 'px')}

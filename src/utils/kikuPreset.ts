@@ -1,6 +1,41 @@
 import type { OverlayConfig } from '../types/chat';
+import { CONFIG_ENUMS } from '../types/configEnums';
+import { fill, outline, viewport } from '../types/presetFields';
 import { normalizeCssColor } from './cssColor';
 import { KIKU_EDIT_TARGETS, boundKikuOffset } from './kikuComposition';
+
+const KIKU_VIEWPORTS = {
+  transparent: viewport(950, 790),
+  room: viewport(1920, 1080),
+  bubbles: viewport(500, 790),
+};
+
+const readable = {
+  textColor: '#383653', customUsernameColor: '#642D49', usernameFontSize: 10.5, kikuNameplateWidth: 136,
+  nicknameGradient: false, mentionColor: '#72316A', textGlowIntensity: 0,
+  messageTextOpacity: 100, messageTextStrokeWidth: 0, timestampColor: '#504C6D', timestampOpacity: 100,
+  repeatBadgeBg: '#62435E', repeatBadgeBgOpacity: 100, repeatBadgeColor: '#FFFFFF',
+} satisfies Partial<OverlayConfig>;
+
+export const KIKU_TEXT_PRESETS = {
+  readable,
+  original: {
+    ...readable,
+    textColor: '#ffffff', customUsernameColor: '#ffffff', usernameFontSize: 7.75, kikuNameplateWidth: 78,
+    mentionColor: '#ffeb3b', textGlowIntensity: 1, timestampColor: '#888888', timestampOpacity: 85,
+    repeatBadgeBg: '#9146ff', repeatBadgeColor: '#ffffff',
+  },
+};
+
+const textFields = Object.keys(readable) as (keyof typeof readable)[];
+
+export function activeKikuTextPreset(config: OverlayConfig) {
+  return (['readable', 'original'] as const).find(id => textFields.every(key => {
+    const value = config[key], expected = KIKU_TEXT_PRESETS[id][key];
+    return value === expected || (typeof value === 'string' && typeof expected === 'string' &&
+      value.toLowerCase() === expected.toLowerCase());
+  })) ?? null;
+}
 
 export const KIKU_THEME_VALUES: Partial<OverlayConfig> = {
   direction: 'top-to-bottom',
@@ -10,39 +45,28 @@ export const KIKU_THEME_VALUES: Partial<OverlayConfig> = {
   stylePack: 'none',
   visualAssetPack: 'none',
   chatAnchor: 'top-left',
-  previewCanvasWidth: 950,
-  previewCanvasHeight: 790,
+  ...KIKU_VIEWPORTS.transparent,
   kikuSceneMode: 'transparent',
   kikuFrameOpacity: 100,
   kikuDecorationOpacity: 100,
-  kikuNameplateWidth: 78,
+  ...readable,
   fontFamily: 'Comfortaa',
   fontSize: 14.5,
   fontWeight: '700',
   lineHeight: 1.2,
   letterSpacing: 0.7,
-  textColor: '#ffffff',
   usernameColor: 'custom',
-  customUsernameColor: '#ffffff',
-  usernameFontSize: 7.75,
   usernameFontWeight: '700',
   usernameLetterSpacing: 0.45,
   messageStylePreset: 'custom',
-  bubbleBackgroundMode: 'solid',
-  messageBg: '#d8dcf2',
-  messageBgOpacity: 94,
-  messageBorderColor: '#ffffff',
-  messageBorderWidth: 2,
-  messageBorderLeft: false,
+  ...fill('solid', '#d8dcf2', 94),
+  ...outline('#ffffff', 2, false),
   messageBorderRadius: 24,
   messagePadding: 15,
   messageGap: 0,
   maxMessageWidth: 100,
   messageShadow: 'whiteGlow',
   textShadow: 'none',
-  textGlowIntensity: 1,
-  messageTextOpacity: 100,
-  messageTextStrokeWidth: 0,
   animationIn: 'slideUp',
   animationOut: 'fadeOut',
   animationSpeed: 320,
@@ -57,7 +81,6 @@ export const KIKU_THEME_VALUES: Partial<OverlayConfig> = {
   messageBackgroundNoise: false,
   messagePattern: 'none',
   animatedGradient: false,
-  nicknameGradient: false,
   enableMessageTilt: false,
   enableParticles: false,
   enableRainbowBorder: false,
@@ -80,11 +103,9 @@ export const KIKU_THEME_VALUES: Partial<OverlayConfig> = {
 // other preset fields are fixed by the Kiku artwork and renderer.
 const editableKikuDefaults = new Set<keyof OverlayConfig>([
   'direction', 'density', 'chatAnchor', 'previewCanvasWidth', 'previewCanvasHeight', 'kikuSceneMode',
-  'kikuFrameOpacity', 'kikuDecorationOpacity', 'kikuNameplateWidth',
-  'fontSize', 'textColor', 'customUsernameColor', 'usernameFontSize', 'emoteSize',
+  ...textFields, 'kikuFrameOpacity', 'kikuDecorationOpacity', 'fontSize', 'emoteSize',
   'animationIn', 'animationOut', 'animationSpeed',
-  'textGlowIntensity', 'messageTextOpacity', 'messageTextStrokeWidth', 'textAlign',
-  'nicknameGradient', 'enableShimmer', 'enableSubStyles', 'enableBitsStyles',
+  'textAlign', 'enableShimmer', 'enableSubStyles', 'enableBitsStyles',
 ]);
 const KIKU_LOCKED_VISUALS = Object.fromEntries(
   Object.entries(KIKU_THEME_VALUES).filter(([key]) => !editableKikuDefaults.has(key as keyof OverlayConfig)),
@@ -98,29 +119,16 @@ function resolveKikuColor(value: string, fallback: string): string {
   return typeof value === 'string' ? normalizeCssColor(value) ?? fallback : fallback;
 }
 
-const KIKU_CHAT_ANCHORS: ReadonlyArray<OverlayConfig['chatAnchor']> = [
-  'bottom-left',
-  'bottom-right',
-  'top-left',
-  'top-right',
-  'center-left',
-  'center-right',
-];
-
 export function resolveEffectiveOverlayConfig(config: OverlayConfig): OverlayConfig {
   if (config.theme !== 'kiku') return config;
-
-  const mode = config.kikuSceneMode === 'room' || config.kikuSceneMode === 'bubbles'
-    ? config.kikuSceneMode
-    : 'transparent';
 
   const emoteSize = clampKikuNumber(config.emoteSize, 14, 24, 18);
   const effective: OverlayConfig = {
     ...config,
     ...KIKU_LOCKED_VISUALS,
-    ...kikuSceneDimensions(mode),
+    ...kikuSceneDimensions(config.kikuSceneMode),
     direction: config.direction === 'bottom-to-top' ? 'bottom-to-top' : 'top-to-bottom',
-    chatAnchor: KIKU_CHAT_ANCHORS.includes(config.chatAnchor) ? config.chatAnchor : 'top-left',
+    chatAnchor: CONFIG_ENUMS.chatAnchor.includes(config.chatAnchor) ? config.chatAnchor : 'top-left',
     safeAreaX: clampKikuNumber(config.safeAreaX, 0, 80, 4),
     safeAreaY: clampKikuNumber(config.safeAreaY, 0, 80, 4),
     maxMessages: Math.round(clampKikuNumber(config.maxMessages, 3, 50, 15)),
@@ -128,16 +136,16 @@ export function resolveEffectiveOverlayConfig(config: OverlayConfig): OverlayCon
     animationSpeed: clampKikuNumber(config.animationSpeed, 100, 1000, 320),
     kikuFrameOpacity: clampKikuNumber(config.kikuFrameOpacity, 20, 100, 100),
     kikuDecorationOpacity: clampKikuNumber(config.kikuDecorationOpacity, 20, 100, 100),
-    kikuNameplateWidth: clampKikuNumber(config.kikuNameplateWidth, 60, 180, 78),
+    kikuNameplateWidth: clampKikuNumber(config.kikuNameplateWidth, 60, 180, readable.kikuNameplateWidth),
     fontSize: clampKikuNumber(config.fontSize, 10, 18, 14.5),
-    usernameFontSize: clampKikuNumber(config.usernameFontSize, 6, 18, 7.75),
+    usernameFontSize: clampKikuNumber(config.usernameFontSize, 6, 18, readable.usernameFontSize),
     emoteSize,
     emoteOnlyScale: clampKikuNumber(config.emoteOnlyScale, 1, 42 / emoteSize, 1.4),
-    textColor: resolveKikuColor(config.textColor, '#ffffff'),
-    customUsernameColor: resolveKikuColor(config.customUsernameColor, '#ffffff'),
+    textColor: resolveKikuColor(config.textColor, readable.textColor),
+    customUsernameColor: resolveKikuColor(config.customUsernameColor, readable.customUsernameColor),
     usernameGradientEnd: resolveKikuColor(config.usernameGradientEnd, '#ff007f'),
     messageTextStrokeColor: resolveKikuColor(config.messageTextStrokeColor, '#000000'),
-    textGlowIntensity: clampKikuNumber(config.textGlowIntensity, 0, 3, 1),
+    textGlowIntensity: clampKikuNumber(config.textGlowIntensity, 0, 3, readable.textGlowIntensity),
     messageTextOpacity: clampKikuNumber(config.messageTextOpacity, 20, 100, 100),
     messageTextStrokeWidth: clampKikuNumber(config.messageTextStrokeWidth, 0, 2, 0),
     eventLabelFontSize: clampKikuNumber(config.eventLabelFontSize, 8, 16, 12),
@@ -152,11 +160,8 @@ export function resolveEffectiveOverlayConfig(config: OverlayConfig): OverlayCon
 }
 
 function kikuSceneDimensions(mode: OverlayConfig['kikuSceneMode']) {
-  return {
-    kikuSceneMode: mode,
-    previewCanvasWidth: mode === 'room' ? 1920 : mode === 'bubbles' ? 500 : 950,
-    previewCanvasHeight: mode === 'room' ? 1080 : 790,
-  };
+  const kikuSceneMode = CONFIG_ENUMS.kikuSceneMode.includes(mode) ? mode : 'transparent';
+  return { kikuSceneMode, ...KIKU_VIEWPORTS[kikuSceneMode] };
 }
 
 export function applyKikuSceneMode(config: OverlayConfig, mode: OverlayConfig['kikuSceneMode']): OverlayConfig {

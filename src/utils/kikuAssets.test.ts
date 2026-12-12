@@ -45,8 +45,9 @@ describe('Kiku production artwork', () => {
       fileURLToPath(new URL('../assets/kiku/kiku-message-flowers.svg', import.meta.url)),
     ];
 
-    expect(component).toContain("import messageBaseUrl from '../assets/kiku/kiku-message-base.svg'");
-    expect(component).toContain("import messagePawsUrl from '../assets/kiku/kiku-message-paws.svg'");
+    for (const layer of ['base', 'paws', 'flowers']) {
+      expect(component).toContain(`../assets/kiku/kiku-message-${layer}.svg?raw`);
+    }
     expect(component).not.toContain('decodeSvgDataUrl');
     expect(component).not.toContain('createKikuVectorLayers');
     expect(optimizedPaths.every(existsSync)).toBe(true);

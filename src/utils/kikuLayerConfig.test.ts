@@ -1,11 +1,42 @@
 import { describe, expect, it } from 'vitest';
 import { parseConfigFromSearch } from '../components/OverlayPage';
 import { DEFAULT_CONFIG } from '../types/chat';
-import { readSavedOverlayConfig, saveOverlayConfig } from './configuratorPersistence';
+import { CONFIG_ENUMS } from '../types/configEnums';
+import { configuratorConfigReducer, transitionConfiguratorTheme } from './configuratorModel';
+import { readSavedConfiguratorState, readSavedOverlayConfig, saveOverlayConfig } from './configuratorPersistence';
+import { resolveEffectiveOverlayConfig } from './kikuPreset';
 import { normalizeOverlayConfig } from './normalizeOverlayConfig';
 import { buildOverlayUrl } from './overlayUrl';
 
+function memoryStorage() {
+  let stored = '';
+  return { getItem: () => stored, setItem: (_key: string, value: string) => { stored = value; } };
+}
+
 describe('Kiku layer configuration boundaries', () => {
+  const placements = CONFIG_ENUMS.kikuSceneMode.flatMap(kikuSceneMode =>
+    CONFIG_ENUMS.chatAnchor.flatMap(chatAnchor =>
+      CONFIG_ENUMS.direction.map(direction => ({ kikuSceneMode, chatAnchor, direction }))));
+
+  it.each(placements)('preserves $kikuSceneMode $chatAnchor $direction through partial import, storage and OBS', placement => {
+    const entered = transitionConfiguratorTheme(DEFAULT_CONFIG, 'kiku', null);
+    const storage = memoryStorage();
+    for (const kikuNameplateWidth of [60, 78, 180]) {
+      const input = { ...placement, kikuNameplateWidth, kikuFlowerOffsetY: 9.4,
+        kikuCardLayerOrder: 'paw,body', kikuSceneLayerOrder: 'frame', textColor: '#f08', enableShimmer: true };
+      const state = configuratorConfigReducer(entered, { type: 'import', input });
+      expect(saveOverlayConfig(storage, state.config, state.savedBeforeKiku)).toBe(true);
+      const saved = readSavedConfiguratorState(storage);
+      expect(saved).toEqual(state);
+      const effective = resolveEffectiveOverlayConfig(saved.config);
+      expect(effective).toMatchObject({ ...input, kikuFlowerOffsetY: 9, textColor: '#ff0088',
+        kikuCardLayerOrder: 'paw,body,roleMarker,nameplate', kikuSceneLayerOrder: 'frame,chat' });
+      expect(resolveEffectiveOverlayConfig(effective)).toEqual(effective);
+      const url = new URL(buildOverlayUrl('file:///C:/OBS/index.html', effective));
+      expect(parseConfigFromSearch(url.search)).toEqual(effective);
+    }
+  });
+
   it('normalizes duplicate, missing and foreign IDs on JSON import', () => {
     const config = normalizeOverlayConfig(JSON.parse('{"kikuCardLayerOrder":"body,body,frame,nameplate","kikuSceneLayerOrder":"frame,paw,frame"}'));
     expect(config).toMatchObject({ kikuCardLayerOrder: 'body,nameplate,roleMarker,paw', kikuSceneLayerOrder: 'frame,chat' });
@@ -30,8 +61,7 @@ describe('Kiku layer configuration boundaries', () => {
   });
 
   it('preserves layer order through JSON storage save and reload', () => {
-    let stored = '';
-    const storage = { getItem: () => stored, setItem: (_key: string, value: string) => { stored = value; } };
+    const storage = memoryStorage();
     const config = { ...DEFAULT_CONFIG, kikuCardLayerOrder: 'body,paw,roleMarker,nameplate', kikuSceneLayerOrder: 'frame,chat' };
     expect(saveOverlayConfig(storage, config)).toBe(true);
     expect(readSavedOverlayConfig(storage)).toMatchObject({ kikuCardLayerOrder: 'body,paw,roleMarker,nameplate', kikuSceneLayerOrder: 'frame,chat' });

@@ -13,32 +13,14 @@ export function KikuStage({ config, children, ...editing }: Props) {
   const roomRef = useRef<HTMLDivElement>(null);
   if (config.theme !== 'kiku') return <>{children}</>;
 
-  const mode = config.kikuSceneMode === 'room' || config.kikuSceneMode === 'bubbles'
-    ? config.kikuSceneMode
-    : 'transparent';
+  const mode = config.kikuSceneMode;
 
-  if (mode !== 'room') {
-    const isRight = config.chatAnchor.endsWith('right');
-    const isTop = config.chatAnchor.startsWith('top');
-    const isBottom = config.chatAnchor.startsWith('bottom');
-
-    return (
-      <div
-        className={`kiku-stage kiku-stage--${mode}`}
-        data-kiku-stage={mode}
-        data-kiku-anchor={config.chatAnchor}
-        style={{
-          padding: `${config.safeAreaY}px ${config.safeAreaX}px`,
-          justifyContent: isRight ? 'flex-end' : 'flex-start',
-          alignItems: isTop ? 'flex-start' : isBottom ? 'flex-end' : 'center',
-        }}
-      >
-        <div className={mode === 'bubbles' ? 'kiku-bubbles-canvas' : 'kiku-transparent-canvas'}>
-          {children}
-        </div>
-      </div>
-    );
-  }
+  if (mode !== 'room') return (
+    <div className={`kiku-stage kiku-stage--${mode}`} data-kiku-stage={mode} data-kiku-anchor={config.chatAnchor}
+      style={{ padding: `${config.safeAreaY}px ${config.safeAreaX}px` }}>
+      <div className={`kiku-${mode}-canvas`}>{children}</div>
+    </div>
+  );
 
   return (
     <div className="kiku-stage kiku-stage--room" data-kiku-stage="room">

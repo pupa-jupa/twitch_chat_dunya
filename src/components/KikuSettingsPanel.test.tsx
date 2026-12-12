@@ -54,7 +54,7 @@ function Harness({ initial = {}, atomic = true, actions = false }: {
       onOpen={actions ? () => setAction('open') : undefined}
       onExportJson={actions ? () => setAction('export') : undefined}
       onImportJson={actions ? () => setAction('import') : undefined} />
-    <output data-state>{JSON.stringify({ config: effective, selected, editing, action })}</output>
+    <output data-state>{JSON.stringify({ config: effective, raw: config, selected, editing, action })}</output>
   </>;
 }
 
@@ -62,7 +62,7 @@ async function mount(props: Parameters<typeof Harness>[0] = {}) {
   await act(async () => root.render(<Harness {...props} />));
 }
 
-function state(): { config: OverlayConfig; selected: KikuEditTarget; editing: boolean; action: string } {
+function state(): { config: OverlayConfig; raw: OverlayConfig; selected: KikuEditTarget; editing: boolean; action: string } {
   return JSON.parse(container.querySelector('[data-state]')!.textContent!);
 }
 
@@ -155,6 +155,14 @@ describe('Kiku scene and composition controls', () => {
     expect(control<HTMLInputElement>('Плашка имени: X').value).toBe('0');
   });
 
+  it.each([true, false])('leaves the unedited imported axis intact with atomic patch=%s', async atomic => {
+    await mount({ atomic, initial: { kikuFlowerOffsetY: 9.4 } });
+    await click('Цветочек');
+    await input('Цветочек: X', '12.7');
+    expect(state().config).toMatchObject({ kikuFlowerOffsetX: 13, kikuFlowerOffsetY: 9 });
+    expect(state().raw).toMatchObject({ kikuFlowerOffsetX: 13, kikuFlowerOffsetY: 9.4 });
+  });
+
   it('bounds and rounds coordinates and restores a cleared draft on blur', async () => {
     await mount();
     await click('Плашка имени');
@@ -176,6 +184,7 @@ describe('Kiku scene and composition controls', () => {
 
   it('resets all composition offsets while retaining appearance and layer order', async () => {
     await mount({ initial: { kikuFrameOffsetX: 123, kikuChatOffsetY: -34, kikuRoleMarkerOffsetX: 5, kikuPawOffsetY: 6,
+      kikuFlowerOffsetX: -9, kikuFlowerOffsetY: 2,
       kikuCardLayerOrder: 'body,nameplate,paw,roleMarker', kikuSceneLayerOrder: 'frame,chat', kikuNameplateWidth: 100 } });
     await click('Сбросить композицию');
     const config = state().config;
@@ -183,7 +192,8 @@ describe('Kiku scene and composition controls', () => {
       config.kikuFrameOffsetX, config.kikuFrameOffsetY, config.kikuChatOffsetX, config.kikuChatOffsetY,
       config.kikuNameplateOffsetX, config.kikuNameplateOffsetY, config.kikuBodyOffsetX, config.kikuBodyOffsetY,
       config.kikuRoleMarkerOffsetX, config.kikuRoleMarkerOffsetY, config.kikuPawOffsetX, config.kikuPawOffsetY,
-    ]).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+      config.kikuFlowerOffsetX, config.kikuFlowerOffsetY,
+    ]).toEqual(Array(14).fill(0));
     expect(config).toMatchObject({ kikuCardLayerOrder: 'body,nameplate,paw,roleMarker', kikuSceneLayerOrder: 'frame,chat', kikuNameplateWidth: 100 });
   });
 

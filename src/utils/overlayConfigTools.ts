@@ -321,14 +321,17 @@ export function applySceneProfile(config: OverlayConfig, profile: SceneProfile):
 export function sanitizeMessageText(text: string, config: OverlayConfig): string {
   if (config.linkHandling === 'show') return text;
   if (config.linkHandling === 'hide') {
-    return text.replace(URL_PATTERN, '').replace(/\s{2,}/g, ' ').trim();
+    const stripped = text.replace(URL_PATTERN, '');
+    return stripped === text ? text : stripped.replace(/\s{2,}/g, ' ').trim();
   }
   return text.replace(URL_PATTERN, () => config.linkReplacement);
 }
 
-export function mentionsStreamer(text: string, streamer: string): boolean {
+export function mentionsStreamer(text: string, streamer: string, before = '', after = ''): boolean {
   if (!streamer || !text.includes('@')) return false;
   for (const match of text.matchAll(/(?:^|[^\w@])@(\w+)/g)) {
+    if (match.index === 0 && text.startsWith('@') && /[\w@]$/.test(before)) continue;
+    if (match.index + match[0].length === text.length && /^\w/.test(after)) continue;
     if (match[1].toLowerCase() === streamer) return true;
   }
   return false;

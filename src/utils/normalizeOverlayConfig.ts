@@ -3,6 +3,7 @@ import { normalizeCssColor } from './cssColor';
 export { normalizeCssColor } from './cssColor';
 import { ASSET_OFFSET_LIMIT, DEFAULT_CONFIG, MAX_MESSAGES, type OverlayConfig } from '../types/chat';
 import { KIKU_LAYER_FIELDS, normalizeKikuLayerOrder } from './kikuLayers';
+import { KIKU_EDIT_TARGETS } from './kikuComposition';
 
 type StringKey = { [K in keyof OverlayConfig]: OverlayConfig[K] extends string ? K : never }[keyof OverlayConfig];
 export type NumberKey = { [K in keyof OverlayConfig]: OverlayConfig[K] extends number ? K : never }[keyof OverlayConfig];
@@ -21,14 +22,10 @@ const NUMBER_LIMITS: Partial<Record<NumberKey, readonly [number, number, boolean
   eventLabelPaddingX: [0, 20], eventLabelPaddingY: [0, 12], eventLabelRadius: [0, 24],
   timestampFontSize: [8, 20], timestampOpacity: [0, 100],
   repeatBadgeFontSize: [8, 20], repeatBadgeBgOpacity: [0, 100],
-  kikuFrameOffsetX: [-2000, 2000], kikuFrameOffsetY: [-2000, 2000],
-  kikuChatOffsetX: [-1000, 1000], kikuChatOffsetY: [-1000, 1000],
-  kikuNameplateOffsetX: [-200, 200], kikuNameplateOffsetY: [-200, 200],
-  kikuBodyOffsetX: [-200, 200], kikuBodyOffsetY: [-200, 200],
-  kikuRoleMarkerOffsetX: [-200, 200], kikuRoleMarkerOffsetY: [-200, 200],
-  kikuPawOffsetX: [-200, 200], kikuPawOffsetY: [-200, 200],
-  kikuFlowerOffsetX: [-200, 200], kikuFlowerOffsetY: [-200, 200],
 };
+for (const { xKey, yKey, limit } of KIKU_EDIT_TARGETS) {
+  NUMBER_LIMITS[xKey] = NUMBER_LIMITS[yKey] = [-limit, limit];
+}
 
 const colorKeys = [
   'textColor', 'customUsernameColor', 'timestampColor', 'messageBg', 'messageGradientStart',

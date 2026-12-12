@@ -13,7 +13,8 @@ function kikuPreserveAspectRatio(anchor: OverlayConfig['chatAnchor']): string {
 
 function KikuOverlayVector({ config, children, ...editing }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
-  const layers: Partial<Record<KikuLayerId, ReactNode>> = {
+  const chat = { x: 270 + config.kikuChatOffsetX, y: 323 + config.kikuChatOffsetY, width: 430, height: 454 };
+  const layers: Record<KikuLayerId<'scene'>, ReactNode> = {
     frame: <image
       className="kiku-overlay-vector-artwork"
       href={overlayVectorUrl}
@@ -22,14 +23,14 @@ function KikuOverlayVector({ config, children, ...editing }: Props) {
       style={{ opacity: config.kikuFrameOpacity / 100 }}
       aria-hidden="true"
     />,
-    chat: <foreignObject x={270 + config.kikuChatOffsetX} y={323 + config.kikuChatOffsetY} width="430" height="454" overflow="hidden">
+    chat: <foreignObject {...chat} overflow="hidden">
       <div className="kiku-frame-message-list">{children}</div>
     </foreignObject>,
   };
-  const layerOrder = [...getKikuLayerOrder('scene', config.kikuSceneLayerOrder)].reverse();
+  const layerOrder = getKikuLayerOrder('scene', config.kikuSceneLayerOrder).reverse();
   const handles = editing.kikuEditor?.enabled && editing.onUpdateConfig ? ([
     { target: 'frame', bounds: { x: 110, y: 160, width: 950, height: 790 } },
-    { target: 'chat', bounds: { x: 270 + config.kikuChatOffsetX, y: 323 + config.kikuChatOffsetY, width: 430, height: 454 } },
+    { target: 'chat', bounds: chat },
   ] as const).slice().sort((a, b) => Number(a.target === editing.kikuEditor?.selectedTarget) - Number(b.target === editing.kikuEditor?.selectedTarget)) : [];
   return (
     <svg
@@ -55,9 +56,7 @@ interface Props extends KikuEditingProps {
 
 export function KikuFrame({ config, children, ...editing }: Props) {
   const frameRef = useRef<HTMLDivElement>(null);
-  const mode = config.kikuSceneMode === 'room' || config.kikuSceneMode === 'bubbles'
-    ? config.kikuSceneMode
-    : 'transparent';
+  const mode = config.kikuSceneMode;
 
   return (
     <div ref={frameRef} className={`kiku-chat-frame kiku-chat-frame--${mode}`} data-kiku-frame={mode}>

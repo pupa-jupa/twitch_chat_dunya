@@ -260,6 +260,38 @@ describe('oversize overlay handoff', () => {
 });
 
 describe('Kiku workspace integration and restoration', () => {
+  it('switches only Kiku typography and colors, persists both styles and restores the prior palette', async () => {
+    window.history.replaceState({}, '', '/editor?theme=dark&channel=garden&mentionColor=%23123456');
+    await mount();
+    await enterKiku();
+    await click('Комната 1920×1080');
+    await range('Размер текста', '16');
+    const shared = { channel: 'garden', kikuSceneMode: 'room', fontSize: '16', nicknameGradient: 'false',
+      messageTextOpacity: '100', messageTextStrokeWidth: '0', repeatBadgeBgOpacity: '100' };
+    const dark = { ...shared, textColor: '#383653', customUsernameColor: '#642D49', usernameFontSize: '10.5',
+      kikuNameplateWidth: '136', mentionColor: '#72316A', textGlowIntensity: '0', timestampColor: '#504C6D',
+      timestampOpacity: '100', repeatBadgeBg: '#62435E', repeatBadgeColor: '#FFFFFF' };
+    const white = { ...shared, textColor: '#ffffff', customUsernameColor: '#ffffff', usernameFontSize: '7.75',
+      kikuNameplateWidth: '78', mentionColor: '#ffeb3b', textGlowIntensity: '1', timestampColor: '#888888',
+      timestampOpacity: '85', repeatBadgeBg: '#9146ff', repeatBadgeColor: '#ffffff' };
+    const params = () => Object.fromEntries(obs().searchParams);
+    expect(params()).toMatchObject(dark);
+    expect(button('Тёмный текст').getAttribute('aria-pressed')).toBe('true');
+    await range('Ширина плашки имени', '155');
+    for (const label of ['Тёмный текст', 'Оригинал']) expect(button(label).getAttribute('aria-pressed')).toBe('false');
+    await click('Оригинал');
+    expect(params()).toMatchObject(white);
+    await reload();
+    expect(params()).toMatchObject(white);
+    expect(button('Оригинал').getAttribute('aria-pressed')).toBe('true');
+    await click('Тёмный текст');
+    expect(params()).toMatchObject(dark);
+    await reload();
+    expect(params()).toMatchObject(dark);
+    await click('Другие темы');
+    expect(params()).toMatchObject({ theme: 'dark', mentionColor: '#123456' });
+  });
+
   it('persists independent flower offsets and preserves them in partial imports and OBS URLs', async () => {
     window.history.replaceState({}, '', '/editor?theme=kiku&kikuFlowerOffsetX=25&kikuFlowerOffsetY=-12&hideAfter=0&animationIn=none');
     await mount();
@@ -386,6 +418,23 @@ describe('Kiku workspace integration and restoration', () => {
     await act(async () => vi.advanceTimersByTime(1500));
     expect(cards()).toHaveLength(1);
     expect(preview().querySelector('.kiku-message')).not.toBeNull();
+  });
+
+  it.each([false, true])('leaves composition editing after importing another theme (restart demo=%s)', async restart => {
+    await mount();
+    await enterKiku();
+    await click('Редактировать композицию');
+    await click('Import JSON');
+    await edit(field('JSON для импорта'), '{"theme":"dark","layoutTemplate":"classicBubble"}');
+    await click('Применить настройки');
+    if (restart) await click('Старт');
+    await enterKiku();
+    expect(button('Редактировать композицию').getAttribute('aria-checked')).toBe('false');
+    expect(button(restart ? 'Пауза' : 'Старт').disabled).toBe(false);
+    if (restart) await click('Пауза');
+    await click('Очистить');
+    await act(async () => vi.advanceTimersByTime(5000));
+    expect(cards()).toHaveLength(0);
   });
 
   it('moves selection off the frame after a scene import in composition mode', async () => {

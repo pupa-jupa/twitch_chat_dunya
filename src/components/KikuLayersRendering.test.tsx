@@ -16,6 +16,17 @@ const directLayers = (svg: Element) => Array.from(svg.children).filter(child => 
 const ids = (layers: Element[]) => layers.map(layer => layer.getAttribute('data-kiku-layer'));
 
 describe('Kiku atomic SVG painter layers', () => {
+  it('keeps every SVG reference local even when message IDs collide after escaping', () => {
+    const config = { ...DEFAULT_CONFIG, enableShimmer: true };
+    const container = render(<>{['a:b', 'a-b', 'a-b'].map((id, i) =>
+      <KikuMessage key={i} message={{ ...message, id }} config={config}>Hi</KikuMessage>)}</>);
+    const ids = [...container.querySelectorAll('[id]')].map(node => node.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const card of container.querySelectorAll('.kiku-message-vector')) {
+      const local = new Set([...card.querySelectorAll('[id]')].map(node => node.id));
+      for (const ref of card.innerHTML.matchAll(/url\(#([^)]+)\)/g)) expect(local.has(ref[1])).toBe(true);
+    }
+  });
   it('positions the flower independently while following its message layer', () => {
     const config = { ...DEFAULT_CONFIG, kikuBodyOffsetX: 12, kikuBodyOffsetY: -8, kikuFlowerOffsetX: 25, kikuFlowerOffsetY: 10 };
     const container = render(<KikuMessage message={message} config={config}>Hi</KikuMessage>);
@@ -68,7 +79,7 @@ describe('Kiku atomic SVG painter layers', () => {
     expect(artwork.parentElement?.getAttribute('transform')).toBe('translate(-8 12)');
     expect(artwork.parentElement?.querySelector('[data-kiku-shimmer]')).not.toBeNull();
     expect(artwork.getAttribute('x')).toBe('270');
-    expect(artwork.getAttribute('mask')).toContain('kiku-card-dynamic-parts-layer-test');
+    expect(artwork.getAttribute('mask')).toBe(`url(#${container.querySelector('mask[width="1920"]')!.id})`);
     const copyBox = body.querySelector('foreignObject')!;
     expect(copyBox.getAttribute('x')).toBe('302');
     expect(copyBox.getAttribute('y')).toBe('382');

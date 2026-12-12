@@ -88,14 +88,14 @@ function renderBodyContent(
   if (!parts && !emphasize && !flags.hasMention) return displayText;
   const streamer = flags.hasMention ? config.streamerName.trim().toLowerCase() : '';
   const firstWordOffset = emphasize ? [...displayText].findIndex(character => /\S/u.test(character)) : -1;
-  const renderText = (text: string, startOffset: number) => {
+  const renderText = (text: string, startOffset: number, before = preceding, after = '') => {
     if (!emphasize && !flags.hasMention) return text;
     let offset = startOffset;
-    return text.split(/(\s+)/).map((part, index) => {
+    return text.split(/(\s+)/).map((part, index, words) => {
       const partOffset = offset;
       if (emphasize) offset += [...part].length;
       const isFirstWord = emphasize && partOffset === firstWordOffset && part.trim().length > 0;
-      const isMention = mentionsStreamer(index === 0 && startOffset === 0 ? preceding + part : part, streamer);
+      const isMention = mentionsStreamer(part, streamer, index === 0 ? before : '', index === words.length - 1 ? after : '');
       if (!isFirstWord && !isMention) return <React.Fragment key={index}>{part}</React.Fragment>;
       return (
         <span
@@ -116,9 +116,9 @@ function renderBodyContent(
   };
 
   if (!parts) return renderText(displayText, 0);
-  return parts.map(({ text, start, id }) => id
+  return parts.map(({ text, start, id }, i) => id
     ? <EmoteImage key={`emote_${start}_${id}`} id={id} text={text} size={emoteSize} />
-    : <React.Fragment key={`text_${start}`}>{renderText(text, start)}</React.Fragment>);
+    : <React.Fragment key={`text_${start}`}>{renderText(text, start, parts[i - 1]?.text, parts[i + 1]?.text)}</React.Fragment>);
 }
 
 export function sliceMessageEmotes(
@@ -354,16 +354,23 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
   const chunks = useMemo(() => {
     if (!visible || !kiku) return [];
     const source = displayText === message.message ? message.emotes : [];
-    let start = 0, preceding = '';
-    return splitKikuMessageText(displayText, config.fontSize, source).map(text => {
-      const length = [...text].length;
-      const emotes = sliceMessageEmotes(source, start, length);
-      const chunk = { text, emotes, preceding };
-      start += length;
-      preceding = text.slice(-1);
-      return chunk;
+    const pages = splitKikuMessageText(displayText, config.fontSize, source);
+    let start = 0;
+    const cards = pages.map((text, i) => {
+      let emotes = source;
+      if (source.length && pages.length > 1) {
+        const length = [...text].length;
+        emotes = sliceMessageEmotes(source, start, length);
+        start += length;
+      }
+      const card = pages.length === 1 && source === message.emotes ? message : { ...message, message: text, emotes };
+      return { card, flags: getMessageDisplayFlags(card, config, text), preceding: pages[i - 1]?.slice(-1) };
     });
-  }, [visible, kiku, displayText, config.fontSize, message.message, message.emotes]);
+    if (cards.length > 1 && !cards.every(({ card, flags }) => flags.isEmoteOnly || !card.message.trim())) {
+      for (const { flags } of cards) flags.isEmoteOnly = false;
+    }
+    return cards;
+  }, [visible, kiku, displayText, message, config.fontSize, config.highlightMentions, config.bodyEmphasis, config.streamerName]);
   if (!visible) return null;
 
   const ev = message.systemEvent;
@@ -441,34 +448,27 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
     const kikuStyle: React.CSSProperties = { position: 'relative', width: '100%', flexShrink: 0, animation, opacity };
     flowClassName = 'chat-message-flow--kiku';
     innerClassName = `chat-message-flow-inner--kiku chat-message-flow-inner--kiku-${config.direction}`;
-    contents = chunks.map(({ text: chunk, emotes, preceding }, index) => {
-      const chunkMessage: IChatMessage & { spamCount?: number } = {
-        ...message,
-        id: `${message.id}-kiku-part-${index + 1}`,
-        message: chunk,
-        emotes,
-      };
-      const chunkFlags = getMessageDisplayFlags(chunkMessage, config, chunk);
+    contents = chunks.map(({ card, flags, preceding }, index) => {
       const isFirst = index === 0;
       const isLast = index === chunks.length - 1;
 
       return (
         <KikuMessage
-          key={chunkMessage.id}
-          message={chunkMessage}
+          key={index}
+          message={card}
           config={config}
           documentVisible={documentVisible}
           style={kikuStyle}
           onUpdateConfig={onUpdateConfig}
           previewScale={previewScale}
           kikuEditor={kikuEditor}
-          isEmoteOnly={chunkFlags.isEmoteOnly}
+          isEmoteOnly={config.showEmotes && flags.isEmoteOnly}
           event={isFirst ? eventLabelNode : undefined}
           timestamp={isLast ? timestampNode : undefined}
           spamBadge={isLast ? spamBadgeNode : undefined}
           onLayoutChange={() => onFlowLayoutChange?.(enterDurationMs)}
         >
-          {renderBodyContent(chunk, config, chunkFlags, isFirst, preceding)}
+          {renderBodyContent(card.message, config, flags, isFirst, preceding)}
         </KikuMessage>
       );
     });

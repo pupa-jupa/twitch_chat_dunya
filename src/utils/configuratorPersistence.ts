@@ -1,4 +1,5 @@
 import { DEFAULT_CONFIG, type OverlayConfig } from '../types/chat';
+import { KIKU_TEXT_PRESETS } from './kikuPreset';
 import { isConfigEnumValue, normalizeOverlayConfig } from './normalizeOverlayConfig';
 import type { ConfiguratorThemeTransition } from './configuratorModel';
 
@@ -43,7 +44,8 @@ export function readConfiguratorStartup(storage?: Pick<Storage, 'getItem'>, impo
     const envelope = isRecord(parsed) && 'config' in parsed ? parsed : null;
     const input = envelope ? envelope.config : parsed;
     if (isRecord(input)) {
-      const config = normalizeOverlayConfig(input);
+      const config = normalizeOverlayConfig(input, input.theme === 'kiku'
+        ? { ...DEFAULT_CONFIG, ...KIKU_TEXT_PRESETS.readable } : DEFAULT_CONFIG);
       const savedBeforeKiku = config.theme === 'kiku' ? normalizeSnapshot(envelope?.savedBeforeKiku) : null;
       return { state: { config, savedBeforeKiku }, storedValue };
     }

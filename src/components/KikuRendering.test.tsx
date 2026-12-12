@@ -232,7 +232,7 @@ describe('Kiku live chat rendering', () => {
     expect(html).toContain('Только баблы');
     const nameSizeInput = html.match(/<input\b[^>]*type="range"[^>]*min="6"[^>]*max="18"[^>]*step="0\.25"[^>]*>/u)?.[0];
     expect(nameSizeInput).toBeDefined();
-    expect(nameSizeInput).toContain('value="7.75"');
+    expect(nameSizeInput).toContain('value="10.5"');
     expect(nameSizeInput).toContain('aria-labelledby=');
     expect(html).toContain('min="60"');
     expect(html).toContain('max="180"');

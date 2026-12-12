@@ -12,6 +12,19 @@ import * as configuratorModel from './configuratorModel';
 import { applySceneProfile, resolveEffectiveOverlayConfig } from './overlayConfigTools';
 
 describe('configurator model', () => {
+  it('does not inherit the Kiku template on a theme-only JSON exit, but respects an explicit layout', () => {
+    const entered = transitionConfiguratorTheme(DEFAULT_CONFIG, 'kiku', null);
+    const load = (layoutTemplate?: string) => configuratorModel.configuratorConfigReducer(entered, {
+      type: 'import', input: { theme: 'dark', channel: 'stream', layoutTemplate },
+    });
+    for (const value of [undefined, 'invalid']) {
+      expect(load(value)).toMatchObject({
+        config: { theme: 'dark', channel: 'stream', layoutTemplate: DEFAULT_CONFIG.layoutTemplate }, savedBeforeKiku: null,
+      });
+    }
+    for (const value of ['smsBubble', 'kikuChat']) expect(load(value).config.layoutTemplate).toBe(value);
+    expect(entered.config.layoutTemplate).toBe('kikuChat');
+  });
   it('keeps reduced motion on theme changes, including a Kiku round trip', () => {
     const entered = transitionConfiguratorTheme({ ...DEFAULT_CONFIG, reducedMotion: true }, 'kiku', null);
     expect(entered.config.reducedMotion).toBe(true);
