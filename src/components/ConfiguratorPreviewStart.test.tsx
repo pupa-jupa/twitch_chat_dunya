@@ -236,6 +236,15 @@ describe('general editor start and demo workflows', () => {
     expect(button('Enter').disabled).toBe(true);
   });
 
+  it('keeps the spam sample free of randomly assigned privileges', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.21);
+    await mount();
+    await pauseAndClear();
+    await click('Спам');
+    expect(cards()[0].textContent).toContain('SpamBot');
+    expect(cards()[0].querySelector('img[alt="moderator"]')).toBeNull();
+  });
+
   it.each(['typed', 'injected'])('gives distinct identities to %s messages when the browser clock returns the same millisecond', async kind => {
     await mount();
     await pauseAndClear();

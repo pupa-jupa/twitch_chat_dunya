@@ -56,6 +56,22 @@ function body() {
 }
 
 describe('message layout and badge placement', () => {
+  it('keeps whole Unicode-indexed emotes across Kiku card boundaries', async () => {
+    const positions = Array.from({ length: 30 }, (_, i) => ({ start: 1 + i * 5, end: 5 + i * 5 }));
+    await render({ layoutTemplate: 'kikuChat', fontSize: 18, showEmotes: true }, {
+      ...message, message: '🙂' + 'Kappa'.repeat(30), emotes: [{ id: '25', positions }],
+    });
+    expect(container.querySelectorAll('img[alt="Kappa"]')).toHaveLength(30);
+  });
+
+  it('keeps mention boundaries from the original text when wrapping Kiku cards', async () => {
+    const config = { layoutTemplate: 'kikuChat', fontSize: 14.5, streamerName: 'alice', highlightMentions: true } as const;
+    await render(config, { ...message, message: 'x'.repeat(89) + '@alice' });
+    expect(container.querySelector('.message-mention-token')).toBeNull();
+    await render(config, { ...message, message: 'x'.repeat(86) + ' @alice' });
+    expect(container.querySelector('.message-mention-token')?.textContent).toBe('@alice');
+  });
+
   it('uses only the active template’s style path while retaining its message shell on switches', async () => {
     const resolve = vi.spyOn(messageStyles, 'resolveMessageStyle');
     try {
@@ -227,6 +243,18 @@ describe('message body typography and Kiku pagination', () => {
     expect(mention.style.textShadow).toBe('none');
     expect(container.querySelectorAll('.message-mention-token')).toHaveLength(1);
     expect(container.textContent).toBe('Alice:   @ALICE hello');
+  });
+
+  it('retains the last emote, text and timestamp in a tall final Kiku card', async () => {
+    const prefix = '🙂'.repeat(3200);
+    await render({ layoutTemplate: 'kikuChat', fontSize: 18, showTimestamp: true, showEmotes: true }, {
+      ...message, message: prefix + 'Kappa!', emotes: [{ id: '25', positions: [{ start: 3200, end: 3204 }] }],
+    });
+    const cards = [...container.querySelectorAll('.kiku-message')];
+    expect(cards).toHaveLength(32);
+    expect(cards.map(card => card.querySelector('.kiku-message-copy')?.textContent).join('')).toBe(prefix + '!');
+    expect(cards[31].querySelector('img[alt="Kappa"]')).not.toBeNull();
+    expect(cards[31].querySelector('[data-message-timestamp]')).not.toBeNull();
   });
 
   it('rebases Unicode emote positions onto a continuation Kiku card', async () => {

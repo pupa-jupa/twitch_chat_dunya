@@ -1,27 +1,29 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { ChatMessage } from '../types/chat';
-import { createTwitchChatClient, type TwitchChatOptions, type TwitchChatSnapshot } from '../utils/twitchChatClient';
+import { createTwitchChatClient, normalizeChannel, type TwitchChatOptions, type TwitchChatSnapshot } from '../utils/twitchChatClient';
 
 export type { ConnectionStatus } from '../utils/twitchChatClient';
 
-export function useTwitchChat(options: TwitchChatOptions) {
-  const [snapshot, setSnapshot] = useState<TwitchChatSnapshot>({ messages: [], status: 'disconnected' });
-  const optionsRef = useRef(options);
-  const clientRef = useRef<ReturnType<typeof createTwitchChatClient> | null>(null);
-  optionsRef.current = options;
+const empty: TwitchChatSnapshot = { messages: [], status: 'disconnected' };
 
-  useEffect(() => {
-    const client = createTwitchChatClient(optionsRef.current, setSnapshot);
+export function useTwitchChat(options: TwitchChatOptions) {
+  const channel = normalizeChannel(options.channel);
+  const [session, setSession] = useState<{ channel: string | null; snapshot: TwitchChatSnapshot }>();
+  const snapshot = session?.channel === channel ? session.snapshot : empty;
+  const clientRef = useRef<ReturnType<typeof createTwitchChatClient> | null>(null);
+
+  useLayoutEffect(() => {
+    const client = createTwitchChatClient(options, snapshot => setSession({ channel, snapshot }));
     clientRef.current = client;
     client.connect();
     return () => {
       client.dispose();
       if (clientRef.current === client) clientRef.current = null;
     };
-  }, []);
+  }, [channel]);
 
-  useEffect(() => {
-    clientRef.current?.updateOptions(optionsRef.current);
+  useLayoutEffect(() => {
+    clientRef.current?.updateOptions(options);
   }, [options.channel, options.maxMessages, options.hideBots, options.hideCommands, options.onMessage]);
 
   const connect = useCallback(() => clientRef.current?.connect(), []);

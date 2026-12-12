@@ -3,19 +3,13 @@ import type { CSSProperties } from 'react';
 import { DEFAULT_CONFIG, THEMES, type ChatMessage, type OverlayConfig } from '../types/chat';
 import { applyMessageStylePreset, hexToRgba } from './messageStyleEngine';
 import { KIKU_THEME_VALUES } from './kikuPreset';
+import { bundledAssets } from './overlayUrl';
 export { resolveEffectiveOverlayConfig } from './kikuPreset';
 
 export interface ConfigDiagnostic {
   type: 'readability' | 'contrast' | 'performance' | 'url' | 'layout';
   severity: 'info' | 'warning' | 'danger';
   message: string;
-}
-
-export interface MessageDisplayFlags {
-  hasMention: boolean;
-  isEmoteOnly: boolean;
-  isLinkOnly: boolean;
-  isEvent: boolean;
 }
 
 type SceneProfile = OverlayConfig['sceneProfile'];
@@ -71,7 +65,6 @@ const THEME_VISUAL_RESET_KEYS: Array<keyof OverlayConfig> = [
   'animationIn',
   'motionPreset',
   'revealSequence',
-  'reducedMotion',
   'particleMode',
   'nicknameGradient',
   'textGlowIntensity',
@@ -330,29 +323,45 @@ export function sanitizeMessageText(text: string, config: OverlayConfig): string
   if (config.linkHandling === 'hide') {
     return text.replace(URL_PATTERN, '').replace(/\s{2,}/g, ' ').trim();
   }
-  return text.replace(URL_PATTERN, config.linkReplacement);
+  return text.replace(URL_PATTERN, () => config.linkReplacement);
+}
+
+export function mentionsStreamer(text: string, streamer: string): boolean {
+  if (!streamer || !text.includes('@')) return false;
+  for (const match of text.matchAll(/(?:^|[^\w@])@(\w+)/g)) {
+    if (match[1].toLowerCase() === streamer) return true;
+  }
+  return false;
+}
+
+function splitEmoteText(text: string, emotes: ChatMessage['emotes']) {
+  const chars = [...text];
+  const ranges = new Map<number, { id: string; end: number }>();
+  for (const { id, positions } of emotes) {
+    for (const { start, end } of positions) {
+      if (start >= 0 && end >= start && end < chars.length) ranges.set(start, { id, end });
+    }
+  }
+  const parts: { text: string; start: number; id?: string }[] = [];
+  for (let start = 0; start < chars.length;) {
+    const emote = ranges.get(start);
+    let next = emote ? emote.end + 1 : start + 1;
+    if (!emote) while (next < chars.length && !ranges.has(next)) next++;
+    parts.push({ text: chars.slice(start, next).join(''), start, id: emote?.id });
+    start = next;
+  }
+  return parts;
 }
 
 export function getMessageDisplayFlags(
   message: ChatMessage, config: OverlayConfig, sanitized = sanitizeMessageText(message.message, config),
-): MessageDisplayFlags {
-  const streamer = config.streamerName.trim().toLowerCase();
-  const tokens = sanitized.trim().split(/\s+/).filter(Boolean);
-  const characters = message.emotes.length > 0 ? [...message.message] : [];
-  const emoteNames = message.emotes.flatMap(emote =>
-    emote.positions.map(pos => characters.slice(pos.start, pos.end + 1).join('')),
-  );
-  const uniqueEmoteNames = new Set(emoteNames);
-
+) {
+  const parts = message.emotes.length && sanitized === message.message ? splitEmoteText(sanitized, message.emotes) : null;
   return {
-    hasMention: Boolean(
-      (config.highlightMentions || config.bodyEmphasis === 'mentions') &&
-      streamer &&
-      sanitized.toLowerCase().includes(`@${streamer}`),
-    ),
-    isEmoteOnly: tokens.length > 0 && uniqueEmoteNames.size > 0 && tokens.every(token => uniqueEmoteNames.has(token)),
-    isLinkOnly: tokens.length > 0 && tokens.every(token => /^https?:\/\//i.test(token)),
-    isEvent: Boolean(message.systemEvent),
+    parts,
+    hasMention: (config.highlightMentions || config.bodyEmphasis === 'mentions') &&
+      mentionsStreamer(sanitized, config.streamerName.trim().toLowerCase()),
+    isEmoteOnly: Boolean(parts && sanitized.trim() && parts.every(part => part.id || !part.text.trim())),
   };
 }
 
@@ -396,11 +405,12 @@ export function buildConfigDiagnostics(config: OverlayConfig): ConfigDiagnostic[
     });
   }
 
-  const embeddedAssetBytes =
-    (config.messageDecorationPreset === 'custom' && config.messageDecorationCustomUrl.startsWith('data:') ? config.messageDecorationCustomUrl.length : 0) +
-    (config.bubbleSkinPreset === 'custom' && config.bubbleSkinCustomUrl.startsWith('data:') ? config.bubbleSkinCustomUrl.length : 0) +
-    (config.chatFrameDecorationPreset === 'custom' && config.chatFrameDecorationCustomUrl.startsWith('data:') ? config.chatFrameDecorationCustomUrl.length : 0);
-  if (embeddedAssetBytes > 180_000) {
+  const pack = bundledAssets(config);
+  let embeddedLength = 0;
+  for (const key of ['messageDecorationCustomUrl', 'bubbleSkinCustomUrl', 'chatFrameDecorationCustomUrl'] as const) {
+    if (config[key] !== pack?.[key] && /^data:/i.test(config[key])) embeddedLength += config[key].length;
+  }
+  if (embeddedLength > 180_000) {
     diagnostics.push({
       type: 'url',
       severity: 'warning',
@@ -409,12 +419,6 @@ export function buildConfigDiagnostics(config: OverlayConfig): ConfigDiagnostic[
   }
 
   return diagnostics;
-}
-
-export function getDensityScale(config: OverlayConfig): number {
-  if (config.density === 'compact') return 0.76;
-  if (config.density === 'relaxed') return 1.22;
-  return 1;
 }
 
 export function getRoleAccentColor(message: ChatMessage, config: OverlayConfig): string {
@@ -452,38 +456,13 @@ export function getFrameStyle(config: OverlayConfig): CSSProperties {
     overflow: 'hidden',
   };
 
-  if (config.chatFrameStyle === 'none') {
-    return {
-      ...base,
-      padding: config.chatFramePadding,
-      background: 'transparent',
-    };
-  }
-
-  const bg = hexOrRgba(config.chatFrameBg, config.chatFrameOpacity / 100);
+  if (config.chatFrameStyle === 'none') return { ...base, background: 'transparent' };
   if (config.chatFrameStyle === 'glass') {
-    return {
-      ...base,
-      background: bg,
-      border: `1px solid ${config.chatFrameBorderColor}`,
-      backdropFilter: 'blur(10px)',
-      WebkitBackdropFilter: 'blur(10px)',
-    };
-  }
-  if (config.chatFrameStyle === 'solid') {
-    return {
-      ...base,
-      background: bg,
-      border: `1px solid ${config.chatFrameBorderColor}`,
-    };
+    base.backdropFilter = base.WebkitBackdropFilter = 'blur(10px)';
   }
   return {
     ...base,
-    background: bg,
+    background: hexToRgba(config.chatFrameBg, config.chatFrameOpacity / 100),
     border: `1px solid ${config.chatFrameBorderColor}`,
   };
-}
-
-function hexOrRgba(color: string, alpha: number): string {
-  return hexToRgba(color, alpha);
 }

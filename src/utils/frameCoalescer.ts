@@ -9,45 +9,38 @@ export function createFrameCoalescer<T>(
   requestFrame: (callback: FrameRequestCallback) => number = callback => requestAnimationFrame(callback),
   cancelFrame: (handle: number) => void = handle => cancelAnimationFrame(handle),
 ): FrameCoalescer<T> {
-  let frameHandle: number | null = null;
-  let pendingValue: T;
-  let hasPendingValue = false;
+  let pending: { handle: number; value: T } | undefined;
   let disposed = false;
 
-  const emitPending = () => {
-    if (!hasPendingValue || disposed) return;
-    const value = pendingValue;
-    hasPendingValue = false;
-    emit(value);
+  const cancel = () => {
+    const batch = pending;
+    pending = undefined;
+    if (batch) cancelFrame(batch.handle);
+    return batch;
   };
 
   return {
     schedule(value) {
       if (disposed) return;
-      pendingValue = value;
-      hasPendingValue = true;
-      if (frameHandle !== null) return;
-
-      frameHandle = requestFrame(() => {
-        frameHandle = null;
-        emitPending();
+      if (pending) {
+        pending.value = value;
+        return;
+      }
+      const batch = { handle: 0, value };
+      pending = batch;
+      batch.handle = requestFrame(() => {
+        if (pending !== batch) return;
+        pending = undefined;
+        emit(batch.value);
       });
     },
     flush() {
-      if (disposed) return;
-      if (frameHandle !== null) {
-        cancelFrame(frameHandle);
-        frameHandle = null;
-      }
-      emitPending();
+      const batch = cancel();
+      if (batch) emit(batch.value);
     },
     dispose() {
       disposed = true;
-      hasPendingValue = false;
-      if (frameHandle !== null) {
-        cancelFrame(frameHandle);
-        frameHandle = null;
-      }
+      cancel();
     },
   };
 }

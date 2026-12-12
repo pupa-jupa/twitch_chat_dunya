@@ -94,6 +94,18 @@ async function key(target: string, key: string, shiftKey = false) {
   await act(async () => handle(target).dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true })));
 }
 
+it('uses the exported Kiku history limit when adding messages to a one-card workspace', async () => {
+  window.history.replaceState({}, '', '/editor?maxMessages=1&hideAfter=0&reducedMotion=true');
+  await mount();
+  await click('Пауза');
+  await enterKiku();
+  await click('Очистить');
+  for (const label of ['Саб', 'Гифт', 'Bits']) await click(label);
+  expect(obs().searchParams.get('maxMessages')).toBe('3');
+  expect(cards()).toHaveLength(3);
+  expect(obs().searchParams.get('reducedMotion')).toBe('true');
+});
+
 describe('configurator slider handoff', () => {
   it('copies, opens and saves the last input before any frame (StrictMode, repeated values)', async () => {
     const copied: string[] = [];
@@ -376,6 +388,21 @@ describe('Kiku workspace integration and restoration', () => {
     expect(preview().querySelector('.kiku-message')).not.toBeNull();
   });
 
+  it('moves selection off the frame after a scene import in composition mode', async () => {
+    await mount();
+    await enterKiku();
+    await click('Редактировать композицию');
+    await key('frame', 'ArrowRight');
+    expect(handle('frame').getAttribute('aria-pressed')).toBe('true');
+    await click('Import JSON');
+    await edit(container.querySelector('textarea')!, '{"kikuSceneMode":"room"}');
+    await click('Применить настройки');
+    expect(handle('frame')).toBeNull();
+    expect(handle('chat').getAttribute('aria-pressed')).toBe('true');
+    await click('Прозрачный чат');
+    expect(handle('chat').getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('applies preview keyboard edits to OBS and room layout and retains the available target after changing scenes', async () => {
     await mount();
     await enterKiku();
@@ -517,6 +544,19 @@ describe('workspace persistence ownership', () => {
     window.localStorage.setItem(key, newer);
     await act(async () => window.dispatchEvent(new Event('pagehide')));
     expect(window.localStorage.getItem(key)).toBe(newer);
+  });
+
+  it('protects a newer workspace while an explicit URL import is waiting to save', async () => {
+    window.localStorage.setItem(key, seed);
+    window.history.replaceState({}, '', '/editor?channel=explicit_url');
+    await mount();
+    const newer = JSON.stringify({ channel: 'another_tab' });
+    window.localStorage.setItem(key, newer);
+    await act(async () => vi.advanceTimersByTime(301));
+    expect(window.localStorage.getItem(key)).toBe(newer);
+    expect(field('Twitch канал').value).toBe('explicit_url');
+    await click('Заменить сохранённые настройки');
+    expect(JSON.parse(window.localStorage.getItem(key)!).config.channel).toBe('explicit_url');
   });
 
   it('persists an explicit URL import and retries a failed write on close', async () => {

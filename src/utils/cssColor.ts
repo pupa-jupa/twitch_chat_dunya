@@ -1,5 +1,10 @@
 const NAMED_COLORS = new Set(('aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen transparent currentcolor').split(' '));
 
+const number = '[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)';
+const numeric = new RegExp(`^${number}%?$`, 'u');
+const percent = new RegExp(`^${number}%$`, 'u');
+const angle = new RegExp(`^${number}(?:deg|rad|turn)?$`, 'iu');
+
 export function normalizeCssColor(value: string): string | null {
   const color = value.trim();
   if (/^#[\da-f]{3}(?:[\da-f])?$/iu.test(color)) {
@@ -11,19 +16,15 @@ export function normalizeCssColor(value: string): string | null {
     return `rgba(${channels.join(',')},${Number.parseInt(color.slice(7, 9), 16) / 255})`;
   }
   if (NAMED_COLORS.has(color.toLowerCase())) return color;
-  const functional = /^(rgba?|hsla?)\(([-+\d.%\s,/]*(?:deg|rad|turn)?[-+\d.%\s,/]*)\)$/iu.exec(color);
+  const functional = /^(rgba?|hsla?)\((.*)\)$/isu.exec(color);
   if (!functional) return null;
   const body = functional[2].trim();
   const hasCommas = body.includes(',');
-  const slashParts = body.split('/');
+  const slashParts = body.split('/', 3);
   if (slashParts.length > 2 || (hasCommas && slashParts.length > 1)) return null;
-  const components = hasCommas ? body.split(',').map(component => component.trim()) : slashParts[0].trim().split(/\s+/u);
+  const components = hasCommas ? body.split(',', 5).map(component => component.trim()) : slashParts[0].trim().split(/\s+/u, 4);
   const alpha = hasCommas && components.length === 4 ? components.pop() : slashParts[1]?.trim();
   if (components.length !== 3) return null;
-  const number = '[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)';
-  const numeric = new RegExp(`^${number}%?$`, 'u');
-  const percent = new RegExp(`^${number}%$`, 'u');
-  const angle = new RegExp(`^${number}(?:deg|rad|turn)?$`, 'iu');
   if (alpha !== undefined && !numeric.test(alpha)) return null;
   if (functional[1].toLowerCase().startsWith('rgb')) {
     if (!components.every(component => numeric.test(component))) return null;

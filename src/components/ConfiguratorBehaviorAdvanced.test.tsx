@@ -174,6 +174,10 @@ describe('behavior controls through the real editor', () => {
     await click('Поведение');
     await click('Фильтры');
     await change('Ссылки', 'replace');
+    const limit = 'x'.repeat(999);
+    await change('Текст замены', limit + '🙂');
+    expect(control('Текст замены').value).toBe(limit);
+    expect(params().get('linkReplacement')).toBe(limit);
     await change('Текст замены', '[guide]');
     expect(preview().textContent).toContain('Read [guide] today');
     expect(preview().textContent).not.toContain('https://example.com/guide');
@@ -202,6 +206,14 @@ describe('behavior controls through the real editor', () => {
     expect(preview().querySelector<HTMLSpanElement>('.message-mention-token')?.style.color).toBe('rgb(18, 52, 86)');
     await toggle('Подсвечивать упоминания');
     expect(preview().querySelector('.message-mention-token')).toBeNull();
+  });
+
+  it('does not let a filtered command evict the last visible demo message', async () => {
+    await mount('maxMessages=1&hideCommands=true');
+    await send('visible demo');
+    await send('!hidden');
+    expect(preview().textContent).toContain('visible demo');
+    expect(preview().textContent).not.toContain('!hidden');
   });
 
   it('hides commands and restores the same preview message when the filter is disabled', async () => {

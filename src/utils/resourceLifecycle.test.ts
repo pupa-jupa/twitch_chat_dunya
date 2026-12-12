@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getPreviewDragDelta, startPointerDragSession, startSocketKeepAlive } from './resourceLifecycle';
+import { getPreviewDragDelta, startPointerDragSession } from './resourceLifecycle';
 
 class ManualPointerTarget {
   private listeners = new Map<string, Set<(event: PointerEvent) => void>>();
@@ -72,6 +72,47 @@ describe('resource lifecycle helpers', () => {
     expect(target.count('pointermove')).toBe(0);
   });
 
+  it('falls back to window listeners when the browser refuses pointer capture', () => {
+    const target = new ManualPointerTarget();
+    const captureTarget = {
+      setPointerCapture: () => { throw new DOMException('unsupported', 'NotSupportedError'); },
+      hasPointerCapture: () => false, releasePointerCapture: vi.fn(),
+    };
+    const moves = vi.fn();
+    startPointerDragSession(target, moves, { pointerId: 1, captureTarget });
+    target.dispatch('pointermove');
+    target.dispatch('pointerup');
+    expect(moves).toHaveBeenCalledTimes(1);
+    expect(target.count('pointermove')).toBe(0);
+  });
+
+  it('ends a drag without committing pending motion when the window loses focus', () => {
+    const target = new ManualPointerTarget();
+    const moves = vi.fn();
+    startPointerDragSession(target, moves);
+    target.dispatch('pointermove');
+    target.dispatch('blur');
+    vi.advanceTimersByTime(20);
+    expect(moves).not.toHaveBeenCalled();
+    expect(target.count('pointermove')).toBe(0);
+    expect(target.count('blur')).toBe(0);
+  });
+
+  it('releases drag ownership when the pointer was already lost before capture', async () => {
+    const target = new ManualPointerTarget();
+    const onStop = vi.fn();
+    const captureTarget = {
+      setPointerCapture: () => { throw new DOMException('inactive', 'NotFoundError'); },
+      hasPointerCapture: () => false, releasePointerCapture: vi.fn(),
+    };
+    const stop = startPointerDragSession(target, vi.fn(), { pointerId: 1, captureTarget, onStop });
+    await Promise.resolve();
+    expect(onStop).toHaveBeenCalledTimes(1);
+    expect(target.count('pointermove')).toBe(0);
+    stop();
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
   it.each(['already released', 'detached owner'] as const)('cleans listeners after capture is %s', state => {
     const target = new ManualPointerTarget();
     let moves = 0;
@@ -122,42 +163,5 @@ describe('resource lifecycle helpers', () => {
     expect(unmountedTarget.count('pointermove')).toBe(0);
     expect(unmountedTarget.count('pointerup')).toBe(0);
     expect(unmountedTarget.count('pointercancel')).toBe(0);
-  });
-
-  it('keeps each socket ping interval isolated from older socket cleanup', () => {
-    const callbacks = new Map<number, () => void>();
-    const cleared: number[] = [];
-    let nextHandle = 1;
-    const schedule = (callback: () => void) => {
-      const handle = nextHandle++;
-      callbacks.set(handle, callback);
-      return handle;
-    };
-    const clear = (handle: number) => {
-      cleared.push(handle);
-      callbacks.delete(handle);
-    };
-    const firstSent: string[] = [];
-    const secondSent: string[] = [];
-    const firstStop = startSocketKeepAlive(
-      { readyState: 1, send: value => firstSent.push(value) },
-      schedule,
-      clear,
-    );
-    const secondStop = startSocketKeepAlive(
-      { readyState: 1, send: value => secondSent.push(value) },
-      schedule,
-      clear,
-    );
-
-    firstStop();
-    callbacks.get(2)?.();
-
-    expect(cleared).toEqual([1]);
-    expect(firstSent).toEqual([]);
-    expect(secondSent).toEqual(['PING :tmi.twitch.tv']);
-
-    secondStop();
-    expect(cleared).toEqual([1, 2]);
   });
 });

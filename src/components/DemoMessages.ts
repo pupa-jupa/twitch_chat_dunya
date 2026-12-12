@@ -22,26 +22,23 @@ const TWITCH_EMOTE_MAP: Record<string, string> = {
   'VoHiYo':      '81274',
 };
 
-export function parseDemoEmotes(text: string): ChatMessage['emotes'] {
-  const emotes: Map<string, { id: string; positions: Array<{ start: number; end: number }> }> = new Map();
+const EMOTE_PATTERNS = Object.entries(TWITCH_EMOTE_MAP).map(([name, id]) => ({
+  pattern: new RegExp('\\b' + name + '\\b', 'g'), id,
+}));
 
-  for (const [name, id] of Object.entries(TWITCH_EMOTE_MAP)) {
-    let searchFrom = 0;
-    while (true) {
-      const idx = text.indexOf(name, searchFrom);
-      if (idx === -1) break;
-      const prevOk = idx === 0 || !/\w/.test(text[idx - 1]);
-      const nextOk = idx + name.length >= text.length || !/\w/.test(text[idx + name.length]);
-      if (prevOk && nextOk) {
-        if (!emotes.has(id)) emotes.set(id, { id, positions: [] });
-        const start = [...text.slice(0, idx)].length;
-        emotes.get(id)!.positions.push({ start, end: start + [...name].length - 1 });
-      }
-      searchFrom = idx + 1;
+export function parseDemoEmotes(text: string): ChatMessage['emotes'] {
+  const emotes = new Map<string, ChatMessage['emotes'][number]>();
+  for (const { pattern, id } of EMOTE_PATTERNS) {
+    let cursor = 0, offset = 0;
+    for (const match of text.matchAll(pattern)) {
+      const start = offset + [...text.slice(cursor, match.index)].length;
+      cursor = match.index + match[0].length;
+      offset = start + match[0].length;
+      if (!emotes.has(id)) emotes.set(id, { id, positions: [] });
+      emotes.get(id)!.positions.push({ start, end: offset - 1 });
     }
   }
-
-  return Array.from(emotes.values());
+  return [...emotes.values()];
 }
 
 export function applyDemoMessageOverrides(
@@ -55,6 +52,10 @@ export function applyDemoMessageOverrides(
   return { ...base, ...overrides, message, emotes };
 }
 
+type DemoOptions = Partial<Pick<ChatMessage, 'isSubscriber' | 'isMod' | 'isVip' | 'isBroadcaster' | 'isAction' |
+  'systemEvent' | 'subTier' | 'subMonths' | 'bitsAmount' | 'giftCount'>>;
+type DemoTemplate = [username: string, displayName: string, color: string, message: string, badges: ChatMessage['badges'], options?: DemoOptions];
+
 function make(
   id: string,
   username: string,
@@ -62,7 +63,7 @@ function make(
   color: string,
   message: string,
   badges: ChatMessage['badges'],
-  opts: Partial<Pick<ChatMessage, 'isSubscriber' | 'isMod' | 'isVip' | 'isBroadcaster' | 'isAction' | 'systemEvent' | 'subTier' | 'subMonths' | 'bitsAmount' | 'giftCount'>> = {},
+  opts: DemoOptions = {},
   ageMs = 0,
 ): ChatMessage {
   return {
@@ -121,81 +122,50 @@ export const DEMO_MESSAGES: ChatMessage[] = [
     [], { isAction: true }, 5000),
 ];
 
-interface SimMessage {
-  username: string;
-  displayName: string;
-  color: string;
-  rawMessage: string;
-  badges: ChatMessage['badges'];
-  isSubscriber: boolean;
-  isMod: boolean;
-  isVip: boolean;
-  isBroadcaster: boolean;
-  isAction: boolean;
-}
-
-const SIMULATION_POOL: SimMessage[] = [
-  { username: 'pogmaster9000', displayName: 'PogMaster9000', color: '#FF4500', rawMessage: 'PogChamp PogChamp PogChamp', badges: [], isSubscriber: false, isMod: false, isVip: false, isBroadcaster: false, isAction: false },
-  { username: 'kappaking', displayName: 'KappaKing', color: '#DAA520', rawMessage: 'Kappa / Kappa / Kappa', badges: [], isSubscriber: false, isMod: false, isVip: false, isBroadcaster: false, isAction: false },
-  { username: 'lulmaster', displayName: 'LULmaster', color: '#9ACD32', rawMessage: 'Этот момент просто убил LUL LUL', badges: [], isSubscriber: false, isMod: false, isVip: false, isBroadcaster: false, isAction: false },
-  { username: 'sub_elite', displayName: 'SubElite', color: '#9146FF', rawMessage: '3 месяца подписки! Kreygasm', badges: [{ type: 'subscriber', version: '3' }], isSubscriber: true, isMod: false, isVip: false, isBroadcaster: false, isAction: false },
-  { username: 'mod_chat', displayName: 'ModChat', color: '#00FF7F', rawMessage: 'Всем добро пожаловать! HeyGuys', badges: [{ type: 'moderator', version: '1' }], isSubscriber: false, isMod: true, isVip: false, isBroadcaster: false, isAction: false },
-  { username: 'sleepyviewer', displayName: 'SleepyViewer', color: '#5F9EA0', rawMessage: 'ResidentSleeper ...когда же конец', badges: [], isSubscriber: false, isMod: false, isVip: false, isBroadcaster: false, isAction: false },
-  { username: 'hype_train', displayName: 'HypeTrain', color: '#FF69B4', rawMessage: 'ГАЙПППП! HYPERS HYPERS HYPERS', badges: [{ type: 'subscriber', version: '1' }], isSubscriber: true, isMod: false, isVip: false, isBroadcaster: false, isAction: false },
-  { username: 'vip_regular', displayName: 'VIPRegular', color: '#FF7F50', rawMessage: 'Каждый день смотрю тебя VoHiYo', badges: [{ type: 'vip', version: '1' }], isSubscriber: false, isMod: false, isVip: true, isBroadcaster: false, isAction: false },
-  { username: 'random_chatter', displayName: 'RandomChatter', color: '#1E90FF', rawMessage: 'Какой скилл! WutFace', badges: [], isSubscriber: false, isMod: false, isVip: false, isBroadcaster: false, isAction: false },
-  { username: 'gifter_supreme', displayName: 'GifterSupreme', color: '#FFD700', rawMessage: 'Подарил подписку 5 зрителям! PogChamp', badges: [{ type: 'sub-gifter', version: '5' }], isSubscriber: true, isMod: false, isVip: false, isBroadcaster: false, isAction: false },
-  { username: 'feels_guy', displayName: 'FeelsGuy', color: '#B22222', rawMessage: 'FeelsBadMan когда стрим заканчивается', badges: [], isSubscriber: false, isMod: false, isVip: false, isBroadcaster: false, isAction: false },
-  { username: 'monka_stare', displayName: 'MonkaStare', color: '#8A2BE2', rawMessage: 'monkaS этот момент напряжённый', badges: [], isSubscriber: false, isMod: false, isVip: false, isBroadcaster: false, isAction: false },
-  { username: 'ez_clapper', displayName: 'EZClapper', color: '#2E8B57', rawMessage: 'EZ победа как обычно', badges: [], isSubscriber: false, isMod: false, isVip: false, isBroadcaster: false, isAction: false },
-  { username: 'kekw_guy', displayName: 'KEKWGuy', color: '#D2691E', rawMessage: 'KEKW KEKW KEKW я плачу от смеха', badges: [], isSubscriber: false, isMod: false, isVip: false, isBroadcaster: false, isAction: false },
-  { username: 'chill_cat', displayName: 'ChillCat', color: '#5F9EA0', rawMessage: 'CoolCat стрим огонь как всегда', badges: [], isSubscriber: false, isMod: false, isVip: false, isBroadcaster: false, isAction: false },
-  { username: 'bro_action', displayName: 'BroAction', color: '#4169E1', rawMessage: 'полностью поглощён стримом VoHiYo', badges: [], isSubscriber: false, isMod: false, isVip: false, isBroadcaster: false, isAction: true },
-  { username: 'pause_man', displayName: 'PauseMan', color: '#DC143C', rawMessage: 'PauseChamp... что сейчас было', badges: [], isSubscriber: false, isMod: false, isVip: false, isBroadcaster: false, isAction: false },
-  { username: 'hype_cat', displayName: 'HypeCat', color: '#FF1493', rawMessage: 'GlitchCat стрим буквально глитч', badges: [], isSubscriber: false, isMod: false, isVip: false, isBroadcaster: false, isAction: false },
-  { username: 'trihard7', displayName: 'TriHard7', color: '#8B0000', rawMessage: 'TriHard ХОЧУ ВЫИГРАТЬ', badges: [{ type: 'subscriber', version: '2' }], isSubscriber: true, isMod: false, isVip: false, isBroadcaster: false, isAction: false },
-  { username: 'bible_fan', displayName: 'BibleFan', color: '#696969', rawMessage: 'BibleThump Не плачу, просто пот в глаза попал', badges: [], isSubscriber: false, isMod: false, isVip: false, isBroadcaster: false, isAction: false },
+const SIMULATION_POOL: DemoTemplate[] = [
+  ['pogmaster9000', 'PogMaster9000', '#FF4500', 'PogChamp PogChamp PogChamp', []],
+  ['kappaking', 'KappaKing', '#DAA520', 'Kappa / Kappa / Kappa', []],
+  ['lulmaster', 'LULmaster', '#9ACD32', 'Этот момент просто убил LUL LUL', []],
+  ['sub_elite', 'SubElite', '#9146FF', '3 месяца подписки! Kreygasm', [{ type: 'subscriber', version: '3' }], { isSubscriber: true }],
+  ['mod_chat', 'ModChat', '#00FF7F', 'Всем добро пожаловать! HeyGuys', [{ type: 'moderator', version: '1' }], { isMod: true }],
+  ['sleepyviewer', 'SleepyViewer', '#5F9EA0', 'ResidentSleeper ...когда же конец', []],
+  ['hype_train', 'HypeTrain', '#FF69B4', 'ГАЙПППП! HYPERS HYPERS HYPERS', [{ type: 'subscriber', version: '1' }], { isSubscriber: true }],
+  ['vip_regular', 'VIPRegular', '#FF7F50', 'Каждый день смотрю тебя VoHiYo', [{ type: 'vip', version: '1' }], { isVip: true }],
+  ['random_chatter', 'RandomChatter', '#1E90FF', 'Какой скилл! WutFace', []],
+  ['gifter_supreme', 'GifterSupreme', '#FFD700', 'Подарил подписку 5 зрителям! PogChamp', [{ type: 'sub-gifter', version: '5' }], { isSubscriber: true }],
+  ['feels_guy', 'FeelsGuy', '#B22222', 'FeelsBadMan когда стрим заканчивается', []],
+  ['monka_stare', 'MonkaStare', '#8A2BE2', 'monkaS этот момент напряжённый', []],
+  ['ez_clapper', 'EZClapper', '#2E8B57', 'EZ победа как обычно', []],
+  ['kekw_guy', 'KEKWGuy', '#D2691E', 'KEKW KEKW KEKW я плачу от смеха', []],
+  ['chill_cat', 'ChillCat', '#5F9EA0', 'CoolCat стрим огонь как всегда', []],
+  ['bro_action', 'BroAction', '#4169E1', 'полностью поглощён стримом VoHiYo', [], { isAction: true }],
+  ['pause_man', 'PauseMan', '#DC143C', 'PauseChamp... что сейчас было', []],
+  ['hype_cat', 'HypeCat', '#FF1493', 'GlitchCat стрим буквально глитч', []],
+  ['trihard7', 'TriHard7', '#8B0000', 'TriHard ХОЧУ ВЫИГРАТЬ', [{ type: 'subscriber', version: '2' }], { isSubscriber: true }],
+  ['bible_fan', 'BibleFan', '#696969', 'BibleThump Не плачу, просто пот в глаза попал', []],
 ];
 
-let simCounter = 0;
+const EVENTS: Record<NonNullable<SystemEventType>, DemoTemplate> = {
+  sub: ['new_subscriber', 'NewSubscriber', '#c45cf6', 'Спасибо за поддержку! PogChamp', [{ type: 'subscriber', version: '1' }], { isSubscriber: true, systemEvent: 'sub', subTier: 1 }],
+  resub: ['loyal_viewer', 'LoyalViewer', '#5b4fff', 'Ещё 6 месяцев с вами! Kreygasm', [{ type: 'subscriber', version: '6' }], { isSubscriber: true, systemEvent: 'resub', subTier: 2, subMonths: 6 }],
+  giftsub: ['friendly_gifter', 'FriendlyGifter', '#ff69b4', 'Взял и подарил! HeyGuys', [{ type: 'sub-gifter', version: '1' }], { isSubscriber: true, systemEvent: 'giftsub', giftCount: 1 }],
+  massgift: ['mega_gifter', 'MegaGifter', '#ffd700', 'Подарил 10 подписок чату! PogChamp', [{ type: 'sub-gifter', version: '10' }], { isSubscriber: true, systemEvent: 'massgift', giftCount: 10 }],
+  bits: ['generous_cheer', 'GenerousCheer', '#00d2ff', 'Спасибо за стрим! Очень круто!', [], { systemEvent: 'bits', bitsAmount: 1000 }],
+  raid: ['friendly_raider', 'FriendlyRaider', '#00d2ff', 'Привёл 25 зрителей! Привет чату!', [], { systemEvent: 'raid' }],
+};
+
+let sequence = 0;
+
 export function getRandomDemoMessage(): ChatMessage {
   const template = SIMULATION_POOL[Math.floor(Math.random() * SIMULATION_POOL.length)];
-  const id = `sim_${Date.now()}_${simCounter++}`;
-  return {
-    ...template,
-    id,
-    message: template.rawMessage,
-    emotes: parseDemoEmotes(template.rawMessage),
-    timestamp: Date.now(),
-  };
+  return make(`sim_${Date.now()}_${sequence++}`, ...template);
 }
 
-let specialCounter = 0;
-
 export function makeSpecialEvent(type: SystemEventType): ChatMessage {
-  const id = `special_${Date.now()}_${specialCounter++}`;
-  const now = Date.now();
+  return type ? make(`special_${Date.now()}_${sequence++}`, ...EVENTS[type]) : getRandomDemoMessage();
+}
 
-  switch (type) {
-    case 'sub':
-      return { id, username: 'new_subscriber', displayName: 'NewSubscriber', color: '#c45cf6', message: 'Спасибо за поддержку! PogChamp', badges: [{ type: 'subscriber', version: '1' }], emotes: parseDemoEmotes('Спасибо за поддержку! PogChamp'), timestamp: now, isSubscriber: true, isMod: false, isVip: false, isBroadcaster: false, isAction: false, systemEvent: 'sub', subTier: 1 };
-
-    case 'resub':
-      return { id, username: 'loyal_viewer', displayName: 'LoyalViewer', color: '#5b4fff', message: 'Ещё 6 месяцев с вами! Kreygasm', badges: [{ type: 'subscriber', version: '6' }], emotes: parseDemoEmotes('Ещё 6 месяцев с вами! Kreygasm'), timestamp: now, isSubscriber: true, isMod: false, isVip: false, isBroadcaster: false, isAction: false, systemEvent: 'resub', subTier: 2, subMonths: 6 };
-
-    case 'giftsub':
-      return { id, username: 'friendly_gifter', displayName: 'FriendlyGifter', color: '#ff69b4', message: 'Взял и подарил! HeyGuys', badges: [{ type: 'sub-gifter', version: '1' }], emotes: parseDemoEmotes('Взял и подарил! HeyGuys'), timestamp: now, isSubscriber: true, isMod: false, isVip: false, isBroadcaster: false, isAction: false, systemEvent: 'giftsub', giftCount: 1 };
-
-    case 'massgift':
-      return { id, username: 'mega_gifter', displayName: 'MegaGifter', color: '#ffd700', message: 'Подарил 10 подписок чату! PogChamp', badges: [{ type: 'sub-gifter', version: '10' }], emotes: parseDemoEmotes('Подарил 10 подписок чату! PogChamp'), timestamp: now, isSubscriber: true, isMod: false, isVip: false, isBroadcaster: false, isAction: false, systemEvent: 'massgift', giftCount: 10 };
-
-    case 'bits':
-      return { id, username: 'generous_cheer', displayName: 'GenerousCheer', color: '#00d2ff', message: 'Спасибо за стрим! Очень круто!', badges: [], emotes: [], timestamp: now, isSubscriber: false, isMod: false, isVip: false, isBroadcaster: false, isAction: false, systemEvent: 'bits', bitsAmount: 1000 };
-
-    case 'raid':
-      return { id, username: 'friendly_raider', displayName: 'FriendlyRaider', color: '#00d2ff', message: 'Привёл 25 зрителей! Привет чату!', badges: [], emotes: [], timestamp: now, isSubscriber: false, isMod: false, isVip: false, isBroadcaster: false, isAction: false, systemEvent: 'raid' };
-
-    default:
-      return getRandomDemoMessage();
-  }
+export function makePreviewMessage(text: string, overrides?: Partial<ChatMessage>): ChatMessage {
+  const base = make(`custom_${Date.now()}_${sequence++}`, 'you', 'You', '#9146ff', text, []);
+  return overrides ? applyDemoMessageOverrides(base, overrides) : base;
 }

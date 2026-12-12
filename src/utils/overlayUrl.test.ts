@@ -1,7 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { buildOverlayUrl, exceedsOverlayNavigationLimit } from './overlayUrl';
+import { parseConfigFromSearch } from '../components/OverlayPage';
+import { VISUAL_ASSET_PACKS } from './chatSkinAssets';
 
 describe('overlay URL builder', () => {
+  it.each(Object.keys(VISUAL_ASSET_PACKS))('reconstructs %s from its name and preserves overrides', pack => {
+    const config = parseConfigFromSearch('?visualAssetPack=' + pack);
+    const url = new URL(buildOverlayUrl('file:///chat.html', config));
+    for (const key of ['bubbleSkinCustomUrl', 'messageDecorationCustomUrl', 'chatFrameDecorationCustomUrl'] as const) {
+      if (config[key]) expect(url.searchParams.has(key)).toBe(false);
+    }
+    expect(parseConfigFromSearch(url.search)).toEqual(config);
+    const edited = { ...config, bubbleSkinCustomUrl: 'custom + %20.png', chatFrameDecorationCustomUrl: '' };
+    const custom = new URL(buildOverlayUrl('https://example.com/', edited));
+    expect(custom.searchParams.get('bubbleSkinCustomUrl')).toBe('custom + %20.png');
+    expect(custom.searchParams.get('chatFrameDecorationCustomUrl')).toBe('');
+    expect(parseConfigFromSearch(custom.search)).toEqual(edited);
+  });
+
   it('preserves an HTTP entry point while replacing search and hash', () => {
     const result = buildOverlayUrl(
       'http://127.0.0.1:5173/app/index.html?stale=true#configurator',

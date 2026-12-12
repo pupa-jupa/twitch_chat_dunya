@@ -314,6 +314,11 @@ describe('overlay config tools', () => {
     });
   });
 
+  it('treats link replacement as literal text even for replacement patterns', () => {
+    const config = makeConfig({ linkHandling: 'replace', linkReplacement: "$& $'" });
+    expect(sanitizeMessageText('one https://chat.test two', config)).toBe("one $& $' two");
+  });
+
   it('reports readability risks for tiny transparent text', () => {
     const diagnostics = buildConfigDiagnostics(makeConfig({
       fontSize: 10,

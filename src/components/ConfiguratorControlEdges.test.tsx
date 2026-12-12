@@ -7,7 +7,7 @@ import { normalizeOverlayConfig } from '../utils/normalizeOverlayConfig';
 import { Field, InputColor, InputRange } from './ConfiguratorControls';
 import { EventLabelControls } from './MessageMetaControls';
 import { bindConfigFields } from './boundConfigFields';
-import { commonSelectChoices } from './commonSelectChoices';
+import { editorMenus } from './editorEnumMenus';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -440,14 +440,14 @@ it('binds boolean and enum input to exactly its field while retaining focus and 
       edits.push([key, value]);
       set(before => ({ ...before, [key]: value }));
     });
-    return <>{toggleField('hideBots', 'Скрывать ботов')}{selectField('messagePattern', 'Паттерн', commonSelectChoices.messagePattern)}</>;
+    return <>{toggleField('hideBots', 'Скрывать ботов')}{selectField('messagePattern', 'Паттерн', editorMenus.messagePattern)}</>;
   }
   await act(async () => root.render(<Form />));
   const toggle = container.querySelector<HTMLButtonElement>('[role="switch"]')!;
   const select = container.querySelector('select')!;
   expect(toggle.getAttribute('aria-label')).toBe('Скрывать ботов');
   expect(document.getElementById(select.getAttribute('aria-labelledby')!)?.textContent).toBe('Паттерн');
-  expect(Array.from(select.options, option => [option.value, option.text])).toEqual(commonSelectChoices.messagePattern.map(x => [x.value, x.label]));
+  expect(Array.from(select.options, option => [option.value, option.text])).toEqual(editorMenus.messagePattern.map(x => [x.value, x.label]));
   await act(async () => toggle.click());
   select.focus();
   await act(async () => { select.value = 'diagonal'; select.dispatchEvent(new Event('change', { bubbles: true })); });

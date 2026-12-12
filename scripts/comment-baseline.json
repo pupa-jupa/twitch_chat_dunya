@@ -153,10 +153,6 @@
       "text": "/** Plain JSX factories: no extra component, DOM node, local state or generated ID. */"
     },
     {
-      "path": "src/components/commonSelectChoices.ts",
-      "text": "/** Shared only when option order, values and visible labels are identical across panels. */"
-    },
-    {
       "path": "src/components/editorEnumMenus.ts",
       "text": "/** Created once for the editor; the standalone overlay only consumes legal config values. */"
     },
@@ -235,10 +231,6 @@
     {
       "path": "src/utils/configuratorEditStore.ts",
       "text": "/** The reducer runs in input order. A frame publishes a snapshot, never a delayed write. */"
-    },
-    {
-      "path": "src/utils/configuratorPersistence.ts",
-      "text": "// undefined is an explicit URL import"
     },
     {
       "path": "src/utils/configuratorPersistence.ts",

@@ -77,33 +77,15 @@ export function configuratorConfigReducer(
   return config === state.config ? state : { ...state, config };
 }
 
-const KIKU_OPERATIONAL_KEYS: Array<keyof OverlayConfig> = [
-  'channel',
-  'maxMessages',
-  'hideAfter',
-  'showTimestamp',
-  'showEmotes',
-  'emoteOnlyScale',
-  'hideBots',
-  'hideCommands',
-  'linkHandling',
-  'linkReplacement',
-  'highlightMentions',
-  'mentionColor',
-  'streamerName',
-  'collapseSameUser',
-  'priorityMode',
-  'enableSpamCollapse',
-  'reducedMotion',
-  'showDiagnostics',
-];
+const KIKU_OPERATIONAL_KEYS = [
+  'channel', 'maxMessages', 'hideAfter', 'eventDurationMultiplier', 'showTimestamp',
+  'showEmotes', 'emoteOnlyScale', 'hideBots', 'hideCommands', 'linkHandling', 'linkReplacement',
+  'highlightMentions', 'mentionColor', 'streamerName', 'collapseSameUser', 'priorityMode',
+  'enableSpamCollapse', 'reducedMotion', 'showDiagnostics',
+] as const satisfies readonly (keyof OverlayConfig)[];
 
 function restoreOperationalValues(saved: OverlayConfig, current: OverlayConfig): OverlayConfig {
-  const operationalValues = KIKU_OPERATIONAL_KEYS.reduce<Partial<OverlayConfig>>((result, key) => ({
-    ...result,
-    [key]: current[key],
-  }), {});
-  return { ...saved, ...operationalValues } as OverlayConfig;
+  return { ...saved, ...Object.fromEntries(KIKU_OPERATIONAL_KEYS.map(key => [key, current[key]])) };
 }
 
 export function transitionConfiguratorTheme(

@@ -121,10 +121,10 @@ describe('configurator clipboard and storage boundaries', () => {
   });
 
   it('reports unavailable or denied clipboard writes for the manual-copy UI', async () => {
-    expect(await persistence.tryCopyText('OBS URL', undefined)).toBe(false);
-    expect(await persistence.tryCopyText('OBS URL', { writeText: async () => { throw new Error('denied'); } })).toBe(false);
+    expect(await persistence.tryCopyText('OBS URL', {})).toBe(false);
+    expect(await persistence.tryCopyText('OBS URL', { clipboard: { writeText: async () => { throw new Error('denied'); } } })).toBe(false);
     let copied = '';
-    expect(await persistence.tryCopyText('OBS URL', { writeText: async text => { copied = text; } })).toBe(true);
+    expect(await persistence.tryCopyText('OBS URL', { clipboard: { writeText: async text => { copied = text; } } })).toBe(true);
     expect(copied).toBe('OBS URL');
   });
 
@@ -181,6 +181,22 @@ describe('configurator clipboard and storage boundaries', () => {
 });
 
 describe('workspace revisions in a stale editing tab', () => {
+  it.each(['[]', 'null', '42', '{"config":null,"savedBeforeKiku":{"channel":"kept"}}'])(
+    'preserves an unreadable workspace shape until recovery is confirmed (%s)', raw => {
+      const storage = { getItem: () => raw, setItem: vi.fn() };
+      const start = persistence.readConfiguratorStartup(storage);
+      expect(persistence.createWorkspaceSaver(start)(storage, start.state)).toBe('damaged');
+      expect(start.storedValue).toBe(raw);
+      expect(storage.setItem).not.toHaveBeenCalled();
+    },
+  );
+
+  it('reports a failed conditional save when another tab has edited the workspace', () => {
+    const storage = { getItem: () => 'newer', setItem: vi.fn() };
+    expect(persistence.saveOverlayConfig(storage, DEFAULT_CONFIG, null, 'older')).toBe(false);
+    expect(storage.setItem).not.toHaveBeenCalled();
+  });
+
   const key = 'twitch-chat-overlay.config.v3';
   function fixture() {
     let raw: string | null = JSON.stringify({ channel: 'first' });

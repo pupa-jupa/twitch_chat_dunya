@@ -36,6 +36,12 @@ describe('preview message filtering', () => {
 });
 
 describe('message aggregation identity and events', () => {
+  it('never combines distinct known owners of the same login, even after an untagged message', () => {
+    const next = { ...message, id: 'next', userId: '1', message: 'more' };
+    const last = { ...next, id: 'last', userId: '2', message: 'separate' };
+    expect(collapseSameUserMessages([message, next, last], true).map(row => row.message)).toEqual(['hello / more', 'separate']);
+  });
+
   it('uses the latest delivery identity so a repeated message can reappear after auto-hide', () => {
     const latest = { ...message, id: 'latest', timestamp: 200 };
     const [collapsed] = collapseSpamMessages([message, latest], true);
@@ -59,6 +65,34 @@ describe('message aggregation identity and events', () => {
 });
 
 describe('Unicode emote positions', () => {
+  it('requires emote ranges to cover all non-whitespace text, including adjacent emotes', () => {
+    const kappa = { id: '25', positions: [{ start: 0, end: 4 }] };
+    const pog = { id: '305954156', positions: [{ start: 5, end: 7 }] };
+    expect(getMessageDisplayFlags({ ...message, message: 'Kappa Kappa', emotes: [kappa] }, DEFAULT_CONFIG).isEmoteOnly).toBe(false);
+    expect(getMessageDisplayFlags({ ...message, message: 'KappaPog', emotes: [pog, kappa] }, DEFAULT_CONFIG).isEmoteOnly).toBe(true);
+  });
+
+  it('does not scale text left over after the renderer skips an overlapping emote', () => {
+    const input = { ...message, message: 'KappaX', emotes: [
+      { id: '25', positions: [{ start: 0, end: 4 }] },
+      { id: '88', positions: [{ start: 3, end: 5 }] },
+    ] };
+    const html = renderToStaticMarkup(<ChatMessageItem message={input} config={DEFAULT_CONFIG} />);
+    expect(html).toContain('alt="Kappa"');
+    expect(html).not.toContain('message-emote-only');
+  });
+
+  it('breaks at a Unicode space before an emote that would otherwise span two Kiku cards', () => {
+    const input = { ...message, message: 'x'.repeat(87) + '\u00a0Kappa', emotes: [{ id: '25', positions: [{ start: 88, end: 92 }] }] };
+    const html = renderToStaticMarkup(<ChatMessageItem message={input} config={{ ...DEFAULT_CONFIG, fontSize: 14.5, layoutTemplate: 'kikuChat' }} />);
+    expect(html).toContain('alt="Kappa"');
+  });
+
+  it('does not highlight email addresses or a longer login sharing the same prefix', () => {
+    const input = { ...message, message: 'bob@alice.com @alice2 @alice_us' };
+    expect(getMessageDisplayFlags(input, { ...DEFAULT_CONFIG, highlightMentions: true, streamerName: 'alice' }).hasMention).toBe(false);
+  });
+
   it('emphasizes mentions when that text accent is selected independently of highlighting', () => {
     const input = { ...message, message: '@alice Kappa' };
     expect(getMessageDisplayFlags(input, { ...DEFAULT_CONFIG, bodyEmphasis: 'mentions', highlightMentions: false, streamerName: 'alice' }).hasMention).toBe(true);

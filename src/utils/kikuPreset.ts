@@ -114,10 +114,11 @@ export function resolveEffectiveOverlayConfig(config: OverlayConfig): OverlayCon
     ? config.kikuSceneMode
     : 'transparent';
 
+  const emoteSize = clampKikuNumber(config.emoteSize, 14, 24, 18);
   const effective: OverlayConfig = {
     ...config,
     ...KIKU_LOCKED_VISUALS,
-    kikuSceneMode: mode,
+    ...kikuSceneDimensions(mode),
     direction: config.direction === 'bottom-to-top' ? 'bottom-to-top' : 'top-to-bottom',
     chatAnchor: KIKU_CHAT_ANCHORS.includes(config.chatAnchor) ? config.chatAnchor : 'top-left',
     safeAreaX: clampKikuNumber(config.safeAreaX, 0, 80, 4),
@@ -128,12 +129,10 @@ export function resolveEffectiveOverlayConfig(config: OverlayConfig): OverlayCon
     kikuFrameOpacity: clampKikuNumber(config.kikuFrameOpacity, 20, 100, 100),
     kikuDecorationOpacity: clampKikuNumber(config.kikuDecorationOpacity, 20, 100, 100),
     kikuNameplateWidth: clampKikuNumber(config.kikuNameplateWidth, 60, 180, 78),
-    previewCanvasWidth: mode === 'room' ? 1920 : mode === 'bubbles' ? 500 : 950,
-    previewCanvasHeight: mode === 'room' ? 1080 : 790,
     fontSize: clampKikuNumber(config.fontSize, 10, 18, 14.5),
     usernameFontSize: clampKikuNumber(config.usernameFontSize, 6, 18, 7.75),
-    emoteSize: clampKikuNumber(config.emoteSize, 14, 24, 18),
-    emoteOnlyScale: clampKikuNumber(config.emoteOnlyScale, 1, 42 / clampKikuNumber(config.emoteSize, 14, 24, 18), 1.4),
+    emoteSize,
+    emoteOnlyScale: clampKikuNumber(config.emoteOnlyScale, 1, 42 / emoteSize, 1.4),
     textColor: resolveKikuColor(config.textColor, '#ffffff'),
     customUsernameColor: resolveKikuColor(config.customUsernameColor, '#ffffff'),
     usernameGradientEnd: resolveKikuColor(config.usernameGradientEnd, '#ff007f'),
@@ -152,14 +151,14 @@ export function resolveEffectiveOverlayConfig(config: OverlayConfig): OverlayCon
   return effective;
 }
 
-export function applyKikuSceneMode(
-  config: OverlayConfig,
-  mode: OverlayConfig['kikuSceneMode'],
-): OverlayConfig {
+function kikuSceneDimensions(mode: OverlayConfig['kikuSceneMode']) {
   return {
-    ...config,
     kikuSceneMode: mode,
     previewCanvasWidth: mode === 'room' ? 1920 : mode === 'bubbles' ? 500 : 950,
     previewCanvasHeight: mode === 'room' ? 1080 : 790,
   };
+}
+
+export function applyKikuSceneMode(config: OverlayConfig, mode: OverlayConfig['kikuSceneMode']): OverlayConfig {
+  return { ...config, ...kikuSceneDimensions(mode) };
 }

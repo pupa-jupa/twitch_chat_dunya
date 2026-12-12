@@ -1,14 +1,14 @@
 import { CONFIG_ENUMS } from '../types/configEnums';
 import { normalizeCssColor } from './cssColor';
 export { normalizeCssColor } from './cssColor';
-import { DEFAULT_CONFIG, type OverlayConfig } from '../types/chat';
+import { ASSET_OFFSET_LIMIT, DEFAULT_CONFIG, MAX_MESSAGES, type OverlayConfig } from '../types/chat';
 import { KIKU_LAYER_FIELDS, normalizeKikuLayerOrder } from './kikuLayers';
 
 type StringKey = { [K in keyof OverlayConfig]: OverlayConfig[K] extends string ? K : never }[keyof OverlayConfig];
 export type NumberKey = { [K in keyof OverlayConfig]: OverlayConfig[K] extends number ? K : never }[keyof OverlayConfig];
 
 const NUMBER_LIMITS: Partial<Record<NumberKey, readonly [number, number, boolean?]>> = {
-  maxMessages: [1, 200, true], hideAfter: [0, 86400], maxMessageWidth: [1, 100],
+  maxMessages: [1, MAX_MESSAGES, true], hideAfter: [0, 86400], maxMessageWidth: [1, 100],
   previewCanvasWidth: [16, 7680, true], previewCanvasHeight: [16, 4320, true],
   fontSize: [1, 256], usernameFontSize: [0, 256], lineHeight: [0.5, 5],
   letterSpacing: [-20, 100], usernameLetterSpacing: [-20, 100],
@@ -41,10 +41,14 @@ const colorKeys = [
 export type ColorKey = typeof colorKeys[number];
 const COLOR_KEYS = new Set<StringKey>(colorKeys);
 
+export function normalizeConfigText(value: string, limit = 1000): string {
+  return value.slice(0, limit).replace(/[\uD800-\uDBFF]$/u, '').replace(/[\uD800-\uDFFF]/gu, '\uFFFD');
+}
+
 export function normalizeAssetUrl(value: string): string | null {
   const url = value.trim();
   if (!url) return '';
-  if (/[\u0000-\u001f"\\]/u.test(url)) return null;
+  if (/[\u0000-\u001f"\\\uD800-\uDFFF]/u.test(url)) return null;
   if (/^data:/iu.test(url)) return /^data:image\/(?:png|jpeg|gif|webp|avif|svg\+xml)[;,]/iu.test(url) ? url : null;
   if (/^[a-z][a-z\d+.-]*:/iu.test(url) && !/^(?:https?|file):/iu.test(url)) return null;
   return url;
@@ -65,17 +69,17 @@ function normalizeRecord(input: unknown, base: OverlayConfig): OverlayConfig {
     if (!Object.prototype.hasOwnProperty.call(record, key)) continue;
     const value = record[key];
     const defaultValue = DEFAULT_CONFIG[key];
+    if (typeof value !== typeof defaultValue) continue;
     if (key === KIKU_LAYER_FIELDS.card || key === KIKU_LAYER_FIELDS.scene) {
       target[key] = normalizeKikuLayerOrder(key === KIKU_LAYER_FIELDS.card ? 'card' : 'scene', value);
       continue;
     }
-    if (typeof value !== typeof defaultValue) continue;
     if (typeof value === 'boolean') {
       target[key] = value;
     } else if (typeof value === 'number' && Number.isFinite(value)) {
       const numericKey = key as NumberKey;
       const limits = NUMBER_LIMITS[numericKey]
-        ?? (key.endsWith('Opacity') ? [0, 100] : key.endsWith('OffsetX') || key.endsWith('OffsetY') ? [-10000, 10000] : [0, 1000]);
+        ?? (key.endsWith('Opacity') ? [0, 100] : key.endsWith('OffsetX') || key.endsWith('OffsetY') ? [-ASSET_OFFSET_LIMIT, ASSET_OFFSET_LIMIT] : [0, 1000]);
       const bounded = Math.min(limits[1], Math.max(limits[0], value));
       target[key] = limits[2] ? Math.round(bounded) : bounded;
     } else if (typeof value === 'string') {
@@ -94,7 +98,7 @@ function normalizeRecord(input: unknown, base: OverlayConfig): OverlayConfig {
       } else if (key === 'fontWeight' || key === 'usernameFontWeight') {
         if (/^[1-9]00$/u.test(value)) target[key] = value;
       } else {
-        target[key] = value.slice(0, key === 'fontFamily' ? 200 : 1000);
+        target[key] = normalizeConfigText(value, key === 'fontFamily' ? 200 : 1000);
       }
     }
   }
@@ -103,5 +107,5 @@ function normalizeRecord(input: unknown, base: OverlayConfig): OverlayConfig {
 }
 
 export function normalizeOverlayConfig(input: unknown, base: OverlayConfig = DEFAULT_CONFIG): OverlayConfig {
-  return normalizeRecord(input, normalizeRecord(base, DEFAULT_CONFIG));
+  return normalizeRecord(input, base === DEFAULT_CONFIG ? base : normalizeRecord(base, DEFAULT_CONFIG));
 }

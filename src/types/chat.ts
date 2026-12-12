@@ -50,6 +50,9 @@ type EnumFields = { [K in keyof typeof CONFIG_ENUMS]: typeof CONFIG_ENUMS[K][num
 type Primitive = string | number | boolean;
 type Widen<V> = V extends string ? string : V extends number ? number : V extends boolean ? boolean : never;
 
+export const ASSET_OFFSET_LIMIT = 10_000;
+export const MAX_MESSAGES = 200;
+
 const defaults = {
   channel: '',
   direction: 'bottom-to-top',

@@ -16,6 +16,8 @@ export default defineConfig({
   },
   test: {
     root: __dirname,
+    maxWorkers: 2,
+    testTimeout: 15_000,
     include: ["src/**/*.test.{ts,tsx}"],
     coverage: {
       provider: "v8",

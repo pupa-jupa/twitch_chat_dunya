@@ -4,6 +4,19 @@ import { CONFIG_ENUMS } from '../types/configEnums';
 import { normalizeCssColor, normalizeOverlayConfig } from './normalizeOverlayConfig';
 
 describe('imported and stored overlay config', () => {
+  it('makes malformed text stable across URL encoding and rejects broken asset paths', () => {
+    const config = normalizeOverlayConfig({ fontFamily: 'A\uD800B', linkReplacement: '🙂\uDC00', bubbleSkinCustomUrl: 'x\uDFFF.png' });
+    expect(config).toMatchObject({ fontFamily: 'A�B', linkReplacement: '🙂�', bubbleSkinCustomUrl: '' });
+    expect(normalizeOverlayConfig(config)).toEqual(config);
+  });
+
+  it('ignores a mistyped partial layer order and never splits a Unicode character at the text limit', () => {
+    const base = { ...DEFAULT_CONFIG, kikuSceneLayerOrder: 'frame,chat' };
+    const config = normalizeOverlayConfig({ kikuSceneLayerOrder: null, linkReplacement: 'x'.repeat(999) + '🙂' }, base);
+    expect(config.kikuSceneLayerOrder).toBe(base.kikuSceneLayerOrder);
+    expect(config.linkReplacement).toBe('x'.repeat(999));
+  });
+
   it.each([null, [], 12, 'wrong', true])('recovers a non-object root: %j', input => {
     expect(normalizeOverlayConfig(input)).toEqual(DEFAULT_CONFIG);
   });
@@ -42,6 +55,11 @@ describe('imported and stored overlay config', () => {
 });
 
 describe('CSS colors at the configuration boundary', () => {
+  it('keeps the fallback for a long malformed color without losing the rest of the import', () => {
+    const parsed = normalizeOverlayConfig({ textColor: 'rgb(' + '1'.repeat(32000) + '!)', channel: 'viewer' });
+    expect(parsed).toMatchObject({ textColor: DEFAULT_CONFIG.textColor, channel: 'viewer' });
+  });
+
   it.each([
     ['#abc', '#aabbcc'], ['#112233', '#112233'],
     ['rgba(255,255,255,0.16)', 'rgba(255,255,255,0.16)'],
@@ -50,6 +68,8 @@ describe('CSS colors at the configuration boundary', () => {
     ['url(https://example.com)', null],
     ['rgb(1deg 2 3)', null], ['hsl(120 50 40)', 'hsl(120 50 40)'],
     ['hsl(120, 50, 40)', null],
+    ['hsl(.5turn 1% 2% / 50%)', 'hsl(.5turn 1% 2% / 50%)'],
+    ['rgb(1,2,3,4,5)', null], ['hsl(30deg 50% 50% / 1 / 1)', null],
     ['rgb(1 2 3 0.5)', null], ['rgb(1,2,3 / 0.5)', null],
   ])('normalizes %s', (input, expected) => {
     expect(normalizeCssColor(input)).toBe(expected);

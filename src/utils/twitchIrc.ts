@@ -19,7 +19,7 @@ export function parseIRCLine(line: string): IRCMessage | null {
       const separator = pair.indexOf('=');
       const key = separator < 0 ? pair : pair.slice(0, separator);
       const value = separator < 0 ? '' : pair.slice(separator + 1);
-      if (key) tags[key] = value.replace(/\\([\s\S])|\\$/gu, (_match, escaped: string | undefined) => {
+      if (key) tags[key] = !value.includes('\\') ? value : value.replace(/\\([\s\S])|\\$/gu, (_match, escaped: string | undefined) => {
         return escaped === undefined ? '' : tagEscapes[escaped] ?? escaped;
       });
     }
@@ -57,12 +57,13 @@ export function parseEmotes(value: string, length: number): EmoteData[] {
 export function readServerTime(value: string | undefined): number | undefined {
   if (!value || !/^\d+$/u.test(value)) return undefined;
   const n = Number(value);
-  return Number.isSafeInteger(n) && n > 0 ? n : undefined;
+  return n > 0 && n <= 8_640_000_000_000_000 ? n : undefined;
 }
 
 export function toChatMessage(parsed: IRCMessage, now: number, fallbackId: string): ChatMessage | null {
   if (parsed.command !== 'PRIVMSG' && parsed.command !== 'USERNOTICE') return null;
   const { tags, params, prefix, command } = parsed;
+  if (command === 'PRIVMSG' && params.length < 2) return null;
   const systemEvent = command === 'USERNOTICE' && Object.prototype.hasOwnProperty.call(noticeEvents, tags['msg-id'])
     ? noticeEvents[tags['msg-id']] : undefined;
   if (command === 'USERNOTICE' && !systemEvent) return null;

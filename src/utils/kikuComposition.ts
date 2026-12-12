@@ -32,7 +32,7 @@ export function getKikuTargetOffsets(config: OverlayConfig, target: KikuEditTarg
 }
 
 export function boundKikuOffset(value: number, limit: number): number {
-  return Number.isFinite(value) ? Math.round(Math.max(-limit, Math.min(limit, value))) : 0;
+  return Number.isFinite(value) ? Math.round(Math.max(-limit, Math.min(limit, value))) || 0 : 0;
 }
 
 export function getKikuTargetPatch(_config: OverlayConfig, target: KikuEditTarget, x: number, y: number): Partial<OverlayConfig> {

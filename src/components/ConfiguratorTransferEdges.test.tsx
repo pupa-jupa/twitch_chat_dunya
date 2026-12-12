@@ -196,6 +196,13 @@ describe('editor transfer ownership', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('offers manual copy when the browser denies access to the clipboard object', async () => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, get() { throw new Error('denied'); } });
+    await mount();
+    await click('Копировать');
+    expect(textarea().value).toBe(obsInput().value);
+  });
+
   it('selects the complete current OBS URL when the read-only field is clicked', async () => {
     clipboard(undefined);
     await mount();

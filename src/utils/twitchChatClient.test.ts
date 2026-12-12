@@ -33,6 +33,28 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); });
 
 describe('Twitch chat session', () => {
+  it('finishes moderation and PING before propagating an observer failure', () => {
+    const { client, sockets: [socket] } = setup({ onMessage: () => { throw Error('observer'); } });
+    expect(() => socket.receive([privmsg('one'), ':srv CLEARCHAT #test', 'PING :server'].join('\r\n'))).toThrow('observer');
+    expect(socket.sent).toContain('PONG :server');
+    expect(client.getSnapshot().messages).toEqual([]);
+    client.dispose();
+  });
+
+  it('only accepts the channel parameter, never a matching string in the body', () => {
+    const { client, sockets: [socket] } = setup();
+    socket.receive(':srv PRIVMSG guest :#test');
+    expect(client.getSnapshot().status).toBe('connecting');
+    socket.receive(':srv PRIVMSG :#test');
+    expect(client.getSnapshot().status).toBe('connecting');
+    socket.receive(':srv 366 guest #TEST :End of names');
+    expect(client.getSnapshot().status).toBe('connected');
+    socket.receive(privmsg('one'));
+    socket.receive('@target-msg-id=one :srv CLEARMSG guest :#test');
+    expect(client.getSnapshot().messages.map(m => m.id)).toEqual(['one']);
+    client.dispose();
+  });
+
   it('clears all messages for a room-only CLEARCHAT', () => {
     const { client, sockets } = setup();
     sockets[0].receive(privmsg('one'));
@@ -455,6 +477,37 @@ describe('time and identity of IRC moderation', () => {
   const clear = (ts?: string, target = '', uid = '') =>
     `@room-id=1;target-user-id=${uid}${ts === undefined ? '' : ';tmi-sent-ts=' + ts} :tmi.twitch.tv CLEARCHAT #test${target ? ' :' + target : ''}`;
 
+  it('agrees with the maximum applicable cutoff for every two-clear history across two names and IDs', () => {
+    const ids = ['', '1', '2'];
+    const clears = [1, 2].flatMap(time => ['', 'x', 'y'].flatMap(login => ids.map(id => ({ time, login, id }))));
+    let failures = 0, first: string[] | undefined;
+    for (const a of clears) for (const b of clears) for (const login of ['x', 'y']) for (const id of ids) {
+      const matches = (c: typeof a) => c.id && id ? c.id === id : c.login ? c.login === login : !c.id;
+      const events = [a, b];
+      const cutoff = (n: number) => Math.max(0, ...events.slice(0, n).filter(matches).map(c => c.time));
+      const final = cutoff(2);
+      const { client, sockets: [socket] } = setup();
+      const expected = new Set<string>();
+      const lines: string[] = [];
+      for (let n = 0; n <= 2; n++) {
+        for (const time of [undefined, 1, 2, 3]) {
+          const key = n + '-' + time;
+          if (time === undefined ? cutoff(n) === final : time > final) expected.add(key);
+          lines.push(msg(key, time?.toString(), login, id));
+        }
+        if (n < 2) lines.push(clear(String(events[n].time), events[n].login, events[n].id));
+      }
+      socket.receive(lines.join('\r\n'));
+      const actual = new Set(client.getSnapshot().messages.map(m => m.id));
+      client.dispose();
+      for (const key of new Set([...expected, ...actual])) if (actual.has(key) !== expected.has(key)) {
+        first ??= [JSON.stringify({ a, b, login, id, key }), 'expected visible = ' + expected.has(key)];
+        failures++;
+      }
+    }
+    expect(failures, first?.join(' ')).toBe(0);
+  });
+
   it('gives the same surviving IDs for all 24 permutations without sorting unaffected rows', () => {
     // Include a tie: clear at T wins because IRC supplies no sub-millisecond sequence.
     const messages = [msg('old', '99'), msg('same', '100'), msg('new', '101')];
@@ -476,7 +529,7 @@ describe('time and identity of IRC moderation', () => {
     client.dispose();
   });
 
-  it.each(['', 'junk', '1.5', '-1', '0', '1e15', '9007199254740992'])('never orders moderation using an invalid server tag %j or a local clock', invalid => {
+  it.each(['', 'junk', '1.5', '-1', '0', '1e15', '8640000000000001', '9007199254740991', '9007199254740992'])('never orders moderation using an invalid server tag %j or a local clock', invalid => {
     const { client, sockets } = setup();
     sockets[0].receive([msg('old', '900'), clear(invalid), msg('missing'), msg('also-old', '1'), clear('300'), msg('undated', invalid), msg('new', '310')].join('\r\n'));
     expect(client.getSnapshot().messages.map(m => m.id)).toEqual(['undated', 'new']);

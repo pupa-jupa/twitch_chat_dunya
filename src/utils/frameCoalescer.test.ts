@@ -29,6 +29,19 @@ function createManualFrameScheduler() {
 }
 
 describe('frame coalescer', () => {
+  it('ignores a cancelled callback delivered after the next batch starts', () => {
+    const callbacks: FrameRequestCallback[] = [];
+    const emitted: number[] = [];
+    const updates = createFrameCoalescer<number>(value => emitted.push(value), cb => callbacks.push(cb), () => {});
+    updates.schedule(1);
+    updates.flush();
+    updates.schedule(2);
+    callbacks[0](10);
+    expect(emitted).toEqual([1]);
+    callbacks[1](20);
+    expect(emitted).toEqual([1, 2]);
+  });
+
   it('emits only the newest scheduled value once per animation frame', () => {
     const scheduler = createManualFrameScheduler();
     const emitted: number[] = [];

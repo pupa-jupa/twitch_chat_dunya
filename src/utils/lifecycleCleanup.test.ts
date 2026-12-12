@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 const chatMessageSource = readFileSync(new URL('../components/ChatMessage.tsx', import.meta.url), 'utf8');
 const chatOverlaySource = readFileSync(new URL('../components/ChatOverlay.tsx', import.meta.url), 'utf8');
+const assetDragSource = readFileSync(new URL('../hooks/useAssetDrag.ts', import.meta.url), 'utf8');
 const configuratorSource = readFileSync(new URL('../components/ConfiguratorV2.tsx', import.meta.url), 'utf8');
 
 describe('owned resource cleanup', () => {
@@ -10,15 +11,14 @@ describe('owned resource cleanup', () => {
     expect(chatMessageSource).toContain('hideTimerRef');
     expect(chatMessageSource).toContain('visibilityTimerRef');
     expect(chatMessageSource).toContain('clearVisibilityTimers');
-    expect(chatMessageSource).toContain('dragCleanupRef');
-    expect(chatMessageSource).toContain('startPointerDragSession');
-    expect(chatMessageSource).toContain('onLostPointerCapture');
+    expect(chatMessageSource).toContain('useAssetDrag(');
   });
 
-  it('disposes frame-decoration drag sessions on cancel, capture loss, and unmount', () => {
-    expect(chatOverlaySource).toContain('frameDragCleanupRef');
-    expect(chatOverlaySource).toContain('startPointerDragSession');
-    expect(chatOverlaySource).toContain('onLostPointerCapture');
+  it('shares capture, cancellation and teardown between frame and card decorations', () => {
+    expect(chatOverlaySource).toContain('useAssetDrag(');
+    expect(assetDragSource).toContain('startPointerDragSession');
+    expect(assetDragSource).toContain('onLostPointerCapture');
+    expect(assetDragSource).toContain('useLayoutEffect(() => stop');
   });
 
   it('pauses demo scheduling while hidden and replaces copied-state timers', () => {

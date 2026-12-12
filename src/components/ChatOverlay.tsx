@@ -1,11 +1,11 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BOTS, ChatMessage, OverlayConfig } from '../types/chat';
 import { useTwitchChat } from '../hooks/useTwitchChat';
-import { ChatMessageItem, getMessageAnimationDurationMs } from './ChatMessage';
+import { ChatMessageItem, getMessageAnimationDurationMs, sliceMessageEmotes } from './ChatMessage';
 import { formatCustomBubbleBackground, getChatFrameDecorationStyle, getChatFrameDecorationUrl } from '../utils/chatSkinAssets';
 import { getAnchorStyle, getFrameStyle } from '../utils/overlayConfigTools';
 import { KikuFrame } from './KikuFrame';
-import { createDragOffsetUpdater, getPreviewDragDelta, startPointerDragSession } from '../utils/resourceLifecycle';
+import { useAssetDrag } from '../hooks/useAssetDrag';
 import { useMessageFlowMotion } from '../hooks/useMessageFlowMotion';
 import type { KikuCompositionEditor } from '../utils/kikuComposition';
 
@@ -41,39 +41,33 @@ function hasSameMessageSemantics(first: ChatMessage, next: ChatMessage): boolean
     first.isSubscriber === next.isSubscriber;
 }
 
-export function collapseSpamMessages(msgs: ChatMessage[], enable: boolean): Array<ChatMessage & { spamCount?: number }> {
+export function collapseSpamMessages(msgs: ChatMessage[], enable: boolean): DisplayMessage[] {
   if (!enable || msgs.length === 0) return msgs;
-  
-  const collapsed: Array<ChatMessage & { spamCount?: number }> = [];
-  
-  for (const msg of msgs) {
-    const curText = msg.message.trim();
-    const words = curText.split(/\s+/);
-    let candidate: ChatMessage & { spamCount?: number } = msg;
 
-    if (!msg.systemEvent && words.length > 1 && new Set(words).size === 1) {
-      const singleWord = words[0];
-      const wordStart = [...msg.message].length - [...msg.message.trimStart()].length;
-      const wordEnd = wordStart + [...singleWord].length;
+  const collapsed: DisplayMessage[] = [];
+
+  for (const msg of msgs) {
+    if (msg.systemEvent) {
+      collapsed.push(msg);
+      continue;
+    }
+    const text = msg.message.trim();
+    const words = text.split(/\s+/);
+    let candidate: DisplayMessage = msg;
+    if (words.length > 1 && words.every(word => word === words[0])) {
+      const wordStart = msg.message.length - msg.message.trimStart().length;
       candidate = {
         ...msg,
-        message: singleWord,
+        message: words[0],
         spamCount: words.length,
-        emotes: msg.emotes.map(emote => ({
-          ...emote,
-          positions: emote.positions
-            .filter(position => position.start >= wordStart && position.end < wordEnd)
-            .map(position => ({ start: position.start - wordStart, end: position.end - wordStart })),
-        })).filter(emote => emote.positions.length > 0),
+        emotes: sliceMessageEmotes(msg.emotes, wordStart, [...words[0]].length),
       };
     }
 
     const prev = collapsed[collapsed.length - 1];
-    const candidateText = candidate.message.trim();
-    const prevText = prev ? prev.message.trim() : '';
-    
-    if (prev && !prev.systemEvent && !candidate.systemEvent &&
-      hasSameMessageSemantics(prev, candidate) && candidateText === prevText && candidateText.length > 0) {
+    const candidateText = candidate === msg ? text : candidate.message;
+    if (prev && !prev.systemEvent && candidateText && candidateText === prev.message.trim() &&
+      hasSameMessageSemantics(prev, candidate)) {
       collapsed[collapsed.length - 1] = {
         ...prev,
         id: msg.id,
@@ -84,21 +78,22 @@ export function collapseSpamMessages(msgs: ChatMessage[], enable: boolean): Arra
       collapsed.push(candidate);
     }
   }
-  
+
   return collapsed;
 }
 
 export function collapseSameUserMessages(
-  msgs: Array<ChatMessage & { spamCount?: number }>,
+  msgs: DisplayMessage[],
   enable: boolean,
-): Array<ChatMessage & { spamCount?: number }> {
+): DisplayMessage[] {
   if (!enable) return msgs;
-  const collapsed: Array<ChatMessage & { spamCount?: number }> = [];
+  const collapsed: DisplayMessage[] = [];
 
   for (const msg of msgs) {
     const prev = collapsed[collapsed.length - 1];
     const canMerge = prev &&
       prev.username === msg.username &&
+      (!prev.userId || !msg.userId || prev.userId === msg.userId) &&
       hasSameMessageSemantics(prev, msg) &&
       !prev.systemEvent &&
       !msg.systemEvent &&
@@ -111,6 +106,7 @@ export function collapseSameUserMessages(
       collapsed[collapsed.length - 1] = {
         ...prev,
         id: msg.id,
+        userId: prev.userId ?? msg.userId,
         message: `${prev.message} / ${msg.message}`,
         timestamp: msg.timestamp,
       };
@@ -183,22 +179,13 @@ function ChatOverlayComponent({ config, isPreview = false, externalMessages, onU
   }, [lifetimePolicy, lifetimeStarts]);
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const frameDragCleanupRef = useRef<((event?: { pointerId: number }) => void) | null>(null);
-  const updateFrameConfigRef = useRef(onUpdateConfig);
   const flowLayoutDurationRef = useRef(0);
   const pendingAutoScrollRef = useRef(false);
   const [flowLayoutRevision, setFlowLayoutRevision] = useState(0);
   const [documentVisible, setDocumentVisible] = useState(() =>
     typeof document === 'undefined' || document.visibilityState !== 'hidden');
 
-  const stopFrameDragSession = useCallback((event?: { pointerId: number }) => {
-    frameDragCleanupRef.current?.(event);
-  }, []);
-
-  useLayoutEffect(() => { updateFrameConfigRef.current = onUpdateConfig; }, [onUpdateConfig]);
-  const canDragFrame = Boolean(onUpdateConfig);
-  useLayoutEffect(() => stopFrameDragSession, [canDragFrame, config.chatFrameDecorationPreset, config.chatFrameDecorationCustomUrl,
-    config.layoutTemplate, previewScale, stopFrameDragSession]);
+  const assetDrag = useAssetDrag(config, onUpdateConfig, previewScale, 'frame');
 
   useEffect(() => {
     pendingAutoScrollRef.current = shouldAutoScrollChat(config);
@@ -258,32 +245,27 @@ function ChatOverlayComponent({ config, isPreview = false, externalMessages, onU
         gap: isInline ? '2px' : `${config.messageGap}px`,
         width: '100%',
         height: '100%',
-        justifyContent: isBottomToTop ? 'flex-start' : 'flex-start',
       };
 
   const anchorStyle = getAnchorStyle(config);
   const frameStyle = getFrameStyle(config);
   const chatFrameDecorationUrl = getChatFrameDecorationUrl(config);
-  const handleFrameDecorationPointerDown = useCallback((e: React.PointerEvent<HTMLImageElement>) => {
-    if (!onUpdateConfig || e.button !== 0) return;
-    e.preventDefault();
-    e.stopPropagation();
 
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const base = { x: config.chatFrameDecorationOffsetX ?? 0, y: config.chatFrameDecorationOffsetY ?? 0 };
-
-    const onMove = createDragOffsetUpdater(base, ev => {
-      const delta = getPreviewDragDelta(ev.clientX - startX, ev.clientY - startY, previewScale);
-      return { x: Math.round(base.x + delta.x), y: Math.round(base.y + delta.y) };
-    }, ({ x, y }) => updateFrameConfigRef.current?.({ chatFrameDecorationOffsetX: x, chatFrameDecorationOffsetY: y }));
-    stopFrameDragSession();
-    frameDragCleanupRef.current = startPointerDragSession(
-      window,
-      onMove,
-      { pointerId: e.pointerId, captureTarget: e.currentTarget, onStop: () => { frameDragCleanupRef.current = null; } },
-    );
-  }, [config.chatFrameDecorationOffsetX, config.chatFrameDecorationOffsetY, onUpdateConfig, previewScale, stopFrameDragSession]);
+  const cards = displayMessages.map(message => (
+    <ChatMessageItem
+      key={message.id}
+      message={message}
+      lifetimeStartedAt={lifetimeStarts.get(message.id)}
+      documentVisible={documentVisible}
+      config={config}
+      isPreview={isPreview}
+      onUpdateConfig={onUpdateConfig}
+      previewScale={previewScale}
+      kikuEditor={config.layoutTemplate === 'kikuChat' ? kikuEditor : undefined}
+      customBubbleBackground={customBubbleBackground}
+      onFlowLayoutChange={onFlowLayoutChange}
+    />
+  ));
 
   if (config.layoutTemplate === 'kikuChat') {
     return (
@@ -306,20 +288,7 @@ function ChatOverlayComponent({ config, isPreview = false, externalMessages, onU
             overflow: config.kikuSceneMode === 'bubbles' ? 'visible' : 'hidden',
           }}
         >
-          {displayMessages.map(msg => (
-            <ChatMessageItem
-              key={msg.id}
-              message={msg}
-              lifetimeStartedAt={lifetimeStarts.get(msg.id)}
-              documentVisible={documentVisible}
-              config={config}
-              isPreview={isPreview}
-              onUpdateConfig={onUpdateConfig}
-              previewScale={previewScale}
-              kikuEditor={kikuEditor}
-              onFlowLayoutChange={onFlowLayoutChange}
-            />
-          ))}
+          {cards}
         </div>
       </KikuFrame>
     );
@@ -380,8 +349,7 @@ function ChatOverlayComponent({ config, isPreview = false, externalMessages, onU
               ...getChatFrameDecorationStyle(config),
               ...(onUpdateConfig ? { pointerEvents: 'auto', cursor: 'grab' } : {}),
             }}
-            onPointerDown={onUpdateConfig ? handleFrameDecorationPointerDown : undefined}
-            onLostPointerCapture={onUpdateConfig ? stopFrameDragSession : undefined}
+            {...assetDrag('chatFrameDecoration')}
           />
         )}
         <div
@@ -393,20 +361,7 @@ function ChatOverlayComponent({ config, isPreview = false, externalMessages, onU
             pointerEvents: onUpdateConfig ? 'none' : undefined,
           }}
         >
-          {displayMessages.map(msg => (
-            <ChatMessageItem
-              key={msg.id}
-              message={msg}
-              lifetimeStartedAt={lifetimeStarts.get(msg.id)}
-              documentVisible={documentVisible}
-              config={config}
-              isPreview={isPreview}
-              onUpdateConfig={onUpdateConfig}
-              previewScale={previewScale}
-              customBubbleBackground={customBubbleBackground}
-              onFlowLayoutChange={onFlowLayoutChange}
-            />
-          ))}
+          {cards}
         </div>
 
         {isPreview && displayMessages.length === 0 && (

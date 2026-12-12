@@ -20,6 +20,11 @@ describe('Twitch IRC decoding', () => {
     expect(message).toMatchObject({ id: 'one', username: 'actual_login', displayName: 'ユーザー', timestamp: 1507246572675 });
   });
 
+  it('accepts the last representable millisecond as a server timestamp', () => {
+    const parsed = parseIRCLine('@tmi-sent-ts=8640000000000000 :alice!a@host PRIVMSG #test :Hello')!;
+    expect(toChatMessage(parsed, 999, 'fallback')).toMatchObject({ serverTimed: true, timestamp: 8_640_000_000_000_000 });
+  });
+
   it('strips ACTION framing without shifting relative emote positions', () => {
     const message = toChatMessage(parseIRCLine('@display-name=Alice;emotes=25:0-4 :alice!alice@host PRIVMSG #test :\u0001ACTION Kappa\u0001')!, 999, 'fallback');
     expect(message).toMatchObject({ message: 'Kappa', isAction: true, emotes: [{ id: '25', positions: [{ start: 0, end: 4 }] }] });

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, StrictMode } from 'react';
+import { act, StrictMode, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TwitchChatOptions, TwitchSocket } from '../utils/twitchChatClient';
@@ -38,6 +38,23 @@ class ControlledSocket implements TwitchSocket {
     };
   }
 }
+
+it('never commits the previous history under the next channel', async () => {
+  const seen: string[][] = [];
+  function Observer({ channel }: { channel: string }) {
+    const { messages } = useTwitchChat({ channel });
+    useLayoutEffect(() => { seen.push([channel, ...messages.map(m => m.id)]); });
+    return null;
+  }
+  await act(async () => root!.render(<Observer channel="test" />));
+  const socket = ControlledSocket.instances[0];
+  await join(socket);
+  await act(async () => socket.receive(privmsg('old')));
+  await act(async () => root!.render(<Observer channel="new" />));
+  expect(seen).toContainEqual(['test', 'old']);
+  expect(seen).toContainEqual(['new']);
+  expect(seen).not.toContainEqual(['new', 'old']);
+});
 
 function ChatProbe({ options }: { options: TwitchChatOptions }) {
   const chat = useTwitchChat(options);

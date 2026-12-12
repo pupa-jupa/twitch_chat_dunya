@@ -141,33 +141,27 @@ export function resolveMessageStyle(
       `${Math.max(2, config.messageGradientSpeed)}s`;
   }
 
-  const usernameStyle: CSSProperties = useNameGradient
-    ? {
-        background: `linear-gradient(135deg, ${usernameColor}, ${config.usernameGradientEnd})`,
-        WebkitBackgroundClip: 'text',
-        WebkitTextFillColor: 'transparent',
-        display: 'inline-block',
-        fontSize: config.usernameFontSize > 0 ? config.usernameFontSize : undefined,
-        fontWeight: config.usernameFontWeight,
-        textShadow: 'none',
-        marginRight: 4,
-        textTransform: config.usernameTextTransform,
-        letterSpacing: `${config.usernameLetterSpacing}px`,
-        padding: config.usernamePill ? '1px 6px' : undefined,
-        borderRadius: config.usernamePill ? 999 : undefined,
-      }
-    : {
-        color: usernameColor,
-        fontSize: config.usernameFontSize > 0 ? config.usernameFontSize : undefined,
-        fontWeight: config.usernameFontWeight,
-        textShadow,
-        marginRight: 2,
-        textTransform: config.usernameTextTransform,
-        letterSpacing: `${config.usernameLetterSpacing}px`,
-        backgroundColor: config.usernamePill ? hexToRgba(config.usernamePillBg, config.usernamePillOpacity / 100) : undefined,
-        padding: config.usernamePill ? '1px 6px' : undefined,
-        borderRadius: config.usernamePill ? 999 : undefined,
-      };
+  const usernameStyle: CSSProperties = {
+    fontSize: config.usernameFontSize > 0 ? config.usernameFontSize : undefined,
+    fontWeight: config.usernameFontWeight,
+    textTransform: config.usernameTextTransform,
+    letterSpacing: `${config.usernameLetterSpacing}px`,
+    padding: config.usernamePill ? '1px 6px' : undefined,
+    borderRadius: config.usernamePill ? 999 : undefined,
+    ...(useNameGradient ? {
+      backgroundImage: `linear-gradient(135deg, ${usernameColor}, ${config.usernameGradientEnd})`,
+      WebkitBackgroundClip: 'text',
+      WebkitTextFillColor: 'transparent',
+      display: 'inline-block',
+      textShadow: 'none',
+      marginRight: 4,
+    } : {
+      color: usernameColor,
+      textShadow,
+      marginRight: 2,
+      backgroundColor: config.usernamePill ? hexToRgba(config.usernamePillBg, config.usernamePillOpacity / 100) : undefined,
+    }),
+  };
 
   const bodyStyle: CSSProperties = {
     color: config.textColor,

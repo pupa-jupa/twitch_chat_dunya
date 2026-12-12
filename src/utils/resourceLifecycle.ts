@@ -54,6 +54,7 @@ export function startPointerDragSession(
     target.removeEventListener('pointermove', move);
     target.removeEventListener('pointerup', onEnd);
     target.removeEventListener('pointercancel', onEnd);
+    target.removeEventListener('blur', cancel);
     const capturedElement = captureTarget;
     captureTarget = undefined;
     try {
@@ -71,33 +72,22 @@ export function startPointerDragSession(
     }
   };
   const onEnd = (event: Event) => stop(event as PointerEvent, event.type === 'pointerup');
+  const cancel = () => stop();
 
-  if (captureTarget && pointerId !== undefined) captureTarget.setPointerCapture(pointerId);
+  if (captureTarget && pointerId !== undefined) {
+    try { captureTarget.setPointerCapture(pointerId); }
+    catch (error) {
+      captureTarget = undefined;
+      if (error instanceof DOMException && error.name === 'NotFoundError') {
+        queueMicrotask(cancel);
+        return cancel;
+      }
+    }
+  }
   target.addEventListener('pointermove', move);
   target.addEventListener('pointerup', onEnd);
   target.addEventListener('pointercancel', onEnd);
+  target.addEventListener('blur', cancel);
 
   return event => stop(event);
-}
-
-interface KeepAliveSocket {
-  readyState: number;
-  send(value: string): void;
-}
-
-export function startSocketKeepAlive(
-  socket: KeepAliveSocket,
-  schedule: (callback: () => void, delay: number) => number = (callback, delay) => window.setInterval(callback, delay),
-  clear: (handle: number) => void = handle => window.clearInterval(handle),
-): () => void {
-  const handle = schedule(() => {
-    if (socket.readyState === 1) socket.send('PING :tmi.twitch.tv');
-  }, 4 * 60 * 1000);
-  let active = true;
-
-  return () => {
-    if (!active) return;
-    active = false;
-    clear(handle);
-  };
 }

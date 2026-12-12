@@ -1,4 +1,4 @@
-import { BOTS, type ChatMessage } from '../types/chat';
+import { BOTS, MAX_MESSAGES, type ChatMessage } from '../types/chat';
 import { createModerationHistory } from './twitchModeration';
 import { parseIRCLine, readServerTime, toChatMessage } from './twitchIrc';
 
@@ -21,13 +21,13 @@ interface ClientDependencies {
 const IRC_URL = 'wss://irc-ws.chat.twitch.tv:443';
 const MAX_SEEN_IDS = 2000;
 
-function normalizeChannel(value: string): string | null {
+export function normalizeChannel(value: string): string | null {
   const channel = value.trim().replace(/^#/u, '').toLowerCase();
   return channel === '' || /^[a-z0-9_]{1,25}$/u.test(channel) ? channel : null;
 }
 
 function messageLimit(value: number | undefined): number {
-  return value !== undefined && Number.isFinite(value) ? Math.max(1, Math.min(200, Math.floor(value))) : 50;
+  return value !== undefined && Number.isFinite(value) ? Math.max(1, Math.min(MAX_MESSAGES, Math.floor(value))) : 50;
 }
 
 export function createTwitchChatClient(
@@ -167,6 +167,7 @@ export function createTwitchChatClient(
       }
     };
     const receiveFrame = (data: string) => {
+      let observerFailure: { error: unknown } | undefined;
       for (const line of data.split('\r\n')) {
         if (socket !== ws) break;
         const parsed = parseIRCLine(line);
@@ -185,24 +186,16 @@ export function createTwitchChatClient(
           if ((fatalNotice && params[0]?.toLowerCase() === `#${joinedChannel}`) || authFailed) failPermanently();
           continue;
         }
-        const room = params.find(param => param.startsWith('#'))?.toLowerCase();
+        const room = params[command === '366' ? 1 : 0]?.toLowerCase();
         if (room !== `#${joinedChannel}`) continue;
         if (command === 'ROOMSTATE' || command === '366' || (command === 'JOIN' && prefix.split('!')[0].toLowerCase() === nick)) {
           markJoined();
           continue;
         }
         if (command === 'CLEARCHAT') {
-          const target = params[1]?.toLowerCase();
-          const remove = clears.onClear(target, tags['target-user-id'], readServerTime(tags['tmi-sent-ts']));
-          if (remove) {
-            const previous = snapshot.messages;
-            const remaining = previous.filter(message => {
-              if (!remove(message)) return true;
-              rememberRemoved(message.id);
-              return false;
-            });
-            if (remaining.length !== previous.length) replaceHistory(remaining);
-          }
+          const remaining = clears.onClear(snapshot.messages, params[1]?.toLowerCase(),
+            tags['target-user-id'], readServerTime(tags['tmi-sent-ts']), rememberRemoved);
+          if (remaining.length !== snapshot.messages.length) replaceHistory(remaining);
           continue;
         }
         if (command === 'CLEARMSG') {
@@ -225,8 +218,10 @@ export function createTwitchChatClient(
         if (options.hideCommands && message.message.startsWith('!')) continue;
         if (clears.rejects(message)) continue;
         appendMessage(message);
-        options.onMessage?.(message);
+        try { options.onMessage?.(message); }
+        catch (error) { observerFailure ??= { error }; }
       }
+      if (observerFailure) throw observerFailure.error;
     };
     ws.onmessage = event => {
       if (socket !== ws || typeof event.data !== 'string') return;

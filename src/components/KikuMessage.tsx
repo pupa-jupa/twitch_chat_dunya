@@ -95,7 +95,8 @@ function estimateKikuMessageLines(text: string, fontSize = 14.5, widthRatio = 1)
   const lineCapacity = 30 * (14.5 / fontSize) * widthRatio;
   const explicitLines = text.split(/\r?\n/u);
   return explicitLines.reduce((total, line) => {
-    const width = [...line].reduce((sum, character) => sum + estimatedCharacterWidth(character), 0);
+    let width = 0;
+    for (const character of line) width += estimatedCharacterWidth(character);
     return total + Math.max(1, Math.ceil(width / lineCapacity));
   }, 0);
 }
@@ -108,54 +109,47 @@ export function selectKikuMessageTemplate(text: string, fontSize = 14.5): KikuTe
   return selectTemplateForLines(estimateKikuMessageLines(text, fontSize));
 }
 
-export function splitKikuMessageText(text: string, fontSize = 14.5): string[] {
-  if (!text) return [''];
+const MAX_KIKU_CARDS_PER_MESSAGE = 32;
 
-  const lineCapacity = 30 * (14.5 / fontSize);
-  const wrappedLines = (width: number) => Math.max(1, Math.ceil(width / lineCapacity));
-  const chunks: string[] = [];
-  let chunk = '';
-  let completeLines = 0;
-  let currentWidth = 0;
-  let widthBeforeCR = 0;
-  let previousWasCR = false;
-
-  const append = (character: string) => {
-    if (character === '\n') {
-      completeLines += wrappedLines(previousWasCR ? widthBeforeCR : currentWidth);
-      currentWidth = 0;
-    } else {
-      if (character === '\r') widthBeforeCR = currentWidth;
-      currentWidth += estimatedCharacterWidth(character);
-    }
-    previousWasCR = character === '\r';
-  };
-
-  for (const character of text) {
-    append(character);
-    if (chunk && completeLines + wrappedLines(currentWidth) > 3) {
-      const whitespaceIndex = Math.max(
-        chunk.lastIndexOf(' '),
-        chunk.lastIndexOf('\n'),
-        chunk.lastIndexOf('\t'),
-      );
-      if (whitespaceIndex > 0) {
-        chunks.push(chunk.slice(0, whitespaceIndex + 1));
-        chunk = chunk.slice(whitespaceIndex + 1) + character;
-      } else {
-        chunks.push(chunk);
-        chunk = character;
-      }
-      completeLines = 0;
-      currentWidth = 0;
-      previousWasCR = false;
-      for (const retained of chunk) append(retained);
-    } else {
-      chunk += character;
+export function splitKikuMessageText(text: string, fontSize = 14.5, emotes: ChatMessage['emotes'] = []): string[] {
+  const chars = [...text];
+  const ends = new Map<number, number>();
+  for (const emote of emotes) {
+    for (const { start, end } of emote.positions) {
+      if (start >= 0 && end >= start && end < chars.length) ends.set(start, end + 1);
     }
   }
-
-  if (chunk) chunks.push(chunk);
+  const capacity = 30 * (14.5 / fontSize);
+  const lines = (width: number) => Math.max(1, Math.ceil(width / capacity));
+  const chunks: string[] = [];
+  let start = 0, cursor = 0, lastBreak = 0;
+  let complete = 0, width = 0, beforeCR = 0;
+  while (cursor < chars.length && chunks.length < MAX_KIKU_CARDS_PER_MESSAGE - 1) {
+    let next = ends.get(cursor) ?? cursor + 1;
+    if (chars[cursor] === '@' && !ends.has(cursor)) {
+      while (next < chars.length && next <= cursor + 26 && /\w/.test(chars[next]) && !ends.has(next)) next++;
+    }
+    for (let i = cursor; i < next; i++) {
+      const ch = chars[i];
+      if (ch === '\n') {
+        complete += lines(i > start && chars[i - 1] === '\r' ? beforeCR : width);
+        width = 0;
+      } else {
+        if (ch === '\r') beforeCR = width;
+        width += estimatedCharacterWidth(ch);
+      }
+    }
+    if (cursor > start && complete + lines(width) > 3) {
+      const cut = lastBreak > start + 1 ? lastBreak : cursor;
+      chunks.push(chars.slice(start, cut).join(''));
+      start = cursor = cut;
+      complete = width = beforeCR = 0;
+    } else {
+      if (/[^\S\r]/u.test(chars[next - 1])) lastBreak = next;
+      cursor = next;
+    }
+  }
+  chunks.push(chars.slice(start).join(''));
   return chunks;
 }
 
@@ -401,7 +395,7 @@ export function KikuMessage({ message, config, documentVisible = true, style, ev
         height={template.paw.height}
         viewBox={`${template.paw.x} ${template.paw.y} ${template.paw.width} ${template.paw.height}`}
         preserveAspectRatio="none"
-        overflow="visible"
+        overflow="hidden"
         aria-hidden="true"
         style={{ opacity: config.kikuDecorationOpacity / 100 }}
       >

@@ -1,12 +1,11 @@
 import { useObsLinkView } from './useObsLinkView';
 import { editorMenus } from './editorEnumMenus';
-import { commonSelectChoices } from './commonSelectChoices';
 import { bindConfigFields } from './boundConfigFields';
 import { presetPickers, THEME_OPTIONS } from './presetPickers';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useSyncExternalStore, useRef, useState, type SetStateAction } from 'react';
-import { ChatMessage, DEFAULT_CONFIG, OverlayConfig } from '../types/chat';
+import { ChatMessage, DEFAULT_CONFIG, MAX_MESSAGES, OverlayConfig } from '../types/chat';
 import { ChatOverlay } from './ChatOverlay';
-import { applyDemoMessageOverrides, DEMO_MESSAGES, getRandomDemoMessage, makeSpecialEvent, parseDemoEmotes } from './DemoMessages';
+import { DEMO_MESSAGES, getRandomDemoMessage, makePreviewMessage, makeSpecialEvent } from './DemoMessages';
 import { useTwitchChat } from '../hooks/useTwitchChat';
 import { useChatFonts } from '../hooks/useChatFonts';
 import { usePreviewAssetUrls, type PreviewAssetUrlKey } from '../hooks/usePreviewAssetUrls';
@@ -32,11 +31,11 @@ import { KikuSettingsPanel } from './KikuSettingsPanel';
 import { QuickSettingsPanel } from './QuickSettingsPanel';
 import { EventLabelControls, RepeatBadgeControls, TimestampControls } from './MessageMetaControls';
 export { KikuSettingsPanel as KikuSettings } from './KikuSettingsPanel';
-import { type KikuCompositionEditor, type KikuEditTarget } from '../utils/kikuComposition';
+import { getKikuTargetAvailability, type KikuCompositionEditor, type KikuEditTarget } from '../utils/kikuComposition';
 import { buildOverlayUrl, exceedsOverlayNavigationLimit } from '../utils/overlayUrl';
 import { getBrowserStorage, readConfiguratorStartup, createWorkspaceSaver, startConfiguratorAutosave, tryCopyText, type WorkspaceSaveStatus } from '../utils/configuratorPersistence';
 import { parseConfigFromSearch } from './OverlayPage';
-import { normalizeAssetUrl } from '../utils/normalizeOverlayConfig';
+import { normalizeAssetUrl, normalizeConfigText } from '../utils/normalizeOverlayConfig';
 
 interface Props {
   initialWorkspace?: ReturnType<typeof readEditorStartup>;
@@ -156,9 +155,8 @@ function PreviewMessageInput({ visible, onSubmit }: { visible: boolean; onSubmit
 
 /** Read the editor workspace without retaining the potentially large parsed query. */
 export function readEditorStartup(params = new URLSearchParams(window.location.search)): ReturnType<typeof readConfiguratorStartup> {
-  return Object.keys(DEFAULT_CONFIG).some(key => params.has(key))
-    ? { state: { config: parseConfigFromSearch(params), savedBeforeKiku: null }, storedValue: undefined }
-    : readConfiguratorStartup(getBrowserStorage(window));
+  const imported = Object.keys(DEFAULT_CONFIG).some(key => params.has(key)) ? parseConfigFromSearch(params) : undefined;
+  return readConfiguratorStartup(getBrowserStorage(window), imported);
 }
 
 export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
@@ -168,6 +166,8 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
   const configState = useSyncExternalStore(edits.subscribe, edits.getSnapshot, edits.getSnapshot);
   const rangeContext = useMemo(() => ({ edits, snapshot: configState }), [edits, configState]);
   const { config } = configState;
+  const effectiveConfig = useMemo(() => resolveEffectiveOverlayConfig(config), [config]);
+  const { maxMessages } = effectiveConfig;
   const [activeTab, setActiveTab] = useState<ConfiguratorTabId>(getDefaultConfiguratorTab().id);
   const [activeRecipe, setActiveRecipe] = useState<StarterRecipeId | null>(null);
   const [previewMode, setPreviewMode] = useState<'live' | 'demo'>('demo');
@@ -178,6 +178,9 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
   const [kikuDragging, setKikuDragging] = useState(false);
   const [kikuEditTarget, setKikuEditTarget] = useState<KikuEditTarget>('chat');
   const [demoMessages, setDemoMessages] = useState<ChatMessage[]>(DEMO_MESSAGES);
+  const appendDemo = useCallback((message: ChatMessage) => {
+    setDemoMessages(prev => [...prev, message].slice(-MAX_MESSAGES));
+  }, []);
   const [simRunning, setSimRunning] = useState(true);
   const [copied, setCopied] = useState(false);
   const [copyNotice, setCopyNotice] = useState('');
@@ -192,10 +195,8 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
   const [documentVisible, setDocumentVisible] = useState(
     () => typeof document === 'undefined' || document.visibilityState === 'visible',
   );
-  const simIntervalRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previewContainerRef = useRef<HTMLDivElement>(null);
-  const localMessageSequenceRef = useRef(0);
   const autosaveRef = useRef<ReturnType<typeof startConfiguratorAutosave>>(null);
 
   const setConfig = useCallback((update: SetStateAction<OverlayConfig>) => {
@@ -223,12 +224,14 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
   }, [configState]);
 
   const update = useCallback(<K extends keyof OverlayConfig>(key: K, value: OverlayConfig[K]) => {
-    const normalized = key.endsWith('CustomUrl') && typeof value === 'string' ? normalizeAssetUrl(value) : value;
+    const normalized = typeof value !== 'string' ? value
+      : key.endsWith('CustomUrl') ? normalizeAssetUrl(value)
+      : key === 'linkReplacement' ? normalizeConfigText(value) : value;
     if (normalized === null) return;
     setConfig(prev => Object.is(prev[key], normalized) ? prev : { ...prev, [key]: normalized });
   }, []);
 
-  const { rangeField, colorField, selectField, toggleField } = bindConfigFields(config, update);
+  const { rangeField, colorField, selectField, toggleField, loginField } = bindConfigFields(config, update);
   const handlePreviewConfigUpdate = useCallback((patch: Partial<OverlayConfig>) => {
     const keys = Object.keys(patch) as Array<keyof OverlayConfig>;
     setConfig(prev => keys.some(key => !Object.is(prev[key], patch[key])) ? { ...prev, ...patch } : prev);
@@ -245,23 +248,17 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
   useEffect(() => {
     if (previewMode !== 'demo' || !simRunning || !documentVisible) return;
 
-    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const scheduleNext = () => {
-      const delay = 1500 + Math.random() * 2500;
-      simIntervalRef.current = setTimeout(() => {
-        if (stopped) return;
-        setDemoMessages(prev => [...prev, getRandomDemoMessage()].slice(-config.maxMessages));
+      timer = setTimeout(() => {
+        if (timer === undefined) return;
+        appendDemo(getRandomDemoMessage());
         scheduleNext();
-      }, delay);
+      }, 1500 + Math.random() * 2500);
     };
     scheduleNext();
-
-    return () => {
-      stopped = true;
-      if (simIntervalRef.current) clearTimeout(simIntervalRef.current);
-      simIntervalRef.current = null;
-    };
-  }, [config.maxMessages, documentVisible, previewMode, simRunning]);
+    return () => { clearTimeout(timer); timer = undefined; };
+  }, [appendDemo, documentVisible, previewMode, simRunning]);
 
   useEffect(() => {
     if (previewMode !== 'live' || liveChannel === config.channel) return;
@@ -277,13 +274,12 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
   const liveChannelReady = previewMode === 'live' && liveChannel === config.channel;
   const { messages: liveMessages, status: liveStatus } = useTwitchChat({
     channel: liveChannelReady ? liveChannel : '',
-    maxMessages: config.maxMessages,
+    maxMessages,
     hideBots: config.hideBots,
     hideCommands: config.hideCommands,
   });
   const status = liveChannelReady ? liveStatus : config.channel ? 'connecting' : 'disconnected';
 
-  const effectiveConfig = useMemo(() => resolveEffectiveOverlayConfig(config), [config]);
   useChatFonts(effectiveConfig, true);
   const { previewWithAssets, delayAssetUrl, flushAssetUrl } = usePreviewAssetUrls(effectiveConfig);
   const applyAssetUrl = (key: PreviewAssetUrlKey, value: string, deferPreview = false) => {
@@ -306,6 +302,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
       onReset={() => { update(x, 0); update(y, 0); }} /></Field>;
   };
   const isKiku = config.theme === 'kiku';
+  if (!getKikuTargetAvailability(kikuEditTarget, effectiveConfig.kikuSceneMode)) setKikuEditTarget('chat');
   const kikuEditor = useMemo<KikuCompositionEditor>(() => ({
     enabled: isKiku && kikuEditing,
     selectedTarget: kikuEditTarget,
@@ -362,7 +359,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
 
   const copyText = useCallback(async (text: string, title: string) => {
     const version = ++importReadVersionRef.current;
-    const copied = await tryCopyText(text, navigator.clipboard);
+    const copied = await tryCopyText(text, navigator);
     if (version !== importReadVersionRef.current) return;
     if (copied) {
       showCopiedState(title);
@@ -423,31 +420,6 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
       setTransferError(error instanceof SyntaxError ? 'Не удалось прочитать JSON. Проверьте скобки, кавычки и запятые.' : (error as Error).message);
     }
   };
-
-  const submitChatInput = useCallback((text: string) => {
-    const msg: ChatMessage = {
-      id: `custom_${Date.now()}_${localMessageSequenceRef.current++}`,
-      username: 'you',
-      displayName: 'You',
-      color: '#9146ff',
-      message: text,
-      badges: [],
-      emotes: parseDemoEmotes(text),
-      timestamp: Date.now(),
-      isSubscriber: false,
-      isMod: false,
-      isVip: false,
-      isBroadcaster: false,
-      isAction: false,
-    };
-    setDemoMessages(prev => [...prev, msg].slice(-config.maxMessages));
-  }, [config.maxMessages]);
-
-  const injectMessage = useCallback((overrides: Partial<ChatMessage>) => {
-    const base = getRandomDemoMessage();
-    const injected = applyDemoMessageOverrides(base, { ...overrides, id: `inject_${Date.now()}_${localMessageSequenceRef.current++}` });
-    setDemoMessages(prev => [...prev, injected].slice(-config.maxMessages));
-  }, [config.maxMessages]);
 
   return (
     <ConfiguratorRangeContext.Provider value={rangeContext}>
@@ -585,7 +557,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
                 <button
                   key={event}
                   type="button"
-                  onClick={() => setDemoMessages(prev => [...prev, makeSpecialEvent(event)].slice(-config.maxMessages))}
+                  onClick={() => appendDemo(makeSpecialEvent(event))}
                   className="rounded-md border border-violet-300/24 px-2 py-1 text-[10px] text-violet-200 hover:bg-violet-500/12"
                 >
                   {label}
@@ -593,14 +565,14 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
               ))}
               <button
                 type="button"
-                onClick={() => injectMessage({ isMod: true, badges: [{ type: 'moderator', version: '1' }], message: 'Следите за правилами чата! HeyGuys', displayName: 'Moderator' })}
+                onClick={() => appendDemo(makePreviewMessage('Следите за правилами чата! HeyGuys', { username: 'moderator', displayName: 'Moderator', isMod: true, badges: [{ type: 'moderator', version: '1' }] }))}
                 className="rounded-md border border-emerald-300/24 px-2 py-1 text-[10px] text-emerald-200 hover:bg-emerald-500/12"
               >
                 Мод
               </button>
               <button
                 type="button"
-                onClick={() => injectMessage({ message: 'LUL LUL LUL LUL LUL', displayName: 'SpamBot' })}
+                onClick={() => appendDemo(makePreviewMessage('LUL LUL LUL LUL LUL', { username: 'spambot', displayName: 'SpamBot' }))}
                 className="rounded-md border border-red-300/24 px-2 py-1 text-[10px] text-red-200 hover:bg-red-500/12"
               >
                 Спам
@@ -663,7 +635,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
             </div>
           </div>
 
-          <PreviewMessageInput visible={previewMode === 'demo'} onSubmit={submitChatInput} />
+          <PreviewMessageInput visible={previewMode === 'demo'} onSubmit={text => appendDemo(makePreviewMessage(text))} />
 
           <div className="shrink-0 border-t border-white/10 bg-black/30 px-3 py-3">
             <p className="mb-1.5 text-[10px] font-semibold uppercase text-white/38">URL для OBS Browser Source</p>
@@ -745,10 +717,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
               <KikuSettingsPanel
                 config={effectiveConfig}
                 onUpdate={update}
-                onSceneModeChange={mode => {
-                  if (mode !== 'transparent' && kikuEditTarget === 'frame') setKikuEditTarget('chat');
-                  setConfig(prev => applyKikuSceneMode(prev, mode));
-                }}
+                onSceneModeChange={mode => setConfig(prev => applyKikuSceneMode(prev, mode))}
                 onPatch={handlePreviewConfigUpdate}
                 editing={kikuEditing}
                 onEditingChange={value => { setKikuEditing(value); if (value) setSimRunning(false); }}
@@ -766,13 +735,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
 
             {showStandardSection('connection') && (
               <Section title="Подключение">
-                <Field label="Twitch канал" hint="без #">
-                  <InputText
-                    value={config.channel}
-                    onChange={value => update('channel', value.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 25))}
-                    placeholder="например: xqc"
-                  />
-                </Field>
+                {loginField('channel')}
               </Section>
             )}
 
@@ -840,10 +803,10 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
                 {rangeField('messagePadding', 'Отступы', 4, 24, 1, 'px')}
                 {rangeField('messageGap', 'Расстояние', 0, 24, 1, 'px')}
                 {rangeField('maxMessageWidth', 'Макс. ширина', 40, 100, 1, '%')}
-                {selectField('messageShadow', 'Тень пузыря', commonSelectChoices.messageShadow)}
+                {selectField('messageShadow', 'Тень пузыря', editorMenus.messageShadow)}
                 {toggleField('enableMessageTilt', 'Наклон сообщений')}
                 {toggleField('messageBackgroundNoise', 'Зернистая текстура')}
-                {selectField('messagePattern', 'Паттерн', commonSelectChoices.messagePattern)}
+                {selectField('messagePattern', 'Паттерн', editorMenus.messagePattern)}
                 {toggleField('animatedGradient', 'Анимировать градиент')}
                 {config.bubbleBackgroundMode === 'gradient' && config.animatedGradient && (
                   rangeField('messageGradientSpeed', 'Длительность цикла', 4, 40, 1, 'с')
@@ -913,13 +876,13 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
             {showStandardSection('colors') && (
               <Section title="Цвета" defaultOpen={false}>
                 {colorField('textColor', 'Цвет текста')}
-                {selectField('usernameColor', 'Цвет имён', commonSelectChoices.usernameColor)}
+                {selectField('usernameColor', 'Цвет имён', editorMenus.usernameColor)}
                 {config.usernameColor === 'custom' && (
                   colorField('customUsernameColor', 'Свой цвет имён')
                 )}
                 {selectField('usernameColorCorrection', 'Коррекция имени', editorMenus.usernameColorCorrection)}
                 {colorField('usernameGradientEnd', 'Второй цвет имени')}
-                {selectField('textShadow', 'Тень текста', commonSelectChoices.textShadow)}
+                {selectField('textShadow', 'Тень текста', editorMenus.textShadow)}
                 {config.textShadow !== 'none' && (
                   rangeField('textGlowIntensity', 'Интенсивность', 1, 4, 0.5)
                 )}
@@ -1025,12 +988,12 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
 
             {showStandardSection('motion') && (
               <Section title="Анимации" defaultOpen={false}>
-                {selectField('motionPreset', 'Motion preset', commonSelectChoices.motionPreset)}
-                {selectField('revealSequence', 'Reveal sequence', commonSelectChoices.revealSequence)}
+                {selectField('motionPreset', 'Motion preset', editorMenus.motionPreset)}
+                {selectField('revealSequence', 'Reveal sequence', editorMenus.revealSequence)}
                 {selectField('animationIn', 'Появление', editorMenus.animationIn)}
                 {selectField('animationOut', 'Исчезновение', editorMenus.standardAnimationOut)}
                 {rangeField('animationSpeed', 'Скорость', 100, 1000, 20, 'мс')}
-                {selectField('particleMode', 'Частицы', commonSelectChoices.particleMode)}
+                {selectField('particleMode', 'Частицы', editorMenus.particleMode)}
                 {toggleField('reducedMotion', 'Reduced motion')}
               </Section>
             )}
@@ -1045,14 +1008,12 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
                 {toggleField('hideCommands', 'Скрывать команды (!)')}
                 {toggleField('showTimestamp', 'Показывать время')}
                 {config.showTimestamp && <TimestampControls config={config} onUpdate={update} />}
-                {selectField('linkHandling', 'Ссылки', commonSelectChoices.linkHandling)}
+                {selectField('linkHandling', 'Ссылки', editorMenus.linkHandling)}
                 {config.linkHandling === 'replace' && <Field label="Текст замены"><InputText value={config.linkReplacement} onChange={value => update('linkReplacement', value)} /></Field>}
                 {toggleField('highlightMentions', 'Подсвечивать упоминания')}
                 {config.highlightMentions && (
                   <>
-                    <Field label="Ник для упоминаний">
-                      <InputText value={config.streamerName} onChange={value => update('streamerName', value.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 25))} placeholder="имя канала" />
-                    </Field>
+                    {loginField('streamerName')}
                     {colorField('mentionColor', 'Цвет упоминания')}
                   </>
                 )}

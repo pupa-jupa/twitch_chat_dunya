@@ -12,6 +12,13 @@ import * as configuratorModel from './configuratorModel';
 import { applySceneProfile, resolveEffectiveOverlayConfig } from './overlayConfigTools';
 
 describe('configurator model', () => {
+  it('keeps reduced motion on theme changes, including a Kiku round trip', () => {
+    const entered = transitionConfiguratorTheme({ ...DEFAULT_CONFIG, reducedMotion: true }, 'kiku', null);
+    expect(entered.config.reducedMotion).toBe(true);
+    expect(transitionConfiguratorTheme(entered.config, 'dark', entered.savedBeforeKiku).config.reducedMotion).toBe(true);
+    expect(transitionConfiguratorTheme(entered.config, 'light', entered.savedBeforeKiku).config.reducedMotion).toBe(true);
+  });
+
   it('applies a different requested theme when leaving a saved named-theme workspace', () => {
     const before = {
       ...DEFAULT_CONFIG, theme: 'dark' as const, messageBg: '#123456', fontFamily: 'Georgia', messageBorderRadius: 23,
@@ -34,13 +41,13 @@ describe('configurator model', () => {
       bubbleSkinCustomUrl: 'saved-bubble.png',
     };
     const entered = configuratorModel.configuratorConfigReducer({ config: before, savedBeforeKiku: null }, { type: 'theme', theme: 'kiku' });
-    const imported = configuratorModel.configuratorConfigReducer(entered, { type: 'import', input: { channel: 'newchannel' } });
+    const imported = configuratorModel.configuratorConfigReducer(entered, { type: 'import', input: { channel: 'newchannel', eventDurationMultiplier: 3 } });
 
     expect(imported.config).toMatchObject({ theme: 'kiku', channel: 'newchannel' });
     expect(imported.savedBeforeKiku).toEqual(before);
     const exited = configuratorModel.configuratorConfigReducer(imported, { type: 'theme', theme: 'dark' });
     expect(exited.config).toMatchObject({
-      channel: 'newchannel', visualAssetPack: 'auroraLoft', bubbleSkinPreset: 'custom', bubbleSkinCustomUrl: 'saved-bubble.png',
+      channel: 'newchannel', eventDurationMultiplier: 3, visualAssetPack: 'auroraLoft', bubbleSkinPreset: 'custom', bubbleSkinCustomUrl: 'saved-bubble.png',
     });
   });
 

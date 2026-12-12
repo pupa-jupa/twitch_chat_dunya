@@ -229,63 +229,33 @@ export function getChatFrameDecorationUrl(config: OverlayConfig): string | null 
   return CHAT_FRAME_DECORATION_URLS[config.chatFrameDecorationPreset] ?? null;
 }
 
-type DecorationPosition = OverlayConfig['messageDecorationPosition'];
+function decorationStyle(config: OverlayConfig, kind: 'messageDecoration' | 'chatFrameDecoration', mirror = false): CSSProperties {
+  const card = kind === 'messageDecoration';
+  const position = config[`${kind}Position`];
+  const size = Math.max(card ? 20 : 40, config[`${kind}Size`]);
+  const side = position.endsWith('right') !== mirror ? 'right' : 'left';
+  const vertical = position.startsWith('top') ? 'top' : position.startsWith('bottom') ? 'bottom' : 'center';
+  const offset = card ? -Math.round(size * (vertical === 'center' ? 0.78 : 0.28)) : 0;
+  const drag = dragTranslate(config[`${kind}OffsetX`], config[`${kind}OffsetY`], mirror);
 
-function mirrorDecorationPosition(pos: DecorationPosition): DecorationPosition {
-  switch (pos) {
-    case 'left':         return 'right';
-    case 'right':        return 'left';
-    case 'top-left':     return 'top-right';
-    case 'top-right':    return 'top-left';
-    case 'bottom-left':  return 'bottom-right';
-    case 'bottom-right': return 'bottom-left';
-  }
-}
-
-export function getMessageDecorationStyle(config: OverlayConfig, mirrorH = false): CSSProperties {
-  const size = Math.max(20, config.messageDecorationSize);
-  const sideOffset = Math.round(size * 0.78);
-  const cornerOffset = Math.round(size * 0.28);
-  const ox = config.messageDecorationOffsetX ?? 0;
-  const oy = config.messageDecorationOffsetY ?? 0;
-  const effectiveOx = mirrorH ? -ox : ox;
-  const dragTranslate = (ox !== 0 || oy !== 0) ? ` translate(${effectiveOx}px, ${oy}px)` : '';
-
-  const base: CSSProperties = {
+  return {
     position: 'absolute',
     width: size,
     height: size,
     objectFit: 'contain',
     pointerEvents: 'none',
     userSelect: 'none',
-    opacity: config.messageDecorationOpacity / 100,
-    zIndex: 7,
+    opacity: config[`${kind}Opacity`] / 100,
+    zIndex: card ? 7 : 0,
+    [side]: offset,
+    ...(vertical === 'center'
+      ? { top: '50%', transform: drag ? `translateY(-50%) ${drag}` : 'translateY(-50%)' }
+      : { [vertical]: offset, transform: drag }),
   };
-
-  const pos = mirrorH
-    ? mirrorDecorationPosition(config.messageDecorationPosition)
-    : config.messageDecorationPosition;
-
-  switch (pos) {
-    case 'right':
-      return { ...base, right: -sideOffset, top: '50%', transform: `translateY(-50%)${dragTranslate}` };
-    case 'top-left':
-      return { ...base, left: -cornerOffset, top: -cornerOffset, transform: dragTranslate || undefined };
-    case 'top-right':
-      return { ...base, right: -cornerOffset, top: -cornerOffset, transform: dragTranslate || undefined };
-    case 'bottom-left':
-      return { ...base, left: -cornerOffset, bottom: -cornerOffset, transform: dragTranslate || undefined };
-    case 'bottom-right':
-      return { ...base, right: -cornerOffset, bottom: -cornerOffset, transform: dragTranslate || undefined };
-    case 'left':
-    default:
-      return { ...base, left: -sideOffset, top: '50%', transform: `translateY(-50%)${dragTranslate}` };
-  }
 }
 
-function mergeTransforms(...parts: Array<string | undefined>): string | undefined {
-  const transform = parts.filter(Boolean).join(' ').trim();
-  return transform || undefined;
+export function getMessageDecorationStyle(config: OverlayConfig, mirrorH = false): CSSProperties {
+  return decorationStyle(config, 'messageDecoration', mirrorH);
 }
 
 function dragTranslate(x: number, y: number, mirrorH = false): string | undefined {
@@ -366,34 +336,7 @@ export function getBubbleSkinStyle(config: OverlayConfig, mirrorH = false, custo
 }
 
 export function getChatFrameDecorationStyle(config: OverlayConfig): CSSProperties {
-  const size = Math.max(40, config.chatFrameDecorationSize);
-  const offset = dragTranslate(config.chatFrameDecorationOffsetX ?? 0, config.chatFrameDecorationOffsetY ?? 0);
-  const base: CSSProperties = {
-    position: 'absolute',
-    width: size,
-    height: size,
-    objectFit: 'contain',
-    pointerEvents: 'none',
-    userSelect: 'none',
-    opacity: config.chatFrameDecorationOpacity / 100,
-    zIndex: 0,
-  };
-
-  switch (config.chatFrameDecorationPosition) {
-    case 'top-right':
-      return { ...base, top: 0, right: 0, transform: offset };
-    case 'bottom-left':
-      return { ...base, bottom: 0, left: 0, transform: offset };
-    case 'bottom-right':
-      return { ...base, bottom: 0, right: 0, transform: offset };
-    case 'center-left':
-      return { ...base, left: 0, top: '50%', transform: mergeTransforms('translateY(-50%)', offset) };
-    case 'center-right':
-      return { ...base, right: 0, top: '50%', transform: mergeTransforms('translateY(-50%)', offset) };
-    case 'top-left':
-    default:
-      return { ...base, top: 0, left: 0, transform: offset };
-  }
+  return decorationStyle(config, 'chatFrameDecoration');
 }
 
 function normalizeCustomAssetUrl(value: string): string | null {

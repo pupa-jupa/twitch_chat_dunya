@@ -19,6 +19,13 @@ const BASE_MESSAGE: ChatMessage = {
 };
 
 describe('demo message overrides', () => {
+  it('preserves emote aliases, map order, word boundaries and Unicode offsets', () => {
+    expect(parseDemoEmotes('🙂 Pog Kappa PogChamp _Kappa Kappa2')).toEqual([
+      { id: '305954156', positions: [{ start: 12, end: 19 }, { start: 2, end: 4 }] },
+      { id: '25', positions: [{ start: 6, end: 10 }] },
+    ]);
+  });
+
   it('creates a real raid preview instead of an unrelated random chat message', () => {
     const raid = makeSpecialEvent('raid');
     expect(raid.systemEvent).toBe('raid');

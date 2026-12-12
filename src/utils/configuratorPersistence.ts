@@ -13,10 +13,14 @@ export function readSavedOverlayConfig(storage?: Pick<Storage, 'getItem'>): Over
 }
 
 function normalizeSnapshot(input: unknown): OverlayConfig | null {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  const theme = (input as Record<string, unknown>).theme;
+  if (!isRecord(input)) return null;
+  const theme = input.theme;
   if (theme === 'kiku' || !isConfigEnumValue('theme', theme)) return null;
   return normalizeOverlayConfig(input);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 export function readSavedConfiguratorState(storage?: Pick<Storage, 'getItem'>): ConfiguratorThemeTransition {
@@ -25,27 +29,26 @@ export function readSavedConfiguratorState(storage?: Pick<Storage, 'getItem'>): 
 
 interface WorkspaceStart {
   state: ConfiguratorThemeTransition;
-  storedValue: string | null | undefined; // undefined is an explicit URL import
+  storedValue: string | null;
+  imported?: true;
   malformed?: true; // Retain the exact source for manual recovery, not just normalized defaults.
 }
-export function readConfiguratorStartup(storage?: Pick<Storage, 'getItem'>): WorkspaceStart {
+export function readConfiguratorStartup(storage?: Pick<Storage, 'getItem'>, imported?: OverlayConfig): WorkspaceStart {
   // An unreadable workspace is not permission to overwrite a nonempty one.
   let storedValue: string | null = null;
+  try { storedValue = storage?.getItem(STORAGE_KEY) ?? null; } catch {}
+  if (imported) return { state: { config: imported, savedBeforeKiku: null }, storedValue, imported: true };
   try {
-    storedValue = storage?.getItem(STORAGE_KEY) ?? null;
-    let parsed: unknown = null;
-    if (storedValue) {
-      try { parsed = JSON.parse(storedValue); }
-      catch { return { state: { config: DEFAULT_CONFIG, savedBeforeKiku: null }, storedValue, malformed: true }; }
-    }
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && Object.prototype.hasOwnProperty.call(parsed, 'config')) {
-      const envelope = parsed as Record<string, unknown>;
-      const config = normalizeOverlayConfig(envelope.config);
-      const savedBeforeKiku = config.theme === 'kiku' ? normalizeSnapshot(envelope.savedBeforeKiku) : null;
+    const parsed: unknown = storedValue ? JSON.parse(storedValue) : {};
+    const envelope = isRecord(parsed) && 'config' in parsed ? parsed : null;
+    const input = envelope ? envelope.config : parsed;
+    if (isRecord(input)) {
+      const config = normalizeOverlayConfig(input);
+      const savedBeforeKiku = config.theme === 'kiku' ? normalizeSnapshot(envelope?.savedBeforeKiku) : null;
       return { state: { config, savedBeforeKiku }, storedValue };
     }
-    return { state: { config: normalizeOverlayConfig(parsed), savedBeforeKiku: null }, storedValue };
-  } catch { return { state: { config: DEFAULT_CONFIG, savedBeforeKiku: null }, storedValue }; }
+  } catch {}
+  return { state: { config: DEFAULT_CONFIG, savedBeforeKiku: null }, storedValue, malformed: storedValue ? true : undefined };
 }
 
 type WorkspaceStorage = Pick<Storage, 'setItem'> & Partial<Pick<Storage, 'getItem'>>;
@@ -67,7 +70,7 @@ export function saveOverlayConfig(
   storage: WorkspaceStorage | undefined, config: OverlayConfig,
   savedBeforeKiku: OverlayConfig | null = null, expectedStoredValue?: string | null,
 ): boolean {
-  return writeWorkspace(storage, { config, savedBeforeKiku }, expectedStoredValue).kind !== 'error';
+  return writeWorkspace(storage, { config, savedBeforeKiku }, expectedStoredValue).kind === 'saved';
 }
 
 type RecoveryStatus = 'damaged' | 'damaged-changed' | 'damaged-error';
@@ -79,7 +82,7 @@ export function createWorkspaceSaver(startup: WorkspaceStart) {
   let offered: string | null | undefined;
   return (storage: WorkspaceStorage | undefined, state: ConfiguratorThemeTransition, replace = false): WorkspaceSaveStatus => {
     if (recovery && !replace) return recovery; // A default or edited draft does not own the damaged source.
-    const dirty = state !== startup.state;
+    const dirty = startup.imported || state !== startup.state;
     const compare = replace && offered !== undefined ? offered : expected;
     const result = writeWorkspace(storage, state, compare);
     if (result.kind === 'saved') {
@@ -95,8 +98,9 @@ export function createWorkspaceSaver(startup: WorkspaceStart) {
   };
 }
 
-export async function tryCopyText(text: string, clipboard?: Pick<Clipboard, 'writeText'>): Promise<boolean> {
+export async function tryCopyText(text: string, host: { readonly clipboard?: Pick<Clipboard, 'writeText'> }): Promise<boolean> {
   try {
+    const clipboard = host.clipboard;
     if (!clipboard) return false;
     await clipboard.writeText(text);
     return true;

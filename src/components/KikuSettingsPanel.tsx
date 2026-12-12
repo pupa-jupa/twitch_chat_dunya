@@ -1,5 +1,4 @@
 import { editorMenus } from './editorEnumMenus';
-import { commonSelectChoices } from './commonSelectChoices';
 import { bindConfigFields } from './boundConfigFields';
 import { useEffect, useState } from 'react';
 import type { OverlayConfig } from '../types/chat';
@@ -57,7 +56,7 @@ export function KikuSettingsPanel({
   selectedTarget = 'chat', onSelectTarget, onExit, onCopyUrl, onOpen, onExportJson, onImportJson,
 }: Props) {
   const [quickView, setQuickView] = useState<QuickSettingsView | null>(null);
-  const { rangeField, colorField, selectField, toggleField } = bindConfigFields(config, onUpdate);
+  const { rangeField, colorField, selectField, toggleField, loginField } = bindConfigFields(config, onUpdate);
   const patch = (values: Partial<OverlayConfig>) => {
     if (onPatch) onPatch(values);
     else for (const [key, value] of Object.entries(values)) onUpdate(key as keyof OverlayConfig, value);
@@ -89,9 +88,7 @@ export function KikuSettingsPanel({
       {quickView ? <QuickSettingsPanel key={quickView} view={quickView} config={config} onUpdate={onUpdate} /> : <>
 
       <Section title="Канал и сцена" id="kiku-section-scene">
-        <Field label="Twitch канал" hint="без #">
-          <InputText value={config.channel} onChange={value => onUpdate('channel', value.toLowerCase().replace(/[^a-z0-9_]/gu, '').slice(0, 25))} placeholder="например: xqc" />
-        </Field>
+        {loginField('channel')}
         <Field label="Режим сцены">
           <ButtonGrid value={config.kikuSceneMode} onChange={onSceneModeChange} options={editorMenus.kikuSceneMode} />
         </Field>
@@ -189,7 +186,7 @@ export function KikuSettingsPanel({
 
       <Section title="Движение">
         {selectField('animationIn', 'Появление', editorMenus.kikuAnimationIn)}
-        {selectField('animationOut', 'Исчезновение', commonSelectChoices.animationOut)}
+        {selectField('animationOut', 'Исчезновение', editorMenus.animationOut)}
         {rangeField('animationSpeed', 'Длительность анимации', 100, 1000, 20, 'мс')}
         {toggleField('reducedMotion', 'Уменьшить движение')}
         <p className="kiku-control-hint">Уменьшение движения отключает декоративный блик и сводит анимации сообщений к минимуму.</p>
@@ -198,10 +195,10 @@ export function KikuSettingsPanel({
       <Section title="Фильтры и упоминания">
         {toggleField('hideBots', 'Скрывать ботов')}
         {toggleField('hideCommands', 'Скрывать команды (!)')}
-        {selectField('linkHandling', 'Ссылки', commonSelectChoices.linkHandling)}
+        {selectField('linkHandling', 'Ссылки', editorMenus.linkHandling)}
         <Field label="Текст замены ссылки"><InputText value={config.linkReplacement} onChange={value => onUpdate('linkReplacement', value)} /></Field>
         {toggleField('highlightMentions', 'Подсвечивать упоминания')}
-        <Field label="Ник для упоминаний"><InputText value={config.streamerName} onChange={value => onUpdate('streamerName', value.toLowerCase().replace(/[^a-z0-9_]/gu, '').slice(0, 25))} placeholder="имя канала" /></Field>
+        {loginField('streamerName')}
         {colorField('mentionColor', 'Цвет упоминания')}
       </Section>
 

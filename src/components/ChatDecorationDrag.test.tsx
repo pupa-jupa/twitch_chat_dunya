@@ -90,6 +90,14 @@ function expected(asset: Asset, x: number, y: number): Partial<OverlayConfig> {
 }
 
 describe.each(assets)('%s preview dragging', asset => {
+  it('keeps drag offsets inside the range that survives export and reload', async () => {
+    await render(asset, expected(asset, 9999, -9999));
+    await pointer(element(asset), 'pointerdown');
+    await pointer(window, 'pointermove', 1, 110, 40);
+    await pointer(window, 'pointermove', 1, 120, 30);
+    expect(patches).toEqual([expected(asset, 10000, -10000)]);
+  });
+
   it('coalesces motion, skips identical rounded offsets and flushes before pointer release', async () => {
     await render(asset);
     const owner = element(asset);

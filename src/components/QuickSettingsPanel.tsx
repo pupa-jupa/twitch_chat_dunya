@@ -1,4 +1,4 @@
-import { commonSelectChoices } from './commonSelectChoices';
+import { editorMenus } from './editorEnumMenus';
 import { bindConfigFields } from './boundConfigFields';
 import type { ColorKey } from '../utils/normalizeOverlayConfig';
 import type { OverlayConfig } from '../types/chat';
@@ -55,14 +55,14 @@ export function QuickSettingsPanel({ view, config, onUpdate }: Props) {
     {view === 'palette' ? COLOR_GROUPS.map(group => {
       const fields = group.fields.filter(field => !isKiku || !field.normalOnly);
       return fields.length > 0 && <Section key={group.title} title={group.title}>
-        {group.title === 'Текст и имя' && !isKiku && selectField('usernameColor', 'Источник цвета имени', commonSelectChoices.usernameColor)}
+        {group.title === 'Текст и имя' && !isKiku && selectField('usernameColor', 'Источник цвета имени', editorMenus.usernameColor)}
         {fields.map(field => <Field key={field.key} label={field.label}>
           <InputColor value={config[field.key]} onChange={value => onUpdate(field.key, value)} />
         </Field>)}
       </Section>;
     }) : <>
       <Section title="Текст и имя">
-        {!isKiku && selectField('textShadow', 'Тень текста', commonSelectChoices.textShadow)}
+        {!isKiku && selectField('textShadow', 'Тень текста', editorMenus.textShadow)}
         {number('textGlowIntensity', 'Сила свечения', 0, isKiku ? 3 : 4, 0.1)}
         {number('messageTextStrokeWidth', 'Обводка текста', 0, isKiku ? 2 : 3, 0.1, 'px')}
         {toggleField('nicknameGradient', 'Градиент имени')}
@@ -72,10 +72,10 @@ export function QuickSettingsPanel({ view, config, onUpdate }: Props) {
         {isKiku ? <p className="text-[11px] leading-relaxed text-white/45">Блик проходит по рисунку сообщения, плашке имени и значку. Прозрачные промежутки остаются прозрачными.</p> : <>
           {toggleField('enableRainbowBorder', 'Радужная рамка')}
           {toggleField('enableParticles', 'Частицы при появлении')}
-          {selectField('messageShadow', 'Тень пузыря', commonSelectChoices.messageShadow)}
+          {selectField('messageShadow', 'Тень пузыря', editorMenus.messageShadow)}
           {toggleField('enableMessageTilt', 'Наклон сообщений')}
           {toggleField('messageBackgroundNoise', 'Зернистая текстура')}
-          {selectField('messagePattern', 'Паттерн', commonSelectChoices.messagePattern)}
+          {selectField('messagePattern', 'Паттерн', editorMenus.messagePattern)}
           {toggleField('animatedGradient', 'Анимировать градиент')}
           {config.animatedGradient && number('messageGradientSpeed', 'Длительность цикла', 4, 40, 1, 'с')}
         </>}
@@ -86,16 +86,16 @@ export function QuickSettingsPanel({ view, config, onUpdate }: Props) {
       </Section>
       <Section title="Движение">
         {!isKiku && <>
-          {selectField('motionPreset', 'Motion preset', commonSelectChoices.motionPreset)}
-          {selectField('revealSequence', 'Reveal sequence', commonSelectChoices.revealSequence)}
+          {selectField('motionPreset', 'Motion preset', editorMenus.motionPreset)}
+          {selectField('revealSequence', 'Reveal sequence', editorMenus.revealSequence)}
         </>}
         {selectField('animationIn', 'Появление', [
           { value: 'none', label: 'Нет' }, { value: 'fadeIn', label: 'Проявление' }, { value: 'slideLeft', label: 'Слева' },
           { value: 'slideRight', label: 'Справа' }, { value: 'slideUp', label: isKiku ? 'По направлению потока' : 'Снизу' }, { value: 'popIn', label: 'Увеличение' }, { value: 'bounceIn', label: 'Пружина' },
         ])}
-        {selectField('animationOut', 'Исчезновение', commonSelectChoices.animationOut)}
+        {selectField('animationOut', 'Исчезновение', editorMenus.animationOut)}
         {number('animationSpeed', 'Длительность анимации', 100, 1000, 20, 'мс')}
-        {!isKiku && selectField('particleMode', 'Частицы', commonSelectChoices.particleMode)}
+        {!isKiku && selectField('particleMode', 'Частицы', editorMenus.particleMode)}
         {toggleField('reducedMotion', 'Уменьшить движение')}
       </Section>
     </>}

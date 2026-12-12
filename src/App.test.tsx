@@ -100,9 +100,9 @@ function googleFonts() {
 describe('App browser entry points', () => {
   it.each([
     ['?m%6fde=overlay&mode=editor&channel=f%69rst&channel=second', 'overlay', 'first', 0],
-    ['?mode=editor&mode=overlay&channel=f%69rst&channel=second', 'editor', 'first', 0],
+    ['?mode=editor&mode=overlay&channel=f%69rst&channel=second', 'editor', 'first', 1],
     ['?unknown=1&%75nknown=2', 'editor', 'saved', 1],
-  ] as const)('reads one query snapshot at entry: %s', async (query, mode, channel, storedReads) => {
+  ] as const)('reads one query snapshot and checks the saved revision only in the editor: %s', async (query, mode, channel, storedReads) => {
     window.history.replaceState({}, '', '/nested/path' + query);
     localStorage.setItem('twitch-chat-overlay.config.v3', JSON.stringify({ theme: 'dark', channel: 'saved' }));
     const get = vi.spyOn(Storage.prototype, 'getItem');

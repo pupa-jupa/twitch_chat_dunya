@@ -1,12 +1,13 @@
+import { CONFIG_ENUMS } from '../types/configEnums';
 import { formatChatTimestamp } from '../utils/chatTimestamp';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChatMessage as IChatMessage, OverlayConfig } from '../types/chat';
 import { getBubbleSkinStyle, getMessageDecorationStyle, getMessageDecorationUrl } from '../utils/chatSkinAssets';
 import { resolveBackgroundImageLayer, resolveMessageStyle } from '../utils/messageStyleEngine';
-import { getMessageDisplayFlags, getRoleAccentColor, sanitizeMessageText } from '../utils/overlayConfigTools';
+import { getMessageDisplayFlags, getRoleAccentColor, mentionsStreamer, sanitizeMessageText } from '../utils/overlayConfigTools';
 import { BunnyEarsSvg } from './BunnyEars';
 import { KikuMessage, splitKikuMessageText } from './KikuMessage';
-import { createDragOffsetUpdater, getPreviewDragDelta, startPointerDragSession } from '../utils/resourceLifecycle';
+import { useAssetDrag } from '../hooks/useAssetDrag';
 import type { KikuCompositionEditor } from '../utils/kikuComposition';
 import { resolveEventLabelStyle, resolveTimestampStyle, resolveRepeatBadgeStyle } from '../utils/messageMetaStyle';
 import { getMessageAnimationTimingFunction } from '../utils/messageAnimation';
@@ -40,7 +41,7 @@ function BadgeIcon({ type, size = 18 }: { type: string; version?: string; size?:
   };
 
   const url = badgeUrls[type] || badgeUrls[type.split('-')[0]];
-  if (!url) return null;
+  if (typeof url !== 'string') return null;
 
   return (
     <img
@@ -71,74 +72,30 @@ function EmoteImage({ id, text, size }: { id: string; text: string; size: number
   );
 }
 
-function renderMessageWithEmotes(
-  text: string,
-  emotes: IChatMessage['emotes'],
-  emoteSize: number,
-  renderText: (text: string, offset: number) => React.ReactNode,
-): React.ReactNode {
-  if (!emotes || emotes.length === 0) {
-    return renderText(text, 0);
-  }
-
-  const replacements: Map<number, { end: number; id: string }> = new Map();
-  for (const emote of emotes) {
-    for (const pos of emote.positions) {
-      replacements.set(pos.start, { end: pos.end, id: emote.id });
-    }
-  }
-
-  const parts: React.ReactNode[] = [];
-  let i = 0;
-  const chars = [...text];
-
-  while (i < chars.length) {
-    if (replacements.has(i)) {
-      const { end, id } = replacements.get(i)!;
-      const emoteText = chars.slice(i, end + 1).join('');
-      parts.push(
-        <EmoteImage key={`emote_${i}_${id}`} id={id} text={emoteText} size={emoteSize} />
-      );
-      i = end + 1;
-    } else {
-      const start = i;
-      let textChunk = '';
-      while (i < chars.length && !replacements.has(i)) {
-        textChunk += chars[i];
-        i++;
-      }
-      if (textChunk) parts.push(<React.Fragment key={`text_${start}`}>{renderText(textChunk, start)}</React.Fragment>);
-    }
-  }
-
-  return <>{parts}</>;
-}
-
 function renderBodyContent(
   displayText: string,
-  message: IChatMessage,
   config: OverlayConfig,
-  flags: { hasMention: boolean; isEmoteOnly: boolean },
+  flags: ReturnType<typeof getMessageDisplayFlags>,
   emphasizeFirstWord = true,
+  preceding = '',
 ): React.ReactNode {
   const emoteSize = flags.isEmoteOnly
     ? Math.round(config.emoteSize * config.emoteOnlyScale)
     : config.emoteSize;
 
-  const renderEmotes = config.showEmotes && displayText === message.message && message.emotes.length > 0;
+  const parts = config.showEmotes ? flags.parts : null;
   const emphasize = emphasizeFirstWord && config.bodyEmphasis === 'firstWord';
-  if (!emphasize && !flags.hasMention) {
-    return renderEmotes ? renderMessageWithEmotes(displayText, message.emotes, emoteSize, text => text) : displayText;
-  }
+  if (!parts && !emphasize && !flags.hasMention) return displayText;
   const streamer = flags.hasMention ? config.streamerName.trim().toLowerCase() : '';
   const firstWordOffset = emphasize ? [...displayText].findIndex(character => /\S/u.test(character)) : -1;
   const renderText = (text: string, startOffset: number) => {
+    if (!emphasize && !flags.hasMention) return text;
     let offset = startOffset;
     return text.split(/(\s+)/).map((part, index) => {
       const partOffset = offset;
       if (emphasize) offset += [...part].length;
       const isFirstWord = emphasize && partOffset === firstWordOffset && part.trim().length > 0;
-      const isMention = flags.hasMention && streamer && part.toLowerCase().includes(`@${streamer}`);
+      const isMention = mentionsStreamer(index === 0 && startOffset === 0 ? preceding + part : part, streamer);
       if (!isFirstWord && !isMention) return <React.Fragment key={index}>{part}</React.Fragment>;
       return (
         <span
@@ -158,13 +115,13 @@ function renderBodyContent(
     });
   };
 
-  if (renderEmotes) {
-    return renderMessageWithEmotes(displayText, message.emotes, emoteSize, renderText);
-  }
-  return renderText(displayText, 0);
+  if (!parts) return renderText(displayText, 0);
+  return parts.map(({ text, start, id }) => id
+    ? <EmoteImage key={`emote_${start}_${id}`} id={id} text={text} size={emoteSize} />
+    : <React.Fragment key={`text_${start}`}>{renderText(text, start)}</React.Fragment>);
 }
 
-function sliceMessageEmotes(
+export function sliceMessageEmotes(
   emotes: IChatMessage['emotes'],
   start: number,
   length: number,
@@ -300,16 +257,10 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const visibilityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flowLayoutChangeRef = useRef(onFlowLayoutChange);
-  const dragCleanupRef = useRef<((event?: { pointerId: number }) => void) | null>(null);
-  const updateDragConfigRef = useRef(onUpdateConfig);
 
   useLayoutEffect(() => {
     flowLayoutChangeRef.current = onFlowLayoutChange;
   }, [onFlowLayoutChange]);
-
-  const stopDragSession = React.useCallback((event?: { pointerId: number }) => {
-    dragCleanupRef.current?.(event);
-  }, []);
 
   const clearVisibilityTimers = React.useCallback(() => {
     if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
@@ -322,59 +273,7 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
   const smsTiltDeg = config.layoutTemplate === 'smsBubble' && config.enableMessageTilt
     ? (isSmsRight ? 2.4 : -2.4) : 0;
 
-  const handleDecorationPointerDown = React.useCallback(
-    (e: React.PointerEvent<HTMLImageElement>) => {
-      if (!onUpdateConfig || e.button !== 0) return;
-      e.preventDefault();
-      e.stopPropagation();
-
-      const startX = e.clientX;
-      const startY = e.clientY;
-      const base = { x: config.messageDecorationOffsetX ?? 0, y: config.messageDecorationOffsetY ?? 0 };
-
-      const onMove = createDragOffsetUpdater(base, ev => {
-        const delta = getPreviewDragDelta(ev.clientX - startX, ev.clientY - startY, previewScale, isSmsRight, smsTiltDeg);
-        return { x: Math.round(base.x + delta.x), y: Math.round(base.y + delta.y) };
-      }, ({ x, y }) => updateDragConfigRef.current?.({ messageDecorationOffsetX: x, messageDecorationOffsetY: y }));
-      stopDragSession();
-      dragCleanupRef.current = startPointerDragSession(
-        window,
-        onMove,
-        { pointerId: e.pointerId, captureTarget: e.currentTarget, onStop: () => { dragCleanupRef.current = null; } },
-      );
-    },
-    [onUpdateConfig, config.messageDecorationOffsetX, config.messageDecorationOffsetY, isSmsRight, smsTiltDeg, previewScale, stopDragSession],
-  );
-
-  const handleBubbleSkinPointerDown = React.useCallback(
-    (e: React.PointerEvent<HTMLElement>) => {
-      if (!onUpdateConfig || e.button !== 0) return;
-      e.preventDefault();
-      e.stopPropagation();
-
-      const startX = e.clientX;
-      const startY = e.clientY;
-      const base = { x: config.bubbleSkinOffsetX ?? 0, y: config.bubbleSkinOffsetY ?? 0 };
-
-      const onMove = createDragOffsetUpdater(base, ev => {
-        const delta = getPreviewDragDelta(ev.clientX - startX, ev.clientY - startY, previewScale, isSmsRight, smsTiltDeg);
-        return { x: Math.round(base.x + delta.x), y: Math.round(base.y + delta.y) };
-      }, ({ x, y }) => updateDragConfigRef.current?.({ bubbleSkinOffsetX: x, bubbleSkinOffsetY: y }));
-      stopDragSession();
-      dragCleanupRef.current = startPointerDragSession(
-        window,
-        onMove,
-        { pointerId: e.pointerId, captureTarget: e.currentTarget, onStop: () => { dragCleanupRef.current = null; } },
-      );
-    },
-    [onUpdateConfig, config.bubbleSkinOffsetX, config.bubbleSkinOffsetY, isSmsRight, smsTiltDeg, previewScale, stopDragSession],
-  );
-
-  useLayoutEffect(() => { updateDragConfigRef.current = onUpdateConfig; }, [onUpdateConfig]);
-  const canDrag = Boolean(onUpdateConfig);
-  useLayoutEffect(() => stopDragSession, [canDrag, config.messageDecorationPreset, config.messageDecorationCustomUrl,
-    config.bubbleSkinPreset, config.bubbleSkinCustomUrl, config.layoutTemplate,
-    isSmsRight, smsTiltDeg, previewScale, hiding, visible, stopDragSession]);
+  const assetDrag = useAssetDrag(config, visible && !hiding ? onUpdateConfig : undefined, previewScale, 'card', isSmsRight, smsTiltDeg);
 
   useEffect(() => {
     if (entered || !visible || !documentVisible || document.visibilityState === 'hidden') return;
@@ -411,7 +310,7 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
       }, remainingMs);
     }
     return clearVisibilityTimers;
-  }, [clearVisibilityTimers, lifetimeMs, lifetimeStartedAt, config.animationOut, config.animationSpeed, config.reducedMotion, message.id, message.systemEvent]);
+  }, [clearVisibilityTimers, documentVisible, lifetimeMs, lifetimeStartedAt, config.animationOut, config.animationSpeed, config.reducedMotion, message.id, message.systemEvent]);
 
   useEffect(() => {
     if (particlesEnabled && entered && visible && !hiding) {
@@ -454,12 +353,15 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
     [visible, message.message, config.linkHandling, config.linkReplacement]);
   const chunks = useMemo(() => {
     if (!visible || !kiku) return [];
-    let start = 0;
-    return splitKikuMessageText(displayText, config.fontSize).map(text => {
+    const source = displayText === message.message ? message.emotes : [];
+    let start = 0, preceding = '';
+    return splitKikuMessageText(displayText, config.fontSize, source).map(text => {
       const length = [...text].length;
-      const emotes = displayText === message.message ? sliceMessageEmotes(message.emotes, start, length) : [];
+      const emotes = sliceMessageEmotes(source, start, length);
+      const chunk = { text, emotes, preceding };
       start += length;
-      return { text, emotes };
+      preceding = text.slice(-1);
+      return chunk;
     });
   }, [visible, kiku, displayText, config.fontSize, message.message, message.emotes]);
   if (!visible) return null;
@@ -539,14 +441,14 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
     const kikuStyle: React.CSSProperties = { position: 'relative', width: '100%', flexShrink: 0, animation, opacity };
     flowClassName = 'chat-message-flow--kiku';
     innerClassName = `chat-message-flow-inner--kiku chat-message-flow-inner--kiku-${config.direction}`;
-    contents = chunks.map(({ text: chunk, emotes }, index) => {
+    contents = chunks.map(({ text: chunk, emotes, preceding }, index) => {
       const chunkMessage: IChatMessage & { spamCount?: number } = {
         ...message,
         id: `${message.id}-kiku-part-${index + 1}`,
         message: chunk,
         emotes,
       };
-      const chunkFlags = getMessageDisplayFlags(chunkMessage, config);
+      const chunkFlags = getMessageDisplayFlags(chunkMessage, config, chunk);
       const isFirst = index === 0;
       const isLast = index === chunks.length - 1;
 
@@ -566,7 +468,7 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
           spamBadge={isLast ? spamBadgeNode : undefined}
           onLayoutChange={() => onFlowLayoutChange?.(enterDurationMs)}
         >
-          {renderBodyContent(chunk, chunkMessage, config, chunkFlags, isFirst)}
+          {renderBodyContent(chunk, config, chunkFlags, isFirst, preceding)}
         </KikuMessage>
       );
     });
@@ -632,7 +534,7 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
     const usernameStyle: React.CSSProperties = isBcaster && useNameGradient
       ? {
           ...styleResolution.usernameStyle,
-          background: 'linear-gradient(135deg, #c45cf6, #9146ff, #ff007f)',
+          backgroundImage: 'linear-gradient(135deg, #c45cf6, #9146ff, #ff007f)',
         }
       : styleResolution.usernameStyle;
     if (styleResolution.bubbleClassName) bubbleClass += ` ${styleResolution.bubbleClassName}`;
@@ -682,7 +584,7 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
           fontStyle: message.isAction ? 'italic' : 'normal',
         }}
       >
-        {renderBodyContent(displayText, message, config, displayFlags)}
+        {renderBodyContent(displayText, config, displayFlags)}
       </span>
     );
 
@@ -697,8 +599,7 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
           ...getMessageDecorationStyle(config, isSmsRight),
           ...(onUpdateConfig ? { pointerEvents: 'auto', cursor: 'grab' } : {}),
         }}
-        onPointerDown={onUpdateConfig ? handleDecorationPointerDown : undefined}
-        onLostPointerCapture={onUpdateConfig ? stopDragSession : undefined}
+        {...assetDrag('messageDecoration')}
       />
     );
     const skinNode = bubbleSkinStyle && (
@@ -706,8 +607,7 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
         aria-hidden="true"
         className={`message-bubble-skin ${isCustomBubbleSkin ? 'message-bubble-skin-frame' : 'message-bubble-skin-css'}`}
         style={onUpdateConfig ? { ...bubbleSkinStyle, pointerEvents: 'auto', cursor: 'grab' } : bubbleSkinStyle}
-        onPointerDown={onUpdateConfig ? handleBubbleSkinPointerDown : undefined}
-        onLostPointerCapture={onUpdateConfig ? stopDragSession : undefined}
+        {...assetDrag('bubbleSkin')}
       />
     );
     const particleNodes = particlesEnabled && particles.map(p => (
@@ -769,7 +669,7 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
                 </div>
               )}
               <span style={smsBodyStyle}>
-                {renderBodyContent(displayText, message, config, displayFlags)}
+                {renderBodyContent(displayText, config, displayFlags)}
               </span>
               {spamBadgeNode}
               {timestampNode}
@@ -865,25 +765,9 @@ export const ChatMessageItem = React.memo(ChatMessageItemComponent);
 export function getMessageAnimationName(anim: string, isOut: boolean): string | null {
   if (anim === 'none') return null;
 
-  if (!isOut) {
-    switch (anim) {
-      case 'fadeIn':    return 'chatFadeIn';
-      case 'slideLeft': return 'chatSlideLeft';
-      case 'slideRight':return 'chatSlideRight';
-      case 'slideUp':   return 'chatSlideUp';
-      case 'popIn':     return 'chatPopIn';
-      case 'bounceIn':  return 'chatBounceIn';
-      default:          return 'chatFadeIn';
-    }
-  } else {
-    switch (anim) {
-      case 'fadeOut':      return 'chatFadeOut';
-      case 'slideOutLeft': return 'chatSlideOutLeft';
-      case 'slideOutRight':return 'chatSlideOutRight';
-      case 'shrinkOut':    return 'chatShrinkOut';
-      default:             return 'chatFadeOut';
-    }
-  }
+  const choices: readonly string[] = isOut ? CONFIG_ENUMS.animationOut : CONFIG_ENUMS.animationIn;
+  if (!choices.includes(anim)) return isOut ? 'chatFadeOut' : 'chatFadeIn';
+  return 'chat' + anim[0].toUpperCase() + anim.slice(1);
 }
 
 export function getMessageAnimationDurationMs(

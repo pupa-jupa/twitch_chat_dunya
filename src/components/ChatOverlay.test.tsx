@@ -296,6 +296,19 @@ describe('overlay connection ownership', () => {
     expect(card()).toBeNull();
   });
 
+  it('hides an expired card on resume before a suspended timeout runs', async () => {
+    vi.useFakeTimers();
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    await act(async () => root.render(<ChatOverlay config={{ ...config, hideAfter: 1 }} externalMessages={[message('sleep')]} />));
+    visibility.mockReturnValue('hidden');
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    expect(container.querySelector('[data-chat-message-id="sleep"]')).not.toBeNull();
+    vi.setSystemTime(Date.now() + 300_000);
+    visibility.mockReturnValue('visible');
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    expect(container.querySelector('[data-chat-message-id="sleep"]')).toBeNull();
+  });
+
   it('keeps the scroll position when unrelated appearance settings change', async () => {
     const scrollConfig = { ...config, enableSpamCollapse: true, direction: 'bottom-to-top' as const };
     const messages = [message('older', { message: 'hello' }), message('newer', { message: 'hello' })];

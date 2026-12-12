@@ -5,12 +5,23 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG, type ChatMessage } from '../types/chat';
 import { KikuMessage, splitKikuMessageText } from './KikuMessage';
+import { sanitizeMessageText } from '../utils/overlayConfigTools';
 
 const message: ChatMessage = { id: 'body-layout', username: 'viewer', displayName: 'Viewer', color: '#fff', message: 'Hi', badges: [], emotes: [], timestamp: 1, isSubscriber: false, isMod: false, isVip: false, isBroadcaster: false, isAction: false };
 const roots: Root[] = [];
 afterEach(() => { for (const root of roots.splice(0)) act(() => root.unmount()); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('Kiku natural body sizing', () => {
+  it('bounds continuation cards for expanded links without discarding the tail', () => {
+    const text = sanitizeMessageText('1 ' + 'http://x '.repeat(55), {
+      ...DEFAULT_CONFIG, linkHandling: 'replace', linkReplacement: 'x'.repeat(1000),
+    });
+    expect(text).toHaveLength(55057);
+    const parts = splitKikuMessageText(text);
+    expect(parts.join('')).toBe(text);
+    expect(parts.length).toBeLessThanOrEqual(32);
+  });
+
   it('keeps the three-line split and preserves full Unicode text and word boundaries', () => {
     expect(splitKikuMessageText('x'.repeat(120))).toEqual(['x'.repeat(90), 'x'.repeat(30)]);
     const text = '😀 alpha '.repeat(20);
