@@ -24,7 +24,6 @@ describe('configurator rendered accessibility', () => {
     expect(html).toMatch(/<input[^>]*aria-labelledby="[^"]+"[^>]*placeholder="например: xqc"/u);
     expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Демо<\/button>/u);
     expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Старт<\/button>/u);
-    // The default config has not had the Clean recipe applied.
     expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*>Clean OBS<\/button>/u);
   });
 });

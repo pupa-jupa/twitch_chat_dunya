@@ -322,7 +322,6 @@ function resolveBubbleShadow(config: OverlayConfig): string | undefined {
     return `0 0 18px ${hexToRgba(config.glowColor, 0.42)}, inset 0 1px 0 rgba(255,255,255,0.08)`;
   }
   if (config.messageShadow === 'whiteGlow') {
-    // Multi-layer white aura: outer diffuse glow + tighter bright halo
     return '0 0 22px rgba(255,255,255,0.70), 0 0 8px rgba(255,255,255,0.55), 0 4px 14px rgba(0,0,0,0.08)';
   }
   return undefined;

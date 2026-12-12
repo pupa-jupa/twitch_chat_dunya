@@ -4,8 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AssetFileInput, Field } from './ConfiguratorControls';
 
-// Only browser I/O is controlled. React, DOM events, and the consumer's
-// displayed asset remain real, including callbacks queued before cancellation.
 class ControlledFileReader extends EventTarget {
   static instances: ControlledFileReader[] = [];
   result: string | ArrayBuffer | null = null;

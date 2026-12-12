@@ -163,8 +163,6 @@ describe('chat skin assets', () => {
   });
 
   it('returns null for bunnyEars decoration preset (rendered as SVG component)', () => {
-    // bunnyEars MUST return null — the component renders <BunnyEarsSvg> directly,
-    // NOT an <img> tag. If it returns a URL the render will try to load a broken image.
     const config = makeConfig({ messageDecorationPreset: 'bunnyEars' });
     expect(getMessageDecorationUrl(config)).toBeNull();
   });
@@ -230,7 +228,6 @@ describe('decoration z-index and draggable offset', () => {
       messageDecorationOffsetX: 0,
       messageDecorationOffsetY: 0,
     }));
-    // right position uses translateY(-50%) — zero offsets must not add translate(0px, 0px)
     expect(style.transform).not.toContain('translate(0px');
   });
 });
@@ -275,8 +272,6 @@ describe('decoration horizontal mirroring for right-aligned SMS bubbles', () => 
   });
 
   it('negates ox in translate when mirrorH=true so symmetric positions match', () => {
-    // Left bubble dragged +20px right → ox=20.
-    // Right bubble MUST use translate(-20px, oy) so both decorations are equidistant from their bubbles.
     const config = makeConfig({
       ...base,
       messageDecorationPosition: 'left',

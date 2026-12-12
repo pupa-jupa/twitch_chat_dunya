@@ -43,7 +43,6 @@ const COLOR_GROUPS: Array<{ title: string; fields: ColorEntry[] }> = [
   ] },
 ];
 
-/** Alternate views of the same configuration; the original category controls stay available. */
 export function QuickSettingsPanel({ view, config, onUpdate }: Props) {
   const isKiku = config.theme === 'kiku';
   const { rangeField: number, selectField, toggleField } = bindConfigFields(config, onUpdate);

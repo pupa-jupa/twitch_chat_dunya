@@ -212,7 +212,6 @@ export function applyVisualAssetPack(config: OverlayConfig, pack: VisualAssetPac
 
 export function getMessageDecorationUrl(config: OverlayConfig): string | null {
   if (config.messageDecorationPreset === 'none') return null;
-  // bunnyEars is rendered as an inline SVG component, not an <img> tag
   if (config.messageDecorationPreset === 'bunnyEars') return null;
   if (config.messageDecorationPreset === 'custom') return normalizeCustomAssetUrl(config.messageDecorationCustomUrl);
   return MESSAGE_DECORATION_URLS[config.messageDecorationPreset as keyof typeof MESSAGE_DECORATION_URLS] ?? null;
@@ -249,10 +248,7 @@ export function getMessageDecorationStyle(config: OverlayConfig, mirrorH = false
   const cornerOffset = Math.round(size * 0.28);
   const ox = config.messageDecorationOffsetX ?? 0;
   const oy = config.messageDecorationOffsetY ?? 0;
-  // For mirrored (right-aligned) bubbles, negate ox so the decoration is symmetric.
-  // oy is never negated — vertical is always visual-up/down regardless of side.
   const effectiveOx = mirrorH ? -ox : ox;
-  // Only emit translate() when at least one axis is non-zero
   const dragTranslate = (ox !== 0 || oy !== 0) ? ` translate(${effectiveOx}px, ${oy}px)` : '';
 
   const base: CSSProperties = {
@@ -263,7 +259,6 @@ export function getMessageDecorationStyle(config: OverlayConfig, mirrorH = false
     pointerEvents: 'none',
     userSelect: 'none',
     opacity: config.messageDecorationOpacity / 100,
-    // 7 > .sms-badge z-index (6), so decoration always renders on top
     zIndex: 7,
   };
 

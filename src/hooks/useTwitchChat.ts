@@ -4,7 +4,6 @@ import { createTwitchChatClient, type TwitchChatOptions, type TwitchChatSnapshot
 
 export type { ConnectionStatus } from '../utils/twitchChatClient';
 
-/** React owns the session lifetime; the client owns IRC parsing and recovery. */
 export function useTwitchChat(options: TwitchChatOptions) {
   const [snapshot, setSnapshot] = useState<TwitchChatSnapshot>({ messages: [], status: 'disconnected' });
   const optionsRef = useRef(options);

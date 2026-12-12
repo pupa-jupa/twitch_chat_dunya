@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-// The extractor is a build-time ESM script shared with the asset generator.
 import {
   createTargetLayeredSvg,
   extractSvgDocument,

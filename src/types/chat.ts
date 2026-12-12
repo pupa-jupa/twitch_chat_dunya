@@ -3,15 +3,14 @@ import type { CONFIG_ENUMS } from './configEnums';
 import { KIKU_THEME_VALUES } from '../utils/kikuPreset';
 import { DEFAULT_KIKU_CARD_LAYER_ORDER, DEFAULT_KIKU_SCENE_LAYER_ORDER } from '../utils/kikuLayers';
 
-/** Специальный тип системного события чата */
 export type SystemEventType =
-  | 'sub'       // новая подписка Tier 1/2/3
-  | 'resub'     // продление подписки
-  | 'giftsub'   // подарок 1 подписки
-  | 'massgift'  // массовый подарок (2+ сабов)
-  | 'bits'      // донат битами
-  | 'raid'      // рейд
-  | null;       // обычное сообщение
+  | 'sub'
+  | 'resub'
+  | 'giftsub'
+  | 'massgift'
+  | 'bits'
+  | 'raid'
+  | null;
 
 export interface ChatMessage {
   id: string;
@@ -29,13 +28,12 @@ export interface ChatMessage {
   isMod: boolean;
   isVip: boolean;
   isBroadcaster: boolean;
-  isAction: boolean; // /me message
-  // Premium event metadata (optional — null/undefined for regular chat)
+  isAction: boolean;
   systemEvent?: SystemEventType;
-  subTier?: 1 | 2 | 3;       // тир подписки (1000, 2000, 3000)
-  subMonths?: number;         // сколько месяцев подряд (для resub)
-  bitsAmount?: number;        // количество битов
-  giftCount?: number;         // количество подаренных сабов (massgift)
+  subTier?: 1 | 2 | 3;
+  subMonths?: number;
+  bitsAmount?: number;
+  giftCount?: number;
 }
 
 export interface Badge {
@@ -45,7 +43,6 @@ export interface Badge {
 
 export interface EmoteData {
   id: string;
-  /** Inclusive positions in Unicode code points, after stripping the ACTION prefix. */
   positions: Array<{ start: number; end: number }>;
 }
 
@@ -54,13 +51,11 @@ type Primitive = string | number | boolean;
 type Widen<V> = V extends string ? string : V extends number ? number : V extends boolean ? boolean : never;
 
 const defaults = {
-  // Connection
   channel: '',
-  // Layout
   direction: 'bottom-to-top',
   maxMessages: 15,
-  hideAfter: 30, // seconds, 0 = never
-  maxMessageWidth: 100, // % of container width, 100 = full width
+  hideAfter: 30,
+  maxMessageWidth: 100,
   layoutTemplate: 'classicBubble',
   density: 'normal',
   sceneProfile: 'custom',
@@ -81,10 +76,8 @@ const defaults = {
   kikuFrameOpacity: 100,
   kikuDecorationOpacity: 100,
   kikuNameplateWidth: 78,
-  // Comma-separated layer IDs, foreground first within each scope.
   kikuCardLayerOrder: DEFAULT_KIKU_CARD_LAYER_ORDER satisfies string,
   kikuSceneLayerOrder: DEFAULT_KIKU_SCENE_LAYER_ORDER satisfies string,
-  // Composition coordinates: frame/chat source canvas units, card parts SVG units.
   kikuFrameOffsetX: 0,
   kikuFrameOffsetY: 0,
   kikuChatOffsetX: 0,
@@ -100,7 +93,6 @@ const defaults = {
   kikuFlowerOffsetX: 0,
   kikuFlowerOffsetY: 0,
 
-  // Typography
   fontSize: 16,
   fontFamily: 'Inter',
   fontWeight: '500',
@@ -108,9 +100,8 @@ const defaults = {
   letterSpacing: 0,
   textAlign: 'left',
 
-  // Username display
   usernameOnSeparateLine: false,
-  usernameFontSize: 0, // 0 = same as message font size
+  usernameFontSize: 0,
   usernameFontWeight: '700',
   usernameTextTransform: 'none',
   usernameLetterSpacing: 0,
@@ -120,7 +111,6 @@ const defaults = {
   usernameColorCorrection: 'none',
   usernameGradientEnd: '#ff007f',
 
-  // Colors
   textColor: '#ffffff',
   usernameColor: 'twitch',
   customUsernameColor: '#9146ff',
@@ -133,7 +123,6 @@ const defaults = {
   repeatBadgeBgOpacity: 100,
   showTimestamp: false,
 
-  // Background / bubble
   messageStylePreset: 'classic',
   bubbleBackgroundMode: 'solid',
   messageBg: '#1a1a2e',
@@ -141,12 +130,12 @@ const defaults = {
   messageGradientStart: '#1a1a2e',
   messageGradientEnd: '#0e0e10',
   messageGradientAngle: 135,
-  messageGradientSpeed: 12, // seconds per animated-gradient cycle
+  messageGradientSpeed: 12,
   messageBackgroundNoise: false,
   messagePattern: 'none',
   animatedGradient: false,
   messageShadow: 'none',
-  enableMessageTilt: false, // наклон пузырей в SMS-лейауте
+  enableMessageTilt: false,
   messagePadding: 10,
   messageBorderRadius: 8,
   messageGap: 6,
@@ -157,36 +146,34 @@ const defaults = {
   accentColorSource: 'custom',
   cornerAccent: false,
   underlineUsername: false,
-  backdropBlur: 0, // px, glass blur behind message
+  backdropBlur: 0,
 
-  // Image assets / bubble skins
   messageDecorationPreset: 'none',
   messageDecorationCustomUrl: '',
   messageDecorationPosition: 'left',
   messageDecorationSize: 56,
   messageDecorationOpacity: 86,
-  messageDecorationOffsetX: 0, // free-drag offset in px
-  messageDecorationOffsetY: 0, // free-drag offset in px
+  messageDecorationOffsetX: 0,
+  messageDecorationOffsetY: 0,
   bubbleSkinPreset: 'none',
   bubbleSkinCustomUrl: '',
   bubbleSkinOpacity: 82,
   bubbleSkinOutset: 7,
-  bubbleSkinOffsetX: 0, // free-drag offset in px
-  bubbleSkinOffsetY: 0, // free-drag offset in px
+  bubbleSkinOffsetX: 0,
+  bubbleSkinOffsetY: 0,
   chatFrameDecorationPreset: 'none',
   chatFrameDecorationCustomUrl: '',
   chatFrameDecorationPosition: 'top-left',
   chatFrameDecorationSize: 150,
   chatFrameDecorationOpacity: 62,
-  chatFrameDecorationOffsetX: 0, // free-drag offset in px
-  chatFrameDecorationOffsetY: 0, // free-drag offset in px
+  chatFrameDecorationOffsetX: 0,
+  chatFrameDecorationOffsetY: 0,
 
-  // Text shadow / glow
   textShadow: 'dark',
   glowColor: '#9146ff',
   messageTextStrokeWidth: 0,
   messageTextStrokeColor: '#000000',
-  messageMaxLines: 0, // 0 = unlimited
+  messageMaxLines: 0,
   messageTextOpacity: 100,
   bodyEmphasis: 'none',
   readabilityMode: 'off',
@@ -194,23 +181,20 @@ const defaults = {
   minReadableFontSize: 14,
   longWordMode: 'break',
 
-  // Highlights — sub / mod / vip backgrounds
   highlightSubs: false,
-  subHighlightColor: '#1a0a3a', // rgba/hex bg for sub messages
+  subHighlightColor: '#1a0a3a',
   highlightMods: false,
-  modHighlightColor: '#001f0d', // rgba/hex bg for mod messages
+  modHighlightColor: '#001f0d',
   highlightVips: false,
   vipHighlightColor: '#1a0a1a',
   roleStyleIntensity: 'medium',
 
-  // Badges
   showBadges: true,
   badgeSize: 18,
   badgeStyle: 'native',
   badgePosition: 'beforeName',
   badgeOpacity: 100,
 
-  // Animations
   animationIn: 'slideLeft',
   animationOut: 'fadeOut',
   animationSpeed: 300,
@@ -219,12 +203,10 @@ const defaults = {
   reducedMotion: false,
   particleMode: 'roles',
 
-  // Emotes
   showEmotes: true,
   emoteSize: 28,
   emoteOnlyScale: 1.4,
 
-  // Filters
   hideBots: true,
   hideCommands: true,
   linkHandling: 'show',
@@ -235,11 +217,8 @@ const defaults = {
   collapseSameUser: false,
   priorityMode: false,
 
-  // Preset theme
   theme: 'dark',
 
-  // New visual enhancements defaults
-  // New visual enhancements
   layoutStyle: 'vertical',
   enableSpamCollapse: true,
   enableRainbowBorder: false,
@@ -247,13 +226,11 @@ const defaults = {
   nicknameGradient: false,
   textGlowIntensity: 1,
 
-  // Premium special-event defaults (enabled by default — looks great out of the box)
-  // Premium special-event card styles
-  enableSubStyles: true, // стили для сабов/ресабов
-  enableModStyles: true, // акцентная рамка для модераторов
-  enableBroadcasterStyle: true, // премиум-стиль для стримера
-  enableBitsStyles: true, // тирированные карточки для bits
-  enableShimmer: true, // световая волна на особых карточках
+  enableSubStyles: true,
+  enableModStyles: true,
+  enableBroadcasterStyle: true,
+  enableBitsStyles: true,
+  enableShimmer: true,
   eventCardTemplate: 'compact',
   heroEvents: true,
   eventLabelMode: 'iconText',
@@ -274,7 +251,6 @@ const defaults = {
   eventLabelRadius: 6,
   eventDurationMultiplier: 1.5,
 
-  // Power-user / diagnostics
   showDiagnostics: false,
   configVersion: 3,
 } satisfies EnumFields & Record<string, Primitive>;

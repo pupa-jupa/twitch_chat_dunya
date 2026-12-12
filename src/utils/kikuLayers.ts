@@ -2,7 +2,6 @@ export type KikuLayerId = 'roleMarker' | 'paw' | 'nameplate' | 'body' | 'chat' |
 export type KikuLayerScope = 'card' | 'scene';
 export type KikuLayerMove = 'up' | 'down' | 'front' | 'back';
 
-/** Metadata and serialized order both run from the foreground to the background. */
 export const KIKU_CARD_LAYERS = [
   { id: 'roleMarker', label: 'Значок роли' },
   { id: 'paw', label: 'Лапка' },

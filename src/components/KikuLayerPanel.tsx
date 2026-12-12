@@ -17,14 +17,12 @@ interface Props {
   onEditingChange?: (enabled: boolean) => void;
 }
 
-/** The visible list follows the conventional foreground-first layer stack. */
 export function KikuLayerPanel({ scope, config, selectedTarget, editing, onUpdate, onSelectTarget, onEditingChange }: Props) {
   const [announcement, setAnnouncement] = useState('');
   const field = KIKU_LAYER_FIELDS[scope];
   const order = getKikuLayerOrder(scope, config[field]);
   const metadata = scope === 'card' ? KIKU_CARD_LAYERS : KIKU_SCENE_LAYERS;
   const label = (id: KikuLayerId) => metadata.find(layer => layer.id === id)!.label;
-  // The flower is independently positioned inside the atomic message layer.
   const selectedLayer = selectedTarget === 'flower' ? 'body' : selectedTarget;
   const selectedIndex = order.indexOf(selectedLayer);
   const title = scope === 'card' ? 'Слои карточки' : 'Слои сцены';

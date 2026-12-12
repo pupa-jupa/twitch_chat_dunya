@@ -5,8 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TwitchChatOptions, TwitchSocket } from '../utils/twitchChatClient';
 import { useTwitchChat } from './useTwitchChat';
 
-// Only the network boundary is replaced: effects, IRC parsing, retries and
-// snapshots all run through the real hook and client.
 class ControlledSocket implements TwitchSocket {
   static instances: ControlledSocket[] = [];
   readyState = 0;
@@ -115,8 +113,6 @@ describe('useTwitchChat React session lifecycle', () => {
     await render({ channel: 'test', onMessage: message => delivered.push(message.id) }, true);
     const sockets = ControlledSocket.instances;
     expect(sockets.filter(socket => socket.readyState !== 3)).toHaveLength(1);
-    // React development replay has disposed its first session before setting up
-    // the replacement. Both sessions must not stay subscribed to the room.
     expect(sockets.length).toBeGreaterThan(1);
     const socket = sockets[sockets.length - 1];
     await join(socket);

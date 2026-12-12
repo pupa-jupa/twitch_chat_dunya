@@ -207,9 +207,7 @@ describe('whiteGlow shadow and kawaii SMS mechanics', () => {
       messageShadow: 'deep',
     });
     const style = resolveMessageStyle(config, baseMessage);
-    // Primary shadow must be dark
     expect(style.bubbleStyle.boxShadow).toContain('rgba(0,0,0,0.34)');
-    // whiteGlow-style OUTER glow must NOT appear in deep mode
     expect(style.bubbleStyle.boxShadow).not.toContain('rgba(255,255,255,0.70)');
   });
 

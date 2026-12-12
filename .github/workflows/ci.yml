@@ -13,19 +13,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
       - name: Install locked dependencies
         run: npm ci
+      - name: Check source comments
+        env:
+          COMMENT_BASE_REF: ${{ github.event.pull_request.base.sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before) || format('origin/{0}', github.event.repository.default_branch) }}
+        run: |
+          if ! git cat-file -e "$COMMENT_BASE_REF^{commit}"; then
+            git fetch --no-tags origin "$COMMENT_BASE_REF"
+          fi
+          npm run lint:comments -- --base "$COMMENT_BASE_REF"
       - name: Check TypeScript
         run: npm run typecheck
       - name: Check configuration reference
         run: npm run docs:config -- --check
       - name: Run tests
         run: npm test
-      # TypeScript has already passed above; avoid repeating it in npm run build.
+      - name: Test comment lint
+        run: npm run test:comments
       - name: Build standalone HTML
         run: npm exec vite -- build
       - name: Check standalone HTML

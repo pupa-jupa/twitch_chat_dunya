@@ -4,7 +4,10 @@ output/
 tmp/
 .tools/
 .playwright-cli/
-.agents/
+/.agents/*
+!/.agents/skills/
+/.agents/skills/*
+!/.agents/skills/delete-comment/
 playwright-report/
 test-results/
 coverage/
@@ -15,6 +18,5 @@ coverage/
 !.env.example
 .DS_Store
 Thumbs.db
-# Local scratch files from earlier UI automation.
 /([{]display
 /([{]value

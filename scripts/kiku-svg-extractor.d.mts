@@ -1,4 +1,3 @@
-/** References to Illustrator clip-path and mask definitions. */
 export interface SvgReferences {
   clipIds?: readonly string[];
   maskIds?: readonly string[];

@@ -102,7 +102,6 @@ function normalizeRecord(input: unknown, base: OverlayConfig): OverlayConfig {
   return output;
 }
 
-/** Shared boundary for URL, JSON import, and browser storage. Unknown keys are discarded. */
 export function normalizeOverlayConfig(input: unknown, base: OverlayConfig = DEFAULT_CONFIG): OverlayConfig {
   return normalizeRecord(input, normalizeRecord(base, DEFAULT_CONFIG));
 }

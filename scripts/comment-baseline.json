@@ -1,0 +1,324 @@
+{
+  "comments": [
+    {
+      "path": "scripts/generate-config-reference.mjs",
+      "text": "// Keep tilt next to text effects in the reference, without changing the stable URL/JSON key order."
+    },
+    {
+      "path": "src/App.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/AssetFileInput.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/ChatDecorationDrag.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/ChatMessageEmotes.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/ChatMessageEvents.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/ChatMessageLayoutContent.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/ChatMessageLifecycle.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/ChatOverlay.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/ChatRoleIntensity.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/ConfiguratorBehaviorAdvanced.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/ConfiguratorControlEdges.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/ConfiguratorControls.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/ConfiguratorControls.tsx",
+      "text": "/** Editor actions own validated values immediately; other consumers keep the frame-coalesced contract. */"
+    },
+    {
+      "path": "src/components/ConfiguratorControls.tsx",
+      "text": "// Input already submitted every valid value. Never replay an old draft over a newer import."
+    },
+    {
+      "path": "src/components/ConfiguratorControls.tsx",
+      "text": "// Validate locally, never fetch a remote image to validate it."
+    },
+    {
+      "path": "src/components/ConfiguratorDiagnosticsKeyboard.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/ConfiguratorKikuIntegration.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/ConfiguratorPreviewStart.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/ConfiguratorQuickSettings.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/ConfiguratorRemainingLayout.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/ConfiguratorRemainingStyle.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/ConfiguratorStyleAssets.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/ConfiguratorStyleAssets.test.tsx",
+      "text": "// This suite controls stale read delivery. Native decode success/failure has a separate browser oracle."
+    },
+    {
+      "path": "src/components/ConfiguratorTransferEdges.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/ConfiguratorV2.tsx",
+      "text": "// Focusing before showModal() cannot select a field in a closed dialog."
+    },
+    {
+      "path": "src/components/ConfiguratorV2.tsx",
+      "text": "/** Read the editor workspace without retaining the potentially large parsed query. */"
+    },
+    {
+      "path": "src/components/ConfiguratorV2.tsx",
+      "text": "// Textareas normalize CRLF. The downloaded source keeps the original line endings."
+    },
+    {
+      "path": "src/components/ConfiguratorWorkflows.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/KikuBodyLayout.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/KikuEditHandle.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/KikuLayerPanel.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/KikuLayersRendering.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/KikuSettingsPanel.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/KikuWorkspaceInteraction.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/MessageMetaControls.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/MessageMetaRendering.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/boundConfigFields.tsx",
+      "text": "/** Plain JSX factories: no extra component, DOM node, local state or generated ID. */"
+    },
+    {
+      "path": "src/components/commonSelectChoices.ts",
+      "text": "/** Shared only when option order, values and visible labels are identical across panels. */"
+    },
+    {
+      "path": "src/components/editorEnumMenus.ts",
+      "text": "/** Created once for the editor; the standalone overlay only consumes legal config values. */"
+    },
+    {
+      "path": "src/components/presetPickers.tsx",
+      "text": "/** One owner for the field, ordered visible choices and the operation behind each choice. */"
+    },
+    {
+      "path": "src/components/useObsLinkView.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/components/useObsLinkView.ts",
+      "text": "// An edit to one existing finite number cannot add, remove or reorder other search parameters."
+    },
+    {
+      "path": "src/components/useObsLinkView.ts",
+      "text": "/** The edit store owns config. This native read-only view owns no separate serialized megabyte string. */"
+    },
+    {
+      "path": "src/components/useObsLinkView.ts",
+      "text": "// .value assignment also collapses the old selection at the end."
+    },
+    {
+      "path": "src/hooks/useMessageFlowMotion.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/hooks/useTwitchChat.test.tsx",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/index.css",
+      "text": "/* Large inline images make shaping a full URL every drag frame expensive.\n   The native textbox still owns its complete value, focus and selection. */"
+    },
+    {
+      "path": "src/types/chat.ts",
+      "text": "/** IRC provenance only. Local display timestamps must never order moderator actions. */"
+    },
+    {
+      "path": "src/types/chat.ts",
+      "text": "// Preserve mutable, widened primitives for callers; only enum fields take a fixed union."
+    },
+    {
+      "path": "src/types/configEnums.ts",
+      "text": "/** Ordered wire values; the optional second string is the editor's default label, not another value. */"
+    },
+    {
+      "path": "src/types/configEnums.ts",
+      "text": "/** Exact historical tuple type and insertion order remain public for the validator and documents. */"
+    },
+    {
+      "path": "src/types/presetFields.ts",
+      "text": "// Each small named group is one unit of the preset vocabulary; missing groups remain absent."
+    },
+    {
+      "path": "src/utils/animationPerformance.test.ts",
+      "text": "// Three finite iterations; the accessibility opt-out must be able to win."
+    },
+    {
+      "path": "src/utils/chatTimestamp.ts",
+      "text": "// The formatter deliberately has no cached machine time zone. Date reads the"
+    },
+    {
+      "path": "src/utils/chatTimestamp.ts",
+      "text": "// current zone each time; a fixed UTC reference formats that local clock."
+    },
+    {
+      "path": "src/utils/configCompatibility.test.ts",
+      "text": "// Golden result from RC19. A removed optional field differs from one reset to its default."
+    },
+    {
+      "path": "src/utils/configuratorEditStore.test.ts",
+      "text": "// Compare the entire normalized transition, not only the projected fields."
+    },
+    {
+      "path": "src/utils/configuratorEditStore.ts",
+      "text": "/** The reducer runs in input order. A frame publishes a snapshot, never a delayed write. */"
+    },
+    {
+      "path": "src/utils/configuratorPersistence.ts",
+      "text": "// undefined is an explicit URL import"
+    },
+    {
+      "path": "src/utils/configuratorPersistence.ts",
+      "text": "// Retain the exact source for manual recovery, not just normalized defaults."
+    },
+    {
+      "path": "src/utils/configuratorPersistence.ts",
+      "text": "// An unreadable workspace is not permission to overwrite a nonempty one."
+    },
+    {
+      "path": "src/utils/configuratorPersistence.ts",
+      "text": "/** Preserve the entire observed envelope, including Kiku's return snapshot. This is not a cross-tab transaction. */"
+    },
+    {
+      "path": "src/utils/configuratorPersistence.ts",
+      "text": "// A default or edited draft does not own the damaged source."
+    },
+    {
+      "path": "src/utils/configuratorPersistence.ts",
+      "text": "// An idle editor does not claim the other tab's version."
+    },
+    {
+      "path": "src/utils/kikuPreset.ts",
+      "text": "// Theme defaults are applied on entry. These remain editable afterwards; all"
+    },
+    {
+      "path": "src/utils/kikuPreset.ts",
+      "text": "// other preset fields are fixed by the Kiku artwork and renderer."
+    },
+    {
+      "path": "src/utils/localEntry.test.ts",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/utils/messageAnimation.test.ts",
+      "text": "// @vitest-environment jsdom"
+    },
+    {
+      "path": "src/utils/overlayUrl.ts",
+      "text": "// Chromium's GURL IPC serialization rejects URLs longer than 2 Mi characters."
+    },
+    {
+      "path": "src/utils/overlayUrl.ts",
+      "text": "// Check the serialized href (including percent-encoding), not the raw asset or JSON size."
+    },
+    {
+      "path": "src/utils/twitchChatClient.test.ts",
+      "text": "// IDs 2002..4001 remain; refreshing the oldest protects it past the next eviction."
+    },
+    {
+      "path": "src/utils/twitchChatClient.test.ts",
+      "text": "// Include a tie: clear at T wins because IRC supplies no sub-millisecond sequence."
+    },
+    {
+      "path": "src/utils/twitchChatClient.ts",
+      "text": "// Only advance on overflow: every yielded ID is deleted before the next call."
+    },
+    {
+      "path": "src/utils/twitchChatClient.ts",
+      "text": "// A deletion may refresh the same ID many times without any overflow."
+    },
+    {
+      "path": "src/utils/twitchIrc.ts",
+      "text": "/** Only a positive, integer, decimal UNIX millisecond tag can order server events. */"
+    },
+    {
+      "path": "src/utils/twitchModeration.ts",
+      "text": "/** Per subscription, not per socket: IRC delivery has no ordering guarantee. */"
+    },
+    {
+      "path": "src/utils/twitchModeration.ts",
+      "text": "// An ID-qualified clear may match a future untagged row by login only."
+    },
+    {
+      "path": "src/utils/twitchModeration.ts",
+      "text": "// It must not remove a different, positively identified user of that login."
+    },
+    {
+      "path": "src/vite-env.d.ts",
+      "text": "/// <reference types=\"vite/client\" />"
+    }
+  ]
+}

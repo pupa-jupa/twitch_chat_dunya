@@ -24,9 +24,11 @@ npm ci
 | `npm run typecheck` | Запускает `tsc --noEmit` для исходников, тестов и Vite config |
 | `npm test` | Запускает весь набор Vitest один раз |
 | `npm run test:coverage` | Запускает тесты с V8 coverage; сохраняет HTML и JSON summary в `coverage/` |
+| `npm run lint:comments` | Проверяет комментарии и изменения списка исключений. Порядок удаления описан в [`/delete-comment`](../.agents/skills/delete-comment/SKILL.md). |
+| `npm run test:comments` | Проверяет распознавание комментариев и поведение CLI при изменении списка исключений |
 | `npm run build` | Проверяет TypeScript, собирает standalone HTML и проверяет его самодостаточность |
 | `npm run check:build` | Проверяет, что `dist` содержит только `index.html` со встроенными JS/CSS и без локальных внешних ресурсов |
-| `npm run check` | Запускает тесты, затем build с проверкой TypeScript |
+| `npm run check` | Проверяет комментарии, запускает тесты и build с проверкой TypeScript |
 | `npm run preview -- --host 127.0.0.1` | Обслуживает готовую production-сборку по HTTP |
 | `npm run generate:kiku-assets` | Перегенерирует три SVG карточек: base, paws и flowers из Kiku source SVG |
 | `npm run docs:config` | Обновляет справочник конфигурации из TypeScript schema/defaults |
@@ -55,6 +57,8 @@ npm run check
 Ожидаемый артефакт — `dist/index.html`, пригодный для переноса в постоянную папку и открытия через `file:///` или HTTP. Размер зависит от кода и ассетов; следующая сборка заменяет результат. Правила пересборки и обновления производных SVG: [сборка и ассеты](../CODING_STANDARDS.md#сборка-и-ассеты).
 
 `scripts/check-build.mjs` проверяет готовый каталог: один HTML, контейнер приложения и встроенный модуль, отсутствие внешних script/stylesheet/modulepreload и оставшихся ES-импортов. `es-module-lexer` разбирает JavaScript без выполнения; CSS-проверка учитывает `url(...)`, строковый `@import` и атрибуты `style`. Эта проверка входит в `npm run build` и CI; она не заменяет запуск в браузере и не проверяет доступность Twitch, CDN или Google Fonts.
+
+Выбор проверки готового артефакта описан в [ADR 0007](adr/0007-validate-standalone-html.md).
 
 Самодостаточность файла относится к локальному коду и встроенным ассетам. Живой чат требует Twitch WebSocket; эмоуты — Twitch CDN. Приложение запрашивает стили нужных семейств Google Fonts после запуска, а пользовательские URL ассетов могут обращаться к внешним серверам. Comfortaa 700 встроен локально. Критерии проверки сетевых ограничений и fallback шрифтов: [проверка](../CODING_STANDARDS.md#проверка).
 
@@ -116,7 +120,7 @@ Declarations для ESM build utility находятся в `scripts/kiku-svg-ex
 
 ## CI
 
-Workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) запускается на push, pull request и вручную. На Ubuntu и Node 22 он выполняет checkout, npm cache, `npm ci`, typecheck, проверку config reference, тесты, Vite build и upload `dist/index.html` как artifact `twitch-chat-overlay`.
+Workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) запускается на push, pull request и вручную. На Ubuntu и Node 22 он выполняет checkout, npm cache, `npm ci`, проверку комментариев относительно базовой ревизии, typecheck, проверку справочника конфигурации, тесты Vitest и CLI проверки комментариев, сборку Vite и загрузку `dist/index.html` как артефакта `twitch-chat-overlay`.
 
 В CI Vite вызывается через `npm exec vite -- build` после отдельного typecheck, чтобы не проверять TypeScript второй раз. Локальная команда `npm run build` включает typecheck. Отсутствующий HTML делает upload ошибкой. Workflow сохраняет downloadable artifact, но не разворачивает сайт и не выполняет OBS/browser QA.
 

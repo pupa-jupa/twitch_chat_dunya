@@ -107,7 +107,6 @@ describe('color draft boundaries', () => {
     expect(value()).toBe('#112233');
     await frame();
     expect(value()).toBe(expected);
-    // Parent feedback must not replace the text being edited.
     expect(text.value).toBe(draft);
     await act(async () => text.blur());
     expect(text.value).toBe(expected);
@@ -207,7 +206,6 @@ describe('color draft boundaries', () => {
     await act(async () => root.render(<ColorConsumer />));
     const text = input('text');
     await act(async () => { text.focus(); change(text, '#abcdef'); change(text, '#ab'); });
-    // Programmatic replacement models an async import/reset arriving while focus stays in the editor.
     await act(async () => container.querySelector('button')!.click());
     expect(value()).toBe('rebeccapurple');
     expect(text.value).toBe('rebeccapurple');

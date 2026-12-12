@@ -25,7 +25,6 @@ describe('hero event attention styles', () => {
   const css = readFileSync('src/index.css', 'utf8');
 
   function computedHeroStyle(active: boolean): { padding: string; boxShadow: string } {
-    // Use the stylesheet's actual hero rules with a normal message baseline.
     const heroRules = [...css.matchAll(/[^{}]*\.event-card-hero[^{}]*\{[^{}]*\}/gu)].map(match => match[0]).join('\n');
     const sheet = document.createElement('style');
     sheet.textContent = `.message { padding: 10px; box-shadow: none; }${heroRules}`;

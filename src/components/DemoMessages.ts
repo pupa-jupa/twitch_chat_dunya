@@ -1,6 +1,5 @@
 import { ChatMessage, SystemEventType } from '../types/chat';
 
-// Real Twitch emote IDs for popular global emotes
 const TWITCH_EMOTE_MAP: Record<string, string> = {
   'PogChamp':    '305954156',
   'LUL':         '425618',
@@ -23,7 +22,6 @@ const TWITCH_EMOTE_MAP: Record<string, string> = {
   'VoHiYo':      '81274',
 };
 
-/** Scans text for known emote names using Twitch's Unicode code point positions. */
 export function parseDemoEmotes(text: string): ChatMessage['emotes'] {
   const emotes: Map<string, { id: string; positions: Array<{ start: number; end: number }> }> = new Map();
 
@@ -32,7 +30,6 @@ export function parseDemoEmotes(text: string): ChatMessage['emotes'] {
     while (true) {
       const idx = text.indexOf(name, searchFrom);
       if (idx === -1) break;
-      // Ensure word boundary: prev char must not be alphanumeric
       const prevOk = idx === 0 || !/\w/.test(text[idx - 1]);
       const nextOk = idx + name.length >= text.length || !/\w/.test(text[idx + name.length]);
       if (prevOk && nextOk) {
@@ -58,7 +55,6 @@ export function applyDemoMessageOverrides(
   return { ...base, ...overrides, message, emotes };
 }
 
-/** Helper to build a demo message with auto-parsed emotes */
 function make(
   id: string,
   username: string,
@@ -87,54 +83,44 @@ function make(
   };
 }
 
-// ─── Seed messages shown at rest in static demo ──────────────────────────────────────
 export const DEMO_MESSAGES: ChatMessage[] = [
-  // Новая подписка Tier 1
   make('demo_1', 'streamer_fan_2025', 'StreamerFan2025', '#FF4500',
     'Привет всем! Отличный стрим сегодня PogChamp',
     [{ type: 'subscriber', version: '1' }],
     { isSubscriber: true, systemEvent: 'sub', subTier: 1 }, 120000),
 
-  // Сообщение модератора
   make('demo_2', 'chat_moderator', 'ChatModerator', '#00FF7F',
     'Gg! Это лучший момент за всю трансляцию LUL',
     [{ type: 'moderator', version: '1' }], { isMod: true }, 90000),
 
-  // Продление подписки Tier 2 на 6 месяцев
   make('demo_3', 'loyal_sub', 'LoyalSub', '#9146FF',
     'Не могу не поддержать! Kreygasm',
     [{ type: 'subscriber', version: '6' }],
     { isSubscriber: true, systemEvent: 'resub', subTier: 2, subMonths: 6 }, 70000),
 
-  // Обычный зритель
   make('demo_4', 'cool_chatter', 'CoolChatter', '#1E90FF',
     'Смотрю уже 3 часа ResidentSleeper KEKW',
     [], {}, 55000),
 
-  // Сообщение стримера
   make('demo_5', 'the_broadcaster', 'TheBroadcaster', '#FFD700',
     'Спасибо за вашу поддержку, дорогой чат! HeyGuys',
     [{ type: 'broadcaster', version: '1' }], { isBroadcaster: true }, 40000),
 
-  // Массовый подарок сабов (10 штук — запускает легендарный стиль)
   make('demo_6', 'big_gifter', 'BigGifter', '#FF69B4',
     'Подарил 10 подписок чату! PogChamp',
     [{ type: 'sub-gifter', version: '10' }],
     { isSubscriber: true, systemEvent: 'massgift', giftCount: 10 }, 25000),
 
-  // Bits донат (Gold tier: 1000 bits)
   make('demo_7', 'bits_donor', 'BitsDonor', '#FFB900',
     'Спасибо за стрим, продолжай в том же духе!',
     [],
     { systemEvent: 'bits', bitsAmount: 1000 }, 10000),
 
-  // /me сообщение
   make('demo_8', 'action_user', 'ActionUser', '#5F9EA0',
     'наблюдает за стримом с огромным удовольствием VoHiYo',
     [], { isAction: true }, 5000),
 ];
 
-// ─── Large message pool for the live simulation engine ───────────────────────
 interface SimMessage {
   username: string;
   displayName: string;
@@ -184,7 +170,6 @@ export function getRandomDemoMessage(): ChatMessage {
   };
 }
 
-// ─── Special event factory for Configurator quick-inject buttons ────────────────────────
 let specialCounter = 0;
 
 export function makeSpecialEvent(type: SystemEventType): ChatMessage {

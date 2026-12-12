@@ -4,7 +4,6 @@ export interface MessageMetaControlsProps {
   config: OverlayConfig;
   onUpdate: (key: keyof OverlayConfig, value: OverlayConfig[keyof OverlayConfig]) => void;
 }
-/** Shared controls for all renderers; the owning panel supplies its section. */
 export function EventLabelControls(props: MessageMetaControlsProps) {
   const { rangeField, colorField } = bindConfigFields(props.config, props.onUpdate);
   const isKiku = props.config.theme === 'kiku';
