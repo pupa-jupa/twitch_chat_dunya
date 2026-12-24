@@ -1,40 +1,28 @@
 import { useObsLinkView } from './useObsLinkView';
-import { editorMenus } from './editorEnumMenus';
-import { bindConfigFields } from './boundConfigFields';
-import { presetPickers, THEME_OPTIONS } from './presetPickers';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useSyncExternalStore, useRef, useState, type SetStateAction } from 'react';
 import { ChatMessage, DEFAULT_CONFIG, MAX_MESSAGES, OverlayConfig } from '../types/chat';
 import { ChatOverlay } from './ChatOverlay';
-import { DEMO_MESSAGES, getRandomDemoMessage, makePreviewMessage, makeSpecialEvent } from './DemoMessages';
+import { passesChatFilters } from '../utils/twitchChatClient';
+import { DEMO_MESSAGES, getRandomDemoMessage, makeCatDemo } from './DemoMessages';
 import { useTwitchChat } from '../hooks/useTwitchChat';
 import { useChatFonts } from '../hooks/useChatFonts';
-import { usePreviewAssetUrls, type PreviewAssetUrlKey } from '../hooks/usePreviewAssetUrls';
-import {
-  BUBBLE_SKIN_OPTIONS,
-  CHAT_FRAME_DECORATION_OPTIONS,
-  MESSAGE_DECORATION_OPTIONS,
-} from '../utils/chatSkinAssets';
-import {
-  getDefaultConfiguratorTab,
-  getVisibleConfiguratorTabs,
-  STARTER_RECIPES,
-  type ConfiguratorTabId,
-  type ConfiguratorThemeTransition,
-  type StarterRecipeId,
-} from '../utils/configuratorModel';
+import { usePreviewAssetUrls } from '../hooks/usePreviewAssetUrls';
+import { acceptsEditorFields, designFromInput, designOf, type Design, type EditorState } from '../utils/configuratorModel';
+import { ConfiguratorRangeContext, InspectorBody, RowToggle } from './ConfiguratorControls';
+import { CatSettingsPanel } from './CatSettingsPanel';
+import { DesignPicker, Icon, PagePicker, type Page } from './StudioArt';
+import { PreviewTools, DemoControls, StudioMenu, type PreviewBg, type PreviewMode } from './PreviewTools';
+import './studio.css';
 import { buildConfigDiagnostics } from '../utils/overlayConfigTools';
 import { applyKikuSceneMode, resolveEffectiveOverlayConfig } from '../utils/kikuPreset';
 import { KikuStage } from './KikuStage';
 import { createConfiguratorEditStore } from '../utils/configuratorEditStore';
-import { ConfiguratorRangeContext, Section, Field, InputText, AssetUrlInput, ButtonGrid, AssetFileInput, OffsetReset } from './ConfiguratorControls';
 import { KikuSettingsPanel } from './KikuSettingsPanel';
-import { QuickSettingsPanel } from './QuickSettingsPanel';
-import { EventLabelControls, RepeatBadgeControls, TimestampControls } from './MessageMetaControls';
 export { KikuSettingsPanel as KikuSettings } from './KikuSettingsPanel';
 import { getKikuTargetAvailability, type KikuCompositionEditor, type KikuEditTarget } from '../utils/kikuComposition';
 import { buildOverlayUrl, exceedsOverlayNavigationLimit } from '../utils/overlayUrl';
 import { getBrowserStorage, readConfiguratorStartup, createWorkspaceSaver, startConfiguratorAutosave, tryCopyText, type WorkspaceSaveStatus } from '../utils/configuratorPersistence';
-import { parseConfigFromSearch } from './OverlayPage';
+import { readConfigFields } from './OverlayPage';
 import { normalizeAssetUrl, normalizeConfigText } from '../utils/normalizeOverlayConfig';
 
 interface Props {
@@ -42,23 +30,16 @@ interface Props {
   onLaunchOverlay: (config: OverlayConfig, href: string) => void;
 }
 
-type PreviewBg = 'checker' | 'dark' | 'bright' | 'chroma' | 'game' | 'noise';
 const EMPTY_PREVIEW_MESSAGES: ChatMessage[] = [];
 
-export const CONFIGURATOR_THEME_OPTIONS = THEME_OPTIONS;
+function historyOptions({ maxMessages, hideBots, hideCommands }: OverlayConfig) {
+  return { maxMessages, hideBots, hideCommands };
+}
 
-const PREVIEW_BG_STYLES: Record<PreviewBg, React.CSSProperties> = {
-  checker: {},
-  dark: { background: '#0d0d12' },
-  bright: { background: 'linear-gradient(145deg,#f8fafc 0%,#c7d2fe 45%,#fef3c7 100%)' },
-  chroma: { background: '#00b140' },
-  game: { background: 'linear-gradient(160deg,#0b1022 0%,#26113a 38%,#0f2d38 72%,#090b14 100%)' },
-  noise: {
-    backgroundColor: '#334155',
-    backgroundImage: 'radial-gradient(circle at 20% 30%, rgba(255,255,255,0.35) 0 1px, transparent 1px), radial-gradient(circle at 70% 60%, rgba(255,255,255,0.25) 0 1px, transparent 1px)',
-    backgroundSize: '9px 9px, 14px 14px',
-  },
-};
+function channelLogin(text: string) {
+  const url = /^(?:https?:\/\/)?(?:(?:www|m)\.)?twitch\.tv\/([a-z0-9_]+)(?:[/?#]|$)/iu.exec(text.trim());
+  return (url?.[1] ?? text).toLowerCase().replace(/[^a-z0-9_]/gu, '').slice(0, 25);
+}
 
 function usePreviewScale(containerRef: React.RefObject<HTMLDivElement | null>, width: number, height: number) {
   const [scale, setScale] = useState(1);
@@ -107,7 +88,7 @@ function ConfiguratorDialog({ title, onClose, children }: { title: string; onClo
       aria-labelledby={titleId}
       onCancel={onClose}
       onClick={event => { if (event.target === event.currentTarget) onClose(); }}
-      className="m-auto max-h-[88vh] w-[calc(100%_-_2rem)] max-w-2xl overflow-y-auto rounded-lg border border-white/15 bg-slate-950 p-5 text-white backdrop:bg-black/80"
+      className="studio-dialog m-auto max-h-[88vh] w-[calc(100%_-_2rem)] max-w-2xl overflow-y-auto rounded-lg border border-white/15 bg-slate-950 p-5 text-white backdrop:bg-black/80"
     >
       <div onClick={event => event.stopPropagation()}>
         <div className="mb-4 flex items-center justify-between gap-3">
@@ -120,44 +101,27 @@ function ConfiguratorDialog({ title, onClose, children }: { title: string; onClo
   );
 }
 
-function PreviewMessageInput({ visible, onSubmit }: { visible: boolean; onSubmit: (text: string) => void }) {
-  const [draft, setDraft] = useState('');
-  if (!visible) return null;
-
-  const text = draft.trim();
-  const submit = () => {
-    if (!text) return;
-    onSubmit(text);
-    setDraft('');
-  };
-  return (
-    <div className="flex shrink-0 gap-2 border-t border-white/[0.06] bg-black/20 px-3 py-2">
-      <input
-        type="text"
-        aria-label="Тестовое сообщение"
-        value={draft}
-        onChange={event => setDraft(event.target.value)}
-        onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) submit(); }}
-        placeholder="Тест-сообщение..."
-        className="min-w-0 flex-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-2 text-xs text-white outline-none placeholder-white/22 focus:border-violet-400"
-      />
-      <button
-        type="button"
-        onClick={submit}
-        disabled={!text}
-        className="rounded-md bg-violet-600 px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-35"
-      >
-        Enter
-      </button>
-    </div>
-  );
-}
-
 /** Read the editor workspace without retaining the potentially large parsed query. */
 export function readEditorStartup(params = new URLSearchParams(window.location.search)): ReturnType<typeof readConfiguratorStartup> {
-  const imported = Object.keys(DEFAULT_CONFIG).some(key => params.has(key)) ? parseConfigFromSearch(params) : undefined;
-  return readConfiguratorStartup(getBrowserStorage(window), imported);
+  const fields = readConfigFields(params);
+  return readConfiguratorStartup(getBrowserStorage(window), Object.keys(fields).length ? fields : undefined);
 }
+
+function removeEditorFields() {
+  try {
+    const url = new URL(window.location.href);
+    const keep = new URLSearchParams();
+    for (const [key, value] of url.searchParams) {
+      if (!Object.prototype.hasOwnProperty.call(DEFAULT_CONFIG, key)) keep.append(key, value);
+    }
+    url.search = keep.toString();
+    if (url.href !== window.location.href) history.replaceState(history.state, '', url);
+    return true;
+  } catch { return false; }
+}
+
+type Desk = { page: Page; bg: PreviewBg; zoom: number; running: boolean; messages: ChatMessage[] };
+const desk = (messages: ChatMessage[]): Desk => ({ page: 'appearance', bg: 'game', zoom: 100, running: true, messages });
 
 export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
   const [startup] = useState(() => initialWorkspace ?? readEditorStartup());
@@ -166,32 +130,47 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
   const configState = useSyncExternalStore(edits.subscribe, edits.getSnapshot, edits.getSnapshot);
   const rangeContext = useMemo(() => ({ edits, snapshot: configState }), [edits, configState]);
   const { config } = configState;
-  const effectiveConfig = useMemo(() => resolveEffectiveOverlayConfig(config), [config]);
-  const { maxMessages } = effectiveConfig;
-  const [activeTab, setActiveTab] = useState<ConfiguratorTabId>(getDefaultConfiguratorTab().id);
-  const [activeRecipe, setActiveRecipe] = useState<StarterRecipeId | null>(null);
-  const [previewMode, setPreviewMode] = useState<'live' | 'demo'>('demo');
+  const design = designOf(config);
+  const isKiku = design === 'kiku';
+  const cats = isKiku ? configState.other : config;
+  const kiku = isKiku ? config : configState.other;
+  const effectiveKiku = useMemo(() => resolveEffectiveOverlayConfig(kiku), [kiku]);
+  const effectiveConfig = isKiku ? effectiveKiku : cats;
+  const [desks, setDesks] = useState(() => ({ cats: desk(makeCatDemo()), kiku: desk(DEMO_MESSAGES) }));
+  const { page, bg, zoom: requestedZoom, running, messages } = desks[design];
+  const room = isKiku && config.kikuSceneMode === 'room';
+  const zoom = Math.min(requestedZoom, room ? 500 : 200);
+  const changeView = (patch: Partial<Desk>) => setDesks(prev => ({ ...prev, [design]: { ...prev[design], ...patch } }));
+  const [previewMode, setPreviewMode] = useState<PreviewMode>('demo');
   const [liveChannel, setLiveChannel] = useState('');
-  const [previewBg, setPreviewBg] = useState<PreviewBg>('checker');
-  const [previewZoom, setPreviewZoom] = useState(100);
-  const [demoState, setDemoState] = useState<'running' | 'paused' | 'editing'>('running');
-  const simRunning = demoState === 'running';
+  const [needChannel, setNeedChannel] = useState(false);
+  const channelInput = useRef<HTMLInputElement>(null);
+  const channelError = needChannel && !config.channel;
+  const [editing, setEditing] = useState(false);
+  const kikuEditing = isKiku && editing;
+  const simRunning = running && !kikuEditing;
   const [kikuDragging, setKikuDragging] = useState(false);
   const [kikuEditTarget, setKikuEditTarget] = useState<KikuEditTarget>('chat');
-  const [demoMessages, setDemoMessages] = useState<ChatMessage[]>(DEMO_MESSAGES);
   const appendDemo = useCallback((message: ChatMessage) => {
-    setDemoMessages(prev => [...prev, message].slice(-MAX_MESSAGES));
-  }, []);
-  const [copied, setCopied] = useState(false);
-  const [copyNotice, setCopyNotice] = useState('');
-  const [showReadme, setShowReadme] = useState(false);
+    setDesks(prev => {
+      const current = prev[design];
+      return { ...prev, [design]: { ...current, messages: [...current.messages, message].slice(-MAX_MESSAGES) } };
+    });
+  }, [design]);
+  const [dialog, changeDialog] = useState<'help' | 'reset' | 'diagnostics' | null>(null);
+  const setDialog = (next: typeof dialog) => { transferVersion.current += 1; changeDialog(next); };
+  const [feedback, setFeedback] = useState<{ title: string; state: EditorState } | null>(null);
+  const copyNotice = feedback?.state === configState ? `${feedback.title} скопирован.` : '';
+  const copied = Boolean(copyNotice) && feedback?.title === 'URL для OBS';
   const [saveStatus, setSaveStatus] = useState<WorkspaceSaveStatus>(startup.malformed ? 'damaged' : 'saved');
   const recoveryRaw = saveStatus.startsWith('damaged') ? startup.storedValue : undefined;
   const [workspaceSaver] = useState(() => createWorkspaceSaver(startup));
+  const pendingLink = useRef(Boolean(startup.imported));
+  const [invalidLink, setInvalidLink] = useState(Boolean(startup.skippedImport));
   const [transfer, setTransfer] = useState<{ kind: 'copy' | 'import'; title: string } | { kind: 'long-url'; title: string; href: string } | null>(null);
   const [transferText, setTransferText] = useState('');
   const [transferError, setTransferError] = useState('');
-  const importReadVersionRef = useRef(0);
+  const transferVersion = useRef(0);
   const [documentVisible, setDocumentVisible] = useState(
     () => typeof document === 'undefined' || document.visibilityState === 'visible',
   );
@@ -200,12 +179,12 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
   const autosaveRef = useRef<ReturnType<typeof startConfiguratorAutosave>>(null);
 
   const setConfig = useCallback((update: SetStateAction<OverlayConfig>) => {
-    setActiveRecipe(null);
-    dispatchConfig({ type: 'update', update });
-  }, []);
+    if (designOf(edits.current().config) === design) dispatchConfig({ type: 'update', update });
+  }, [design, edits, dispatchConfig]);
 
-  const saveWorkspace = useCallback((state: ConfiguratorThemeTransition, replace = false) => {
+  const saveWorkspace = useCallback((state: EditorState, replace = false) => {
     const status = workspaceSaver(getBrowserStorage(window), state, replace);
+    if (status === 'saved' && pendingLink.current) pendingLink.current = !removeEditorFields();
     setSaveStatus(status);
     return status === 'saved';
   }, [workspaceSaver]);
@@ -229,13 +208,12 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
       : key === 'linkReplacement' ? normalizeConfigText(value) : value;
     if (normalized === null) return;
     setConfig(prev => Object.is(prev[key], normalized) ? prev : { ...prev, [key]: normalized });
-  }, []);
+  }, [setConfig]);
 
-  const { rangeField, colorField, selectField, toggleField, loginField } = bindConfigFields(config, update);
   const handlePreviewConfigUpdate = useCallback((patch: Partial<OverlayConfig>) => {
     const keys = Object.keys(patch) as Array<keyof OverlayConfig>;
     setConfig(prev => keys.some(key => !Object.is(prev[key], patch[key])) ? { ...prev, ...patch } : prev);
-  }, []);
+  }, [setConfig]);
 
   useEffect(() => {
     const onVisibilityChange = () => {
@@ -254,11 +232,11 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
         if (timer === undefined) return;
         appendDemo(getRandomDemoMessage());
         scheduleNext();
-      }, 1500 + Math.random() * 2500);
+      }, (isKiku ? 1500 : 5500) + Math.random() * 2500);
     };
     scheduleNext();
     return () => { clearTimeout(timer); timer = undefined; };
-  }, [appendDemo, documentVisible, previewMode, simRunning]);
+  }, [appendDemo, isKiku, documentVisible, previewMode, simRunning]);
 
   useEffect(() => {
     if (previewMode !== 'live' || liveChannel === config.channel) return;
@@ -272,38 +250,22 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
   }, [config.channel, liveChannel, previewMode]);
 
   const liveChannelReady = previewMode === 'live' && liveChannel === config.channel;
-  const { messages: liveMessages, status: liveStatus } = useTwitchChat({
+  const [liveArrivals] = useState(() => new WeakMap<ChatMessage, number>());
+  const markArrival = useCallback((message: ChatMessage) => { liveArrivals.set(message, Date.now()); }, [liveArrivals]);
+  const { messages: liveCats, secondaryMessages: liveKiku, status: liveStatus } = useTwitchChat({
     channel: liveChannelReady ? liveChannel : '',
-    maxMessages,
-    hideBots: config.hideBots,
-    hideCommands: config.hideCommands,
+    ...historyOptions(cats),
+    secondary: historyOptions(effectiveKiku),
+    onMessage: markArrival,
   });
+  const liveMessages = isKiku ? liveKiku ?? EMPTY_PREVIEW_MESSAGES : liveCats;
   const status = liveChannelReady ? liveStatus : config.channel ? 'connecting' : 'disconnected';
 
-  useChatFonts(effectiveConfig, true);
+  useChatFonts(effectiveConfig);
   const { previewWithAssets, delayAssetUrl, flushAssetUrl } = usePreviewAssetUrls(effectiveConfig);
-  const applyAssetUrl = (key: PreviewAssetUrlKey, value: string, deferPreview = false) => {
-    if (!deferPreview) flushAssetUrl(key);
-    else if (config[key] !== value) delayAssetUrl(key, config[key], value);
-    update(key, value);
-  };
-  const assetInputs = (key: PreviewAssetUrlKey, urlLabel: string, fileLabel: string) => <>
-    <Field label={urlLabel}>
-      <AssetUrlInput value={config[key]} onChange={(value, defer) => applyAssetUrl(key, value, defer)}
-        onCommit={() => flushAssetUrl(key)} placeholder="https://... или data:image/..." />
-    </Field>
-    <Field label={fileLabel}>
-      <AssetFileInput assetUrl={config[key]} onLoad={value => applyAssetUrl(key, value)} />
-    </Field>
-  </>;
-  const assetOffset = (kind: 'bubbleSkin' | 'messageDecoration' | 'chatFrameDecoration') => {
-    const x = `${kind}OffsetX` as const, y = `${kind}OffsetY` as const;
-    return <Field label="Offset"><OffsetReset x={config[x]} y={config[y]}
-      onReset={() => { update(x, 0); update(y, 0); }} /></Field>;
-  };
-  const isKiku = config.theme === 'kiku';
-  const kikuEditing = demoState === 'editing';
-  if (!isKiku && kikuEditing) setDemoState('paused');
+  useEffect(() => {
+    if (!isKiku) { setEditing(false); setKikuDragging(false); }
+  }, [isKiku]);
   if (!getKikuTargetAvailability(kikuEditTarget, effectiveConfig.kikuSceneMode)) setKikuEditTarget('chat');
   const kikuEditor = useMemo<KikuCompositionEditor>(() => ({
     enabled: isKiku && kikuEditing,
@@ -312,65 +274,55 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
     dragging: kikuDragging,
     onDragChange: setKikuDragging,
   }), [isKiku, kikuEditing, kikuEditTarget, kikuDragging]);
-  const previewConfig = useMemo(() => kikuEditor.enabled && previewWithAssets.hideAfter !== 0
+  const holdPreview = kikuEditor.enabled || (!isKiku && previewMode === 'demo' && !simRunning);
+  const previewConfig = useMemo(() => holdPreview && previewWithAssets.hideAfter !== 0
     ? { ...previewWithAssets, hideAfter: 0 }
-    : previewWithAssets, [previewWithAssets, kikuEditor.enabled]);
+    : previewWithAssets, [previewWithAssets, holdPreview]);
   const scale = usePreviewScale(previewContainerRef, effectiveConfig.previewCanvasWidth, effectiveConfig.previewCanvasHeight);
   const previewDisplay = getPreviewDisplayDimensions(
     effectiveConfig.previewCanvasWidth,
     effectiveConfig.previewCanvasHeight,
     scale,
-    previewZoom,
+    zoom,
   );
   const diagnostics = useMemo(() => buildConfigDiagnostics(effectiveConfig), [effectiveConfig]);
-  const allTabs = getVisibleConfiguratorTabs('full');
-  const focusedTabs = getVisibleConfiguratorTabs('focused').filter(tab => !tab.quickAccess);
-  const quickTabs = allTabs.filter(tab => tab.quickAccess);
-  const activeTabMeta = allTabs.find(tab => tab.id === activeTab) ?? getDefaultConfiguratorTab();
-  const activeSections = new Set(activeTabMeta.sectionIds);
-  const showStandardSection = (sectionId: string) => !isKiku && activeSections.has(sectionId);
-
-  const applyTheme = useCallback((theme: OverlayConfig['theme']) => {
-    setActiveRecipe(null);
-    dispatchConfig({ type: 'theme', theme });
-  }, []);
-
-  const applyStarterRecipe = useCallback((recipeId: StarterRecipeId) => {
-    setActiveRecipe(recipeId);
-    dispatchConfig({ type: 'recipe', recipeId });
-  }, []);
+  useLayoutEffect(() => {
+    const box = previewContainerRef.current;
+    if (!box) return;
+    box.scrollLeft = previewDisplay.width * (room ? .25 : .5) - box.clientWidth / 2;
+    box.scrollTop = (previewDisplay.height - box.clientHeight) / 2;
+  }, [previewDisplay.width, previewDisplay.height, room]);
 
   const sourceHref = window.location.href;
   const obsLink = useObsLinkView(sourceHref, effectiveConfig);
 
-  const showCopiedState = useCallback((title: string) => {
+  const showCopiedState = useCallback((title: string, state: EditorState) => {
     if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
-    setCopied(title === 'URL для OBS');
-    setCopyNotice(`${title} скопирован.`);
+    setFeedback({ title, state });
     copiedTimerRef.current = setTimeout(() => {
-      setCopied(false);
-      setCopyNotice('');
+      setFeedback(null);
       copiedTimerRef.current = null;
     }, 1800);
   }, []);
 
   useEffect(() => () => {
-    importReadVersionRef.current += 1;
+    transferVersion.current += 1;
     if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
   }, []);
 
   const copyText = useCallback(async (text: string, title: string) => {
-    const version = ++importReadVersionRef.current;
+    const version = ++transferVersion.current;
+    const state = edits.current();
     const copied = await tryCopyText(text, navigator);
-    if (version !== importReadVersionRef.current) return;
+    if (version !== transferVersion.current || edits.current() !== state) return;
     if (copied) {
-      showCopiedState(title);
+      showCopiedState(title, state);
       return;
     }
     setTransferText(text);
     setTransferError('Автоматическое копирование недоступно. Выделите текст и нажмите Ctrl+C или ⌘C.');
     setTransfer({ kind: 'copy', title });
-  }, [showCopiedState]);
+  }, [edits, showCopiedState]);
 
   const currentEffective = () => {
     const current = edits.current().config;
@@ -378,10 +330,15 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
   };
   const transferOverlay = (copy: boolean) => {
     const current = currentEffective();
+    if (!current.channel) {
+      setNeedChannel(true);
+      channelInput.current?.focus();
+      return;
+    }
     const base = window.location.href;
     const href = buildOverlayUrl(base, current);
     if (exceedsOverlayNavigationLimit(href)) {
-      importReadVersionRef.current += 1;
+      transferVersion.current += 1;
       setTransfer({ kind: 'long-url', title: 'Ссылка слишком длинная', href });
       return;
     }
@@ -396,15 +353,15 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
   }, [edits, copyText]);
 
   const importJson = useCallback(async () => {
-    const version = ++importReadVersionRef.current;
+    const version = ++transferVersion.current;
     setTransferText('');
     setTransferError('');
     setTransfer({ kind: 'import', title: 'Импорт JSON' });
     try {
       const text = await navigator.clipboard.readText();
-      if (version === importReadVersionRef.current) setTransferText(text);
+      if (version === transferVersion.current) setTransferText(text);
     } catch {
-      if (version === importReadVersionRef.current) setTransferError('Вставьте JSON вручную с помощью Ctrl+V или ⌘V.');
+      if (version === transferVersion.current) setTransferError('Вставьте JSON вручную с помощью Ctrl+V или ⌘V.');
     }
   }, []);
 
@@ -414,187 +371,89 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
         throw new Error('JSON должен содержать объект с настройками оверлея.');
       }
+      if (!Object.keys(parsed).some(key => Object.prototype.hasOwnProperty.call(DEFAULT_CONFIG, key))) {
+        throw new Error('В JSON нет настроек чата. Выберите JSON из меню «Экспорт JSON».');
+      }
+      if (designFromInput(parsed) === 'legacy') throw new Error('Этот файл относится к старой теме. Выберите настройки «Котиков» или Kiku.');
+      if (!acceptsEditorFields(parsed)) throw new Error('Проверьте поля theme и layoutTemplate. Они должны указывать на одно оформление.');
       dispatchConfig({ type: 'import', input: parsed as Record<string, unknown> });
-      setActiveRecipe(null);
-      importReadVersionRef.current += 1;
+      transferVersion.current += 1;
       setTransfer(null);
     } catch (error) {
       setTransferError(error instanceof SyntaxError ? 'Не удалось прочитать JSON. Проверьте скобки, кавычки и запятые.' : (error as Error).message);
     }
   };
 
+  const selectDesign = (next: Design) => {
+    if (next === design) return;
+    dispatchConfig({ type: 'select', design: next });
+  };
+  const name = isKiku ? 'Kiku' : 'Котики';
+  const canvas = `${effectiveConfig.previewCanvasWidth} × ${effectiveConfig.previewCanvasHeight}`;
+  const emptyLive = previewMode === 'live' && (!liveChannelReady ||
+    !liveMessages.some(message => passesChatFilters(message, effectiveConfig)));
+
   return (
     <ConfiguratorRangeContext.Provider value={rangeContext}>
-    <div className="configurator-app flex min-h-screen w-screen min-w-0 flex-col bg-slate-950 text-white sm:h-screen">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-black/35 px-5 py-3">
-        <div className="min-w-0">
-          <h1 className="text-sm font-bold leading-none text-white">TwitchChatOverlay</h1>
-          <p className="mt-1 text-[10px] text-white/42">Конфигуратор оверлея для OBS</p>
+    <div className="configurator-app" data-design={design}>
+      <header className="studio-header">
+        <div className="studio-brand">
+          <svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true">
+            <path fill="currentColor" d="M3 9Q3 0 13 7Q18 6 23 7Q33 0 33 9V20Q33 29 23 29H15L7 34V27Q3 25 3 19Z"/>
+            <path d="M11 15v2m14-2v2m-11 4q2 3 4 0 2 3 4 0" fill="none" stroke="#292232" strokeWidth="2.5" strokeLinecap="round"/>
+          </svg>
+          <h1>Студия чата</h1>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowReadme(true)}
-            className="rounded-md border border-white/15 px-3 py-2 text-xs text-white/72 hover:border-white/30 hover:text-white"
-          >
-            README
+        <DesignPicker design={design} onChange={selectDesign} />
+        <div className="studio-actions">
+          <label className="channel-control">
+            <Icon name="twitch" size={18} />
+            <input ref={channelInput} aria-label="Twitch канал" placeholder="Канал Twitch" value={config.channel}
+              autoCapitalize="none" autoComplete="off" spellCheck="false" aria-invalid={channelError}
+              aria-describedby={channelError ? 'missing-channel' : undefined}
+              onBlur={() => setNeedChannel(false)}
+              onChange={e => { setNeedChannel(false); update('channel', channelLogin(e.target.value)); }} />
+            {channelError && <span role="alert" id="missing-channel">Для OBS нужен канал Twitch</span>}
+          </label>
+          <button type="button" className="icon-button" title="Открыть оверлей" aria-label="Открыть оверлей" onClick={openOverlay}><Icon name="open"/></button>
+          <button type="button" className="primary-action" aria-label="Копировать для OBS" onClick={copyUrl}>
+            <Icon name={copied ? 'check' : 'copy'}/><span>{copied ? 'Скопировано' : 'Копировать для OBS'}</span><b aria-hidden="true">OBS</b>
           </button>
-          <button
-            type="button"
-            onClick={openOverlay}
-            className="rounded-md bg-violet-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-violet-500"
-          >
-            Открыть оверлей
-          </button>
+          <StudioMenu icon="more" label="Ещё">
+            <button type="button" onClick={() => setDialog('help')}><Icon name="help"/> Как подключить OBS</button>
+            <button type="button" onClick={exportJson}><Icon name="copy"/> Экспорт JSON</button>
+            <button type="button" onClick={importJson}><Icon name="import"/> Импорт JSON</button>
+            <button type="button" onClick={() => setDialog('diagnostics')}><Icon name="check"/> Проверка настроек</button>
+            <button type="button" onClick={() => setDialog('reset')}><Icon name="reset"/> Сбросить оформление</button>
+          </StudioMenu>
         </div>
       </header>
-
-      <div className={`configurator-workspace configurator-scroll-area min-h-0 flex-1 overflow-hidden${isKiku ? ' configurator-workspace--kiku' : ''}`}>
-        <main className="flex min-w-0 flex-col overflow-hidden">
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-black/18 px-3 py-2">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[10px] text-white/38">Превью</span>
-              <button
-                type="button"
-                aria-pressed={previewMode === 'demo'}
-                onClick={() => setPreviewMode('demo')}
-                className={`rounded-md px-2 py-1 text-[11px] ${previewMode === 'demo' ? 'bg-violet-600 text-white' : 'text-white/55 hover:bg-white/8 hover:text-white'}`}
-              >
-                Демо
-              </button>
-              <button
-                type="button"
-                aria-pressed={previewMode === 'live'}
-                onClick={() => {
-                  if (previewMode === 'live') return;
-                  setLiveChannel(config.channel);
-                  setPreviewMode('live');
-                }}
-                className={`rounded-md px-2 py-1 text-[11px] ${previewMode === 'live' ? 'bg-violet-600 text-white' : 'text-white/55 hover:bg-white/8 hover:text-white'}`}
-              >
-                Живой
-              </button>
-              {previewMode === 'live' && (
-                <span className={`rounded px-1.5 py-0.5 text-[10px] ${status === 'connected' ? 'bg-emerald-500/18 text-emerald-300' : status === 'connecting' ? 'bg-amber-500/18 text-amber-300' : 'bg-red-500/18 text-red-300'}`}>
-                  {status === 'connected' ? 'OK' : status === 'connecting' ? '...' : 'Off'}
-                </span>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center justify-end gap-1">
-              <span className="mr-1 text-[10px] text-white/30">Фон</span>
-              {([
-                { id: 'checker', label: '□', title: 'Прозрачность' },
-                { id: 'dark', label: '■', title: 'Тёмный фон' },
-                { id: 'bright', label: '☼', title: 'Светлая сцена' },
-                { id: 'chroma', label: '▣', title: 'Хромакей' },
-                { id: 'game', label: '◆', title: 'Игровой фон' },
-                { id: 'noise', label: '▦', title: 'Шумная сцена' },
-              ] as Array<{ id: PreviewBg; label: string; title: string }>).map(bg => (
-                <button
-                  key={bg.id}
-                  type="button"
-                  title={bg.title}
-                  aria-label={bg.title}
-                  aria-pressed={previewBg === bg.id}
-                  onClick={() => setPreviewBg(bg.id)}
-                  className={`h-7 w-7 rounded-md border text-xs ${previewBg === bg.id ? 'border-violet-300 bg-violet-500/25 text-white' : 'border-white/12 text-white/58 hover:border-white/30'}`}
-                >
-                  {bg.label}
-                </button>
-              ))}
-              <span className="ml-1 text-[10px] text-white/22">{effectiveConfig.previewCanvasWidth}×{effectiveConfig.previewCanvasHeight}</span>
-              <span className="mx-1 h-4 w-px bg-white/10" />
-              <button
-                type="button"
-                aria-label="Уменьшить предпросмотр"
-                onClick={() => setPreviewZoom(value => Math.max(75, value - 25))}
-                className="h-7 w-7 rounded-md border border-white/12 text-xs text-white/58 hover:border-white/30 hover:text-white"
-              >
-                −
-              </button>
-              <button
-                type="button"
-                title="Вписать предпросмотр"
-                aria-label="Вписать предпросмотр"
-                onClick={() => setPreviewZoom(100)}
-                className="h-7 min-w-12 rounded-md border border-white/12 px-1.5 text-[10px] text-white/65 hover:border-white/30 hover:text-white"
-              >
-                {previewZoom}%
-              </button>
-              <button
-                type="button"
-                aria-label="Увеличить предпросмотр"
-                onClick={() => setPreviewZoom(value => Math.min(200, value + 25))}
-                className="h-7 w-7 rounded-md border border-white/12 text-xs text-white/58 hover:border-white/30 hover:text-white"
-              >
-                +
-              </button>
-            </div>
-          </div>
-
-          {previewMode === 'demo' && (
-            <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-white/[0.06] bg-black/12 px-3 py-2">
-              <button
-                type="button"
-                onClick={() => setDemoState(simRunning ? 'paused' : 'running')}
-                disabled={kikuEditor.enabled}
-                title={kikuEditor.enabled ? 'Демо приостановлено для редактирования композиции' : undefined}
-                aria-pressed={simRunning}
-                className={`rounded-md border px-2 py-1 text-[11px] ${simRunning ? 'border-amber-400/35 bg-amber-400/12 text-amber-300' : 'border-emerald-400/35 bg-emerald-400/12 text-emerald-300'}`}
-              >
-                {simRunning ? 'Пауза' : 'Старт'}
-              </button>
-              <button type="button" onClick={() => setDemoMessages([])} className="rounded-md border border-white/10 px-2 py-1 text-[11px] text-white/55 hover:text-white">
-                Очистить
-              </button>
-              <span className="ml-1 text-[10px] text-white/28">Событие</span>
-              {([
-                ['sub', 'Саб'],
-                ['resub', 'Ресаб'],
-                ['giftsub', 'Гифт'],
-                ['massgift', 'Гифт×10'],
-                ['bits', 'Bits'],
-                ['raid', 'Рейд'],
-              ] as const).map(([event, label]) => (
-                <button
-                  key={event}
-                  type="button"
-                  onClick={() => appendDemo(makeSpecialEvent(event))}
-                  className="rounded-md border border-violet-300/24 px-2 py-1 text-[10px] text-violet-200 hover:bg-violet-500/12"
-                >
-                  {label}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => appendDemo(makePreviewMessage('Следите за правилами чата! HeyGuys', { username: 'moderator', displayName: 'Moderator', isMod: true, badges: [{ type: 'moderator', version: '1' }] }))}
-                className="rounded-md border border-emerald-300/24 px-2 py-1 text-[10px] text-emerald-200 hover:bg-emerald-500/12"
-              >
-                Мод
-              </button>
-              <button
-                type="button"
-                onClick={() => appendDemo(makePreviewMessage('LUL LUL LUL LUL LUL', { username: 'spambot', displayName: 'SpamBot' }))}
-                className="rounded-md border border-red-300/24 px-2 py-1 text-[10px] text-red-200 hover:bg-red-500/12"
-              >
-                Спам
-              </button>
-            </div>
-          )}
-
-          <div ref={previewContainerRef} className="configurator-preview configurator-scroll-area min-h-[360px] flex-1 overflow-auto sm:min-h-0">
+      {(invalidLink || saveStatus !== 'saved') && <div className="studio-warning">
+      {invalidLink && <p role="status">Настройки из ссылки не применены. Проверьте тему и шаблон.{' '}
+        <button type="button" className="underline" onClick={() => { if (removeEditorFields()) setInvalidLink(false); }}>Убрать параметры</button>
+      </p>}
+      {saveStatus === 'error' && <p role="status" className="text-[11px] text-amber-200">Автосохранение недоступно. Сохраните текущие настройки через «Экспорт JSON».</p>}
+      {(recoveryRaw != null || saveStatus === 'conflict' || saveStatus === 'changed-again') && <div className="text-xs text-amber-200">
+        <p role="status">{saveStatus === 'damaged' ? 'Не удалось прочитать настройки. Автосохранение приостановлено.'
+          : saveStatus === 'damaged-error' ? 'Не удалось сохранить замену. Можно скопировать исходные данные или черновик.'
+          : saveStatus === 'conflict' ? 'В другой вкладке сохранены новые настройки. Ваш черновик не сохранён.'
+          : 'Настройки в другой вкладке снова изменились. Ваш черновик не сохранён.'}</p>
+        {recoveryRaw != null && <button type="button" className="mr-3 underline" onClick={() => void copyText(recoveryRaw, 'Исходный текст')}>Скопировать исходные данные</button>}
+        <button type="button" className="mr-3 underline" onClick={exportJson}>Копировать JSON черновика</button>
+        <button type="button" className="underline" onClick={() => saveWorkspace(edits.current(), true)}>Заменить сохранённые настройки</button>
+      </div>}
+      </div>}
+      <div className="configurator-workspace">
+        <main aria-label="Предпросмотр">
+          <PreviewTools mode={previewMode} onMode={mode => {
+            if (previewMode === mode) return;
+            if (mode === 'live') setLiveChannel(config.channel);
+            setPreviewMode(mode);
+          }} bg={bg} onBg={bg => changeView({ bg })} zoom={zoom} onZoom={zoom => changeView({ zoom })} room={room}
+            onDone={kikuEditing ? () => setEditing(false) : undefined} />
+          <div ref={previewContainerRef} className="configurator-preview configurator-scroll-area">
             <div className="grid min-h-full min-w-full place-items-center">
-              <div
-                style={{
-                  width: previewDisplay.width,
-                  height: previewDisplay.height,
-                  flexShrink: 0,
-                  position: 'relative',
-                  borderRadius: 8,
-                  overflow: 'hidden',
-                  boxShadow: '0 0 0 1px rgba(255,255,255,0.1), 0 20px 60px rgba(0,0,0,0.5)',
-                }}
-              >
+              <div className="studio-canvas" style={{ width: previewDisplay.width, height: previewDisplay.height }}>
                 <div
                   style={{
                     width: effectiveConfig.previewCanvasWidth,
@@ -604,21 +463,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
                     position: 'relative',
                   }}
                 >
-                  {previewBg === 'checker' ? (
-                    <div
-                      style={{
-                        position: 'absolute',
-                        inset: 0,
-                        zIndex: 0,
-                        backgroundImage: 'linear-gradient(45deg,#333 25%,transparent 25%),linear-gradient(-45deg,#333 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#333 75%),linear-gradient(-45deg,transparent 75%,#333 75%)',
-                        backgroundSize: '16px 16px',
-                        backgroundPosition: '0 0,0 8px,8px -8px,-8px 0',
-                        opacity: 0.4,
-                      }}
-                    />
-                  ) : (
-                    <div style={{ position: 'absolute', inset: 0, zIndex: 0, ...PREVIEW_BG_STYLES[previewBg] }} />
-                  )}
+                  {!room && <div className="preview-bg" aria-hidden="true" data-backdrop={bg} />}
                   <div style={{ position: 'absolute', inset: 0, zIndex: 1 }}>
                     <KikuStage config={effectiveConfig} onUpdateConfig={handlePreviewConfigUpdate} previewScale={previewDisplay.scale} kikuEditor={kikuEditor}>
                       <ChatOverlay
@@ -627,511 +472,84 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
                         isPreview
                         previewScale={previewDisplay.scale}
                         kikuEditor={kikuEditor}
-                        externalMessages={previewMode === 'live' ? (liveChannelReady ? liveMessages : EMPTY_PREVIEW_MESSAGES) : demoMessages}
+                        externalMessages={previewMode === 'live' ? (liveChannelReady ? liveMessages : EMPTY_PREVIEW_MESSAGES) : messages}
+                        liveArrivals={previewMode === 'live' ? liveArrivals : undefined}
                         onUpdateConfig={handlePreviewConfigUpdate}
                       />
                     </KikuStage>
                   </div>
                 </div>
+                {emptyLive && !kikuEditing && <span className="empty-preview">
+                  {config.channel ? 'Ждём сообщения из Twitch' : 'Введите канал Twitch'}
+                </span>}
               </div>
             </div>
           </div>
-
-          <PreviewMessageInput visible={previewMode === 'demo'} onSubmit={text => appendDemo(makePreviewMessage(text))} />
-
-          <div className="shrink-0 border-t border-white/10 bg-black/30 px-3 py-3">
-            <p className="mb-1.5 text-[10px] font-semibold uppercase text-white/38">URL для OBS Browser Source</p>
-            <div className="flex gap-2">
-              <span className="relative flex min-w-0 flex-1">
-                <input
-                  readOnly
-                  ref={obsLink.input}
-                  aria-label="URL для OBS Browser Source"
-                  onClick={event => event.currentTarget.select()}
-                  className="min-w-0 flex-1 rounded-md border border-white/10 bg-black/35 px-2.5 py-2 font-mono text-[11px] text-white/55 outline-none"
-                />
-                <span ref={obsLink.prefix} aria-hidden="true" className="obs-url-prefix pointer-events-none absolute inset-x-2.5 top-1/2 hidden -translate-y-1/2 truncate font-mono text-[11px] text-white/55" />
-              </span>
-              <button
-                type="button"
-                onClick={copyUrl}
-                className={`rounded-md px-3 py-2 text-xs font-semibold ${copied ? 'bg-emerald-600 text-white' : 'bg-violet-600 text-white hover:bg-violet-500'}`}
-              >
-                {copied ? 'Скопировано' : 'Копировать'}
-              </button>
-            </div>
-            {copyNotice && <p role="status" className="mt-2 text-[11px] text-emerald-300">{copyNotice}</p>}
-            {saveStatus === 'error' && <p role="status" className="mt-2 text-[11px] text-amber-200">Автосохранение недоступно. Текущие настройки работают; сохраните их через Export JSON.</p>}
-            {(recoveryRaw != null || saveStatus === 'conflict' || saveStatus === 'changed-again') && <div className="mt-2 text-xs text-amber-200">
-              <p role="status">{saveStatus === 'damaged' ? 'Не удалось прочитать настройки. Автосохранение приостановлено.'
-                : saveStatus === 'damaged-error' ? 'Не удалось сохранить замену. Можно скопировать исходные данные или черновик.'
-                : saveStatus === 'conflict' ? 'В другой вкладке сохранены новые настройки. Ваш черновик не сохранён.'
-                : 'Настройки в другой вкладке снова изменились. Ваш черновик не сохранён.'}</p>
-              {recoveryRaw != null && <button type="button" className="mr-3 underline" onClick={() => void copyText(recoveryRaw, 'Исходный текст')}>Скопировать исходные данные</button>}
-              <button type="button" className="mr-3 underline" onClick={exportJson}>Копировать JSON черновика</button>
-              <button type="button" className="underline" onClick={() => saveWorkspace(edits.current(), true)}>Заменить сохранённые настройки</button>
+          <DemoControls design={design} visible={previewMode === 'demo'} running={simRunning} editing={kikuEditing}
+            onPause={() => changeView({ running: !running })} onClear={() => changeView({ messages: [] })} onAppend={appendDemo} />
+          {previewMode === 'live' && <div className="studio-live" role="status" data-status={status}><i/>
+              {!config.channel ? 'Укажите канал Twitch' : status === 'connected' ? 'Подключено' : status === 'connecting' ? 'Подключение…' : 'Нет соединения'}
+              {config.channel && <strong>#{config.channel}</strong>}
             </div>}
-          </div>
         </main>
-
-        <aside className="configurator-inspector flex min-h-0 flex-col border-l border-white/10 bg-slate-900/72">
-          {!isKiku && <div className="shrink-0 border-b border-white/10 p-3">
-            <button type="button" onClick={() => applyTheme('kiku')}
-              className="mb-3 w-full rounded-md border border-pink-200/40 bg-pink-300/10 px-3 py-2 text-xs font-semibold text-pink-100 hover:bg-pink-300/20">
-              Настройки Kiku
-            </button>
-            <div className="mb-2 grid grid-cols-5 gap-1">
-              {focusedTabs.map(tab => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  aria-pressed={activeTab === tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`rounded-md border px-1.5 py-2 text-[10px] font-semibold ${activeTab === tab.id ? 'border-violet-300 bg-violet-500/25 text-white' : 'border-white/10 bg-white/[0.03] text-white/58 hover:border-white/24 hover:text-white'}`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-            <div className="mb-2 grid grid-cols-2 gap-1" aria-label="Быстрый доступ к настройкам">
-              {quickTabs.map(tab => <button key={tab.id} type="button" aria-pressed={activeTab === tab.id} onClick={() => setActiveTab(tab.id)}
-                className={`rounded-md border px-2 py-2 text-[10px] font-semibold ${activeTab === tab.id ? 'border-violet-300 bg-violet-500/25 text-white' : 'border-white/15 text-white/70 hover:bg-white/10'}`}>
-                {tab.label}
-              </button>)}
-            </div>
-            <button
-              type="button"
-              aria-pressed={activeTab === 'advanced'}
-              onClick={() => setActiveTab('advanced')}
-              className={`w-full rounded-md border px-2 py-1.5 text-[10px] ${activeTab === 'advanced' ? 'border-violet-300 bg-violet-500/20 text-white' : 'border-white/10 text-white/46 hover:border-white/24 hover:text-white'}`}
-            >
-              Точная настройка и диагностика
-            </button>
-          </div>}
-
-          <div className="configurator-scroll-area min-h-0 flex-1 overflow-y-auto">
-            {!isKiku && <div className="border-b border-white/10 px-4 py-3">
-              <p className="text-xs font-semibold text-white">{activeTabMeta.label}</p>
-              <p className="mt-1 text-[10px] text-white/36">{activeTabMeta.quickAccess ? 'Настройки из всех разделов' : `${activeTabMeta.sectionIds.length} ${activeTabMeta.sectionIds.length === 1 ? 'блок' : activeTabMeta.sectionIds.length < 5 ? 'блока' : 'блоков'}`}</p>
-            </div>}
-
-            {isKiku && (
-              <KikuSettingsPanel
-                config={effectiveConfig}
-                onUpdate={update}
+        <aside className="configurator-inspector" aria-label={`Настройки · ${name}`}>
+          <PagePicker kiku={isKiku} page={page} onChange={page => changeView({ page })}/>
+          <InspectorBody scope={design + page}>
+            {isKiku ? <KikuSettingsPanel page={page}
+                config={effectiveConfig} onUpdate={update}
                 onSceneModeChange={mode => setConfig(prev => applyKikuSceneMode(prev, mode))}
-                onPatch={handlePreviewConfigUpdate}
-                editing={kikuEditing}
-                onEditingChange={value => setDemoState(value ? 'editing' : 'paused')}
-                selectedTarget={kikuEditTarget}
-                onSelectTarget={setKikuEditTarget}
-                onExit={() => applyTheme(configState.savedBeforeKiku?.theme ?? 'dark')}
-                onCopyUrl={copyUrl}
-                onOpen={openOverlay}
-                onExportJson={exportJson}
-                onImportJson={importJson}
-              />
-            )}
-
-            {!isKiku && (activeTab === 'palette' || activeTab === 'effects') && <QuickSettingsPanel key={activeTab} view={activeTab} config={config} onUpdate={update} />}
-
-            {showStandardSection('connection') && (
-              <Section title="Подключение">
-                {loginField('channel')}
-              </Section>
-            )}
-
-            {showStandardSection('recipes') && (
-              <Section title="Готовые сочетания">
-                <ButtonGrid
-                  value={activeRecipe}
-                  options={STARTER_RECIPES.map(recipe => ({ value: recipe.id, label: recipe.label }))}
-                  onChange={applyStarterRecipe}
-                  columns={2}
-                />
-              </Section>
-            )}
-
-            {showStandardSection('scene') && (
-              <Section title="Сцена">
-                {presetPickers.scene(config, setConfig)}
-              </Section>
-            )}
-
-            {showStandardSection('asset-pack') && (
-              <Section title="Asset pack">
-                {presetPickers.assets(config, setConfig)}
-              </Section>
-            )}
-
-            {showStandardSection('theme') && (
-              <Section title="Тема">
-                <ButtonGrid
-                  value={config.theme}
-                  onChange={applyTheme}
-                  columns={3}
-                  options={CONFIGURATOR_THEME_OPTIONS}
-                />
-              </Section>
-            )}
-
-            {showStandardSection('message-preset') && (
-              <Section title="Vibe и пресет пузыря">
-                <Field label="Vibe pack">
-                  {presetPickers.style(config, setConfig)}
-                </Field>
-                <Field label="Message preset">
-                  {presetPickers.bubble(config, setConfig)}
-                </Field>
-              </Section>
-            )}
-
-            {showStandardSection('bubble-background') && (
-              <Section title="Фон сообщения">
-                {selectField('bubbleBackgroundMode', 'Тип фона', editorMenus.bubbleBackgroundMode)}
-                {config.bubbleBackgroundMode !== 'gradient' && config.bubbleBackgroundMode !== 'none' && (
-                  colorField('messageBg', 'Цвет фона')
-                )}
-                {config.bubbleBackgroundMode === 'gradient' && (
-                  <>
-                    {colorField('messageGradientStart', 'Градиент: начало')}
-                    {colorField('messageGradientEnd', 'Градиент: конец')}
-                    {rangeField('messageGradientAngle', 'Угол градиента', 0, 360, 1, '°')}
-                  </>
-                )}
-                {rangeField('messageBgOpacity', 'Прозрачность', 0, 100, 1, '%')}
-                {rangeField('backdropBlur', 'Blur', 0, 20, 1, 'px')}
-                {rangeField('messageBorderRadius', 'Скругление', 0, 30, 1, 'px')}
-                {rangeField('messagePadding', 'Отступы', 4, 24, 1, 'px')}
-                {rangeField('messageGap', 'Расстояние', 0, 24, 1, 'px')}
-                {rangeField('maxMessageWidth', 'Макс. ширина', 40, 100, 1, '%')}
-                {selectField('messageShadow', 'Тень пузыря', editorMenus.messageShadow)}
-                {toggleField('enableMessageTilt', 'Наклон сообщений')}
-                {toggleField('messageBackgroundNoise', 'Зернистая текстура')}
-                {selectField('messagePattern', 'Паттерн', editorMenus.messagePattern)}
-                {toggleField('animatedGradient', 'Анимировать градиент')}
-                {config.bubbleBackgroundMode === 'gradient' && config.animatedGradient && (
-                  rangeField('messageGradientSpeed', 'Длительность цикла', 4, 40, 1, 'с')
-                )}
-              </Section>
-            )}
-
-            {showStandardSection('typography') && (
-              <Section title="Текст и ник" defaultOpen={false}>
-                {selectField('fontFamily', 'Шрифт', [
-                  { value: 'Inter', label: 'Inter' },
-                  { value: 'Roboto', label: 'Roboto' },
-                  { value: 'Open Sans', label: 'Open Sans' },
-                  { value: 'Nunito', label: 'Nunito' },
-                  { value: 'Poppins', label: 'Poppins' },
-                  { value: 'Georgia', label: 'Georgia' },
-                  { value: 'Exo 2', label: 'Exo 2' },
-                  { value: 'Orbitron', label: 'Orbitron' },
-                  { value: 'Press Start 2P', label: 'Press Start 2P' },
-                  { value: '"Courier New"', label: 'Courier New' },
-                ])}
-                {rangeField('fontSize', 'Размер', 10, 32, 1, 'px')}
-                {selectField('fontWeight', 'Жирность', [
-                  { value: '300', label: 'Light' },
-                  { value: '400', label: 'Normal' },
-                  { value: '500', label: 'Medium' },
-                  { value: '600', label: 'Semibold' },
-                  { value: '700', label: 'Bold' },
-                  { value: '800', label: 'ExtraBold' },
-                ])}
-                {rangeField('lineHeight', 'Межстрочный интервал', 1, 2.5, 0.1)}
-                {rangeField('letterSpacing', 'Межбуквенный интервал', 0, 5, 0.5, 'px')}
-                <Field label="Выравнивание">
-                  <ButtonGrid
-                    value={config.textAlign}
-                    onChange={value => update('textAlign', value)}
-                    columns={3}
-                    options={editorMenus.textAlign}
-                  />
-                </Field>
-                {toggleField('usernameOnSeparateLine', 'Имя на отдельной строке')}
-                {toggleField('nicknameGradient', 'Градиент для ников')}
-                {rangeField('usernameFontSize', 'Размер имени', 0, 34, 1, 'px', '0 = как текст')}
-                {selectField('usernameFontWeight', 'Жирность имени', [
-                  { value: '400', label: 'Normal' },
-                  { value: '500', label: 'Medium' },
-                  { value: '600', label: 'Semibold' },
-                  { value: '700', label: 'Bold' },
-                  { value: '800', label: 'ExtraBold' },
-                  { value: '900', label: 'Black' },
-                ])}
-                {selectField('usernameTextTransform', 'Регистр имени', editorMenus.usernameTextTransform)}
-                {rangeField('usernameLetterSpacing', 'Трекинг имени', 0, 4, 0.1, 'px')}
-                {rangeField('messageMaxLines', 'Макс. строк', 0, 8, 1, '', '0 = без лимита')}
-                {rangeField('messageTextOpacity', 'Прозрачность текста', 30, 100, 1, '%')}
-                {selectField('bodyEmphasis', 'Акцент текста', editorMenus.bodyEmphasis)}
-                {toggleField('usernamePill', 'Имя в капсуле')}
-                {config.usernamePill && (
-                  <>
-                    {colorField('usernamePillBg', 'Фон капсулы')}
-                    {rangeField('usernamePillOpacity', 'Прозрачность капсулы', 0, 100, 1, '%')}
-                  </>
-                )}
-              </Section>
-            )}
-
-            {showStandardSection('colors') && (
-              <Section title="Цвета" defaultOpen={false}>
-                {colorField('textColor', 'Цвет текста')}
-                {selectField('usernameColor', 'Цвет имён', editorMenus.usernameColor)}
-                {config.usernameColor === 'custom' && (
-                  colorField('customUsernameColor', 'Свой цвет имён')
-                )}
-                {selectField('usernameColorCorrection', 'Коррекция имени', editorMenus.usernameColorCorrection)}
-                {colorField('usernameGradientEnd', 'Второй цвет имени')}
-                {selectField('textShadow', 'Тень текста', editorMenus.textShadow)}
-                {config.textShadow !== 'none' && (
-                  rangeField('textGlowIntensity', 'Интенсивность', 1, 4, 0.5)
-                )}
-                {config.textShadow === 'glow' && (
-                  colorField('glowColor', 'Цвет свечения')
-                )}
-                {rangeField('messageTextStrokeWidth', 'Обводка текста', 0, 3, 0.5, 'px')}
-                {config.messageTextStrokeWidth > 0 && (
-                  colorField('messageTextStrokeColor', 'Цвет обводки')
-                )}
-              </Section>
-            )}
-
-            {showStandardSection('bubble-frame') && (
-              <Section title="Рамки" defaultOpen={false}>
-                {toggleField('messageBorderLeft', 'Акцент-рамка слева')}
-                {selectField('accentVariant', 'Тип акцента', editorMenus.accentVariant)}
-                {selectField('accentColorSource', 'Источник акцента', editorMenus.accentColorSource)}
-                {toggleField('cornerAccent', 'Уголок-акцент')}
-                {toggleField('underlineUsername', 'Подчёркивать имя')}
-                {rangeField('messageBorderWidth', 'Толщина рамки', 0, 6, 1, 'px')}
-                {(config.messageBorderLeft || config.messageBorderWidth > 0) && (
-                  colorField('messageBorderColor', 'Цвет рамки')
-                )}
-              </Section>
-            )}
-
-            {showStandardSection('roles') && (
-              <Section title="Подсветка ролей" defaultOpen={false}>
-                {selectField('roleStyleIntensity', 'Интенсивность ролей', editorMenus.roleStyleIntensity)}
-                {toggleField('highlightSubs', 'Подсветка подписчиков')}
-                {config.highlightSubs && colorField('subHighlightColor', 'Фон подписчика')}
-                {toggleField('highlightMods', 'Подсветка модераторов')}
-                {config.highlightMods && colorField('modHighlightColor', 'Фон модератора')}
-                {toggleField('highlightVips', 'Подсветка VIP')}
-                {config.highlightVips && colorField('vipHighlightColor', 'Фон VIP')}
-              </Section>
-            )}
-
-            {showStandardSection('bubble-skin') && (
-              <Section title="Bubble skin">
-                <Field label="Asset pack">
-                  {presetPickers.assets(config, setConfig)}
-                </Field>
-                {selectField('bubbleSkinPreset', 'Bubble skin', BUBBLE_SKIN_OPTIONS)}
-                {config.bubbleSkinPreset === 'custom' && assetInputs('bubbleSkinCustomUrl', 'Custom bubble URL', 'Upload bubble')}
-                {config.bubbleSkinPreset !== 'none' && (
-                  <>
-                    {rangeField('bubbleSkinOpacity', 'Прозрачность', 0, 100, 1, '%')}
-                    {rangeField('bubbleSkinOutset', 'Outset', 0, 24, 1, 'px')}
-                    {assetOffset('bubbleSkin')}
-                  </>
-                )}
-              </Section>
-            )}
-
-            {showStandardSection('message-decoration') && (
-              <Section title="Message decoration" defaultOpen={false}>
-                {selectField('messageDecorationPreset', 'Decoration', MESSAGE_DECORATION_OPTIONS)}
-                {config.messageDecorationPreset === 'custom' && assetInputs('messageDecorationCustomUrl', 'Custom asset URL', 'Upload asset')}
-                {config.messageDecorationPreset !== 'none' && (
-                  <>
-                    {selectField('messageDecorationPosition', 'Позиция', editorMenus.messageDecorationPosition)}
-                    {assetOffset('messageDecoration')}
-                    {rangeField('messageDecorationSize', 'Размер', 24, 120, 1, 'px')}
-                    {rangeField('messageDecorationOpacity', 'Прозрачность', 0, 100, 1, '%')}
-                  </>
-                )}
-              </Section>
-            )}
-
-            {showStandardSection('frame-decoration') && (
-              <Section title="Frame decoration" defaultOpen={false}>
-                {selectField('chatFrameDecorationPreset', 'Decoration', CHAT_FRAME_DECORATION_OPTIONS)}
-                {config.chatFrameDecorationPreset === 'custom' && assetInputs('chatFrameDecorationCustomUrl', 'Custom frame URL', 'Upload frame')}
-                {config.chatFrameDecorationPreset !== 'none' && (
-                  <>
-                    {selectField('chatFrameDecorationPosition', 'Позиция', editorMenus.chatFrameDecorationPosition)}
-                    {assetOffset('chatFrameDecoration')}
-                    {rangeField('chatFrameDecorationSize', 'Размер', 60, 260, 1, 'px')}
-                    {rangeField('chatFrameDecorationOpacity', 'Прозрачность', 0, 100, 1, '%')}
-                  </>
-                )}
-              </Section>
-            )}
-
-            {showStandardSection('events') && (
-              <Section title="События">
-                {selectField('eventCardTemplate', 'Шаблон события', editorMenus.eventCardTemplate)}
-                {selectField('eventLabelMode', 'Event label', editorMenus.eventLabelMode)}
-                <EventLabelControls config={config} onUpdate={update} />
-                {rangeField('eventDurationMultiplier', 'Множитель времени', 1, 4, 0.25)}
-                {toggleField('heroEvents', 'Hero для важных событий')}
-                {toggleField('enableSubStyles', 'Премиум сабы/ресабы')}
-                {toggleField('enableModStyles', 'Акцент модераторов')}
-                {toggleField('enableBroadcasterStyle', 'Премиум стример')}
-                {toggleField('enableBitsStyles', 'Карточки Bits')}
-                {toggleField('enableShimmer', 'Shimmer')}
-                {toggleField('enableRainbowBorder', 'Радужная рамка')}
-                {toggleField('enableParticles', 'Частицы при появлении')}
-              </Section>
-            )}
-
-            {showStandardSection('motion') && (
-              <Section title="Анимации" defaultOpen={false}>
-                {selectField('motionPreset', 'Motion preset', editorMenus.motionPreset)}
-                {selectField('revealSequence', 'Reveal sequence', editorMenus.revealSequence)}
-                {selectField('animationIn', 'Появление', editorMenus.animationIn)}
-                {selectField('animationOut', 'Исчезновение', editorMenus.standardAnimationOut)}
-                {rangeField('animationSpeed', 'Скорость', 100, 1000, 20, 'мс')}
-                {selectField('particleMode', 'Частицы', editorMenus.particleMode)}
-                {toggleField('reducedMotion', 'Reduced motion')}
-              </Section>
-            )}
-
-            {showStandardSection('filters') && (
-              <Section title="Фильтры" defaultOpen={false}>
-                {toggleField('enableSpamCollapse', 'Сжатие спама эмоутов')}
-                {config.enableSpamCollapse && <RepeatBadgeControls config={config} onUpdate={update} />}
-                {toggleField('collapseSameUser', 'Склеивать автора')}
-                {toggleField('priorityMode', 'Приоритет событий/ролей')}
-                {toggleField('hideBots', 'Скрывать ботов')}
-                {toggleField('hideCommands', 'Скрывать команды (!)')}
-                {toggleField('showTimestamp', 'Показывать время')}
-                {config.showTimestamp && <TimestampControls config={config} onUpdate={update} />}
-                {selectField('linkHandling', 'Ссылки', editorMenus.linkHandling)}
-                {config.linkHandling === 'replace' && <Field label="Текст замены"><InputText value={config.linkReplacement} onChange={value => update('linkReplacement', value)} /></Field>}
-                {toggleField('highlightMentions', 'Подсвечивать упоминания')}
-                {config.highlightMentions && (
-                  <>
-                    {loginField('streamerName')}
-                    {colorField('mentionColor', 'Цвет упоминания')}
-                  </>
-                )}
-              </Section>
-            )}
-
-            {showStandardSection('badges-emotes') && (
-              <Section title="Эмоуты и бейджи" defaultOpen={false}>
-                {toggleField('showEmotes', 'Показывать эмоуты')}
-                {config.showEmotes && rangeField('emoteSize', 'Размер эмоутов', 16, 56, 1, 'px')}
-                {rangeField('emoteOnlyScale', 'Множитель emote-only', 1, 3, 0.1)}
-                {toggleField('showBadges', 'Показывать бейджи')}
-                {selectField('badgeStyle', 'Стиль бейджей', editorMenus.badgeStyle)}
-                {selectField('badgePosition', 'Позиция бейджей', editorMenus.badgePosition)}
-                {config.showBadges && rangeField('badgeSize', 'Размер бейджей', 12, 28, 1, 'px')}
-                {rangeField('badgeOpacity', 'Прозрачность бейджей', 20, 100, 1, '%')}
-              </Section>
-            )}
-
-            {showStandardSection('layout') && (
-              <Section title="Компоновка">
-                {selectField('layoutTemplate', 'Шаблон', [{ value: 'classicBubble', label: 'Classic Bubble' }, { value: 'streamerCard', label: 'Streamer Card' }, { value: 'compactLine', label: 'Compact Line' }, { value: 'eventFirst', label: 'Event First' }, { value: 'bentoPriority', label: 'Bento Priority' }, { value: 'smsBubble', label: 'SMS Bubble' }])}
-                {selectField('density', 'Плотность', editorMenus.density)}
-                {selectField('layoutStyle', 'Стиль разметки', editorMenus.layoutStyle)}
-                {selectField('direction', 'Направление', editorMenus.direction)}
-                {rangeField('maxMessages', 'Макс. сообщений', 3, 50)}
-                {rangeField('hideAfter', 'Скрывать через', 0, 120, 1, 'с', '0 = никогда')}
-                {selectField('chatAnchor', 'Якорь', editorMenus.chatAnchor)}
-                {rangeField('safeAreaX', 'Safe area X', 0, 80, 1, 'px')}
-                {rangeField('safeAreaY', 'Safe area Y', 0, 80, 1, 'px')}
-                {rangeField('previewCanvasWidth', 'Preview width', 240, 2000, 20, 'px')}
-                {rangeField('previewCanvasHeight', 'Preview height', 160, 1200, 20, 'px')}
-              </Section>
-            )}
-
-            {showStandardSection('chat-frame') && (
-              <Section title="Контейнер чата" defaultOpen={false}>
-                {selectField('chatFrameStyle', 'Frame style', editorMenus.chatFrameStyle)}
-                {colorField('chatFrameBg', 'Frame background')}
-                {rangeField('chatFrameOpacity', 'Frame opacity', 0, 100, 1, '%')}
-                {rangeField('chatFramePadding', 'Frame padding', 0, 32, 1, 'px')}
-                {rangeField('chatFrameRadius', 'Frame radius', 0, 36, 1, 'px')}
-                {colorField('chatFrameBorderColor', 'Frame border')}
-              </Section>
-            )}
-
-            {showStandardSection('readability') && (
-              <Section title="Читаемость" defaultOpen={false}>
-                {selectField('readabilityMode', 'Readability mode', editorMenus.readabilityMode)}
-                {toggleField('contrastGuard', 'Contrast guard')}
-                {rangeField('minReadableFontSize', 'Мин. размер шрифта', 10, 24, 1, 'px')}
-                {selectField('longWordMode', 'Длинные слова', editorMenus.longWordMode)}
-              </Section>
-            )}
-
-            {showStandardSection('export') && (
-              <Section title="Экспорт">
-                <div className="grid grid-cols-2 gap-2">
-                  <button type="button" onClick={copyUrl} className="rounded-md bg-violet-600 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-500">Copy URL</button>
-                  <button type="button" onClick={openOverlay} className="rounded-md border border-white/14 px-3 py-2 text-xs text-white/75 hover:border-white/30 hover:text-white">Open</button>
-                  <button type="button" onClick={exportJson} className="rounded-md border border-white/14 px-3 py-2 text-xs text-white/75 hover:border-white/30 hover:text-white">Export JSON</button>
-                  <button type="button" onClick={importJson} className="rounded-md border border-white/14 px-3 py-2 text-xs text-white/75 hover:border-white/30 hover:text-white">Import JSON</button>
-                </div>
-                {diagnostics.length > 0 && (
-                  <div className="space-y-1">
-                    {diagnostics.map((item, index) => (
-                      <p key={`${item.type}_${index}`} className={`text-[10px] leading-snug ${item.severity === 'danger' ? 'text-red-300' : item.severity === 'warning' ? 'text-amber-300' : 'text-white/45'}`}>
-                        {item.type}: {item.message}
-                      </p>
-                    ))}
-                  </div>
-                )}
-              </Section>
-            )}
-
-            {showStandardSection('diagnostics') && (
-              <Section title="Diagnostics">
-                {toggleField('showDiagnostics', 'Показывать diagnostics')}
-                <div className="grid grid-cols-2 gap-2">
-                  <button type="button" onClick={exportJson} className="rounded-md border border-white/14 px-3 py-2 text-xs text-white/75 hover:border-white/30 hover:text-white">Export JSON</button>
-                  <button type="button" onClick={importJson} className="rounded-md border border-white/14 px-3 py-2 text-xs text-white/75 hover:border-white/30 hover:text-white">Import JSON</button>
-                </div>
-                <div className="space-y-1">
-                  {diagnostics.length === 0 ? (
-                    <p className="text-[10px] text-emerald-300/80">Diagnostics clean</p>
-                  ) : diagnostics.map((item, index) => (
-                    <p key={`${item.type}_${index}`} className={`text-[10px] leading-snug ${item.severity === 'danger' ? 'text-red-300' : item.severity === 'warning' ? 'text-amber-300' : 'text-white/45'}`}>
-                      {item.type}: {item.message}
-                    </p>
-                  ))}
-                </div>
-              </Section>
-            )}
-          </div>
+                onPatch={handlePreviewConfigUpdate} editing={kikuEditing}
+                onEditingChange={enabled => { setEditing(enabled); changeView({ running: false }); }}
+                selectedTarget={kikuEditTarget} onSelectTarget={setKikuEditTarget} />
+              : <CatSettingsPanel page={page} config={config} update={update} patch={handlePreviewConfigUpdate}
+                  onExample={previewMode === 'demo' ? message => { changeView({ running: false }); appendDemo(message); } : undefined}
+                  delayAssetUrl={delayAssetUrl} flushAssetUrl={flushAssetUrl}/>}
+          </InspectorBody>
+          <footer className="obs-footer">
+            {config.showDiagnostics && diagnostics.length > 0 && <button type="button" className="diagnostic-notice" onClick={() => setDialog('diagnostics')}>Замечания · {diagnostics.length}</button>}
+            <div><button type="button" onClick={() => setDialog('help')} title="Как подключить OBS">Источник OBS <Icon name="help" size={15}/></button>
+              <strong>{canvas} px</strong>
+            </div>
+          <span className="relative flex min-w-0">
+            <input
+              readOnly
+              ref={obsLink.input}
+              aria-label="URL для OBS Browser Source"
+              onClick={event => event.currentTarget.select()}
+              className="min-w-0 flex-1 rounded-md border border-white/10 bg-black/35 px-2.5 py-2 font-mono text-[11px] text-white/55 outline-none"
+            />
+            <span ref={obsLink.prefix} aria-hidden="true" className="obs-url-prefix pointer-events-none absolute inset-x-2.5 top-1/2 hidden -translate-y-1/2 truncate font-mono text-[11px] text-white/55" />
+          </span>
+          </footer>
         </aside>
       </div>
-
-      {showReadme && (
-        <ConfiguratorDialog title="Как использовать оверлей в OBS" onClose={() => setShowReadme(false)}>
-            <div className="space-y-4 text-sm text-white/72">
-              <p>Настройте канал, стиль, ассеты и параметры OBS, затем скопируйте URL Browser Source.</p>
-              <ol className="list-inside list-decimal space-y-1">
-                <li>В OBS добавьте Browser Source.</li>
-                <li>Вставьте URL из нижней панели.</li>
-                <li>Укажите Width и Height как в превью.</li>
-                <li>Включите shutdown source when not visible.</li>
-              </ol>
-              <p>Канал указывайте без # и без ссылки. «Живой» предпросмотр показывает сообщения этого канала; «Демо» позволяет проверить оформление и события.</p>
-              <p>На локальной странице браузер может ограничить доступ к буферу обмена. Если автоматическое копирование не работает, появится текстовое поле: выделите текст и скопируйте его вручную.</p>
-              <p>Export JSON сохраняет настройки в буфер обмена или показывает их для ручного копирования. Сохраните JSON в текстовый файл. Import JSON позволяет вставить его обратно; частичный объект меняет только указанные настройки.</p>
-              <p>Настройки сохраняются в этом браузере автоматически. При переносе на другой компьютер используйте JSON. После изменения конфигурации обновите URL источника OBS.</p>
-            </div>
-        </ConfiguratorDialog>
-      )}
+      {copyNotice && <p className={copied ? 'sr-only' : 'studio-toast'} role="status">{copyNotice}</p>}
+      {dialog === 'reset' && <ConfiguratorDialog title={`Сбросить «${name}»?`} onClose={() => setDialog(null)}>
+        <p>Вернутся исходные настройки этого оформления. Канал Twitch и настройки второго чата сохранятся.</p>
+        <div className="studio-dialog-actions">
+          <button type="button" data-dialog-initial-focus onClick={() => setDialog(null)}>Отмена</button>
+          <button type="button" className="primary-action" onClick={() => {
+            dispatchConfig({ type: 'reset' });
+            setEditing(false);
+            changeView(desk(isKiku ? DEMO_MESSAGES : makeCatDemo()));
+            setDialog(null);
+          }}>Сбросить «{name}»</button>
+        </div>
+      </ConfiguratorDialog>}
+      {dialog === 'help' && <ConfiguratorDialog title="Как подключить OBS" onClose={() => setDialog(null)}>
+        <ol className="list-decimal space-y-2 pl-5">
+          <li>Укажите свой канал Twitch вверху и нажмите «Копировать для OBS».</li>
+          <li>В OBS добавьте источник «Браузер» и вставьте ссылку в поле URL.</li>
+          <li>Задайте размер <strong>{canvas} px</strong>. После правок обновите ссылку в OBS.</li>
+        </ol>
+        <p className="mt-4">{room ? 'В кадре будет фон комнаты Kiku.' : 'В OBS фон прозрачный. Фон предпросмотра виден только здесь.'} В эфир попадут только сообщения из Twitch.</p>
+      </ConfiguratorDialog>}
+      {dialog === 'diagnostics' && <ConfiguratorDialog title="Проверка настроек" onClose={() => setDialog(null)}>
+        <RowToggle label="Показывать предупреждения" value={config.showDiagnostics} onChange={v => update('showDiagnostics', v)}/>
+        {diagnostics.length ? diagnostics.map(item => <p key={item.type} data-diagnostic={item.type} data-severity={item.severity}>{item.message}</p>) : <p>Замечаний нет.</p>}
+      </ConfiguratorDialog>}
       {transfer && (
-        <ConfiguratorDialog title={transfer.title} onClose={() => { importReadVersionRef.current += 1; setTransfer(null); }}>
+        <ConfiguratorDialog title={transfer.title} onClose={() => { transferVersion.current += 1; setTransfer(null); }}>
           {transfer.kind === 'long-url' ? <>
             <p>С такой ссылкой вместо оверлея может открыться пустая вкладка. Замените встроенные изображения ссылками. JSON сохранит настройки с картинками для импорта в редактор.</p>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -1147,7 +565,7 @@ export function ConfiguratorV2({ onLaunchOverlay, initialWorkspace }: Props) {
             readOnly={transfer.kind === 'copy'}
             value={transferText}
             onFocus={event => { if (transfer.kind === 'copy') event.currentTarget.select(); }}
-            onChange={event => { importReadVersionRef.current += 1; setTransferText(event.target.value); setTransferError(''); }}
+            onChange={event => { transferVersion.current += 1; setTransferText(event.target.value); setTransferError(''); }}
             rows={12}
             className="w-full rounded-md border border-white/20 bg-black/30 p-3 font-mono text-xs text-white outline-none focus:border-violet-400"
           />

@@ -6,10 +6,10 @@ import { ConfiguratorV2, KikuSettings } from './ConfiguratorV2';
 afterEach(() => vi.unstubAllGlobals());
 
 describe('configurator rendered accessibility', () => {
-  it('gives every Kiku slider and color input the visible field name', () => {
-    const html = renderToStaticMarkup(<KikuSettings config={DEFAULT_CONFIG} onUpdate={() => {}} onSceneModeChange={() => {}} />);
+  it.each(['appearance', 'text', 'chat', 'palette', 'effects', 'layout'] as const)('labels Kiku controls on the %s page', page => {
+    const html = renderToStaticMarkup(<KikuSettings page={page} config={{ ...DEFAULT_CONFIG, theme: 'kiku' }} onUpdate={() => {}} onSceneModeChange={() => {}} />);
     const inputs = html.match(/<input\b[^>]*>/gu) ?? [];
-    expect(inputs.length).toBeGreaterThan(5);
+    if (page !== 'layout') expect(inputs.length).toBeGreaterThan(0);
     for (const input of inputs) {
       const labelledBy = input.match(/aria-labelledby="([^"]+)"/u)?.[1];
       const directLabel = input.match(/aria-label="([^"]+)"/u)?.[1];
@@ -21,9 +21,11 @@ describe('configurator rendered accessibility', () => {
   it('announces selected segmented options and names the channel input', () => {
     vi.stubGlobal('window', { location: { href: 'https://example.test/', search: '' } });
     const html = renderToStaticMarkup(<ConfiguratorV2 onLaunchOverlay={() => {}} />);
-    expect(html).toMatch(/<input[^>]*aria-labelledby="[^"]+"[^>]*placeholder="например: xqc"/u);
-    expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Демо<\/button>/u);
-    expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Старт<\/button>/u);
-    expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*>Clean OBS<\/button>/u);
+    expect(html).toMatch(/<input[^>]*aria-label="Twitch канал"/u);
+    const buttons = Array.from(html.matchAll(/<button([^>]*)>(.*?)<\/button>/gu), match => ({
+      name: match[2].replace(/<[^>]*>/gu, ''), pressed: match[1].includes('aria-pressed="true"'),
+    }));
+    for (const name of ['Демо', 'Вид', 'Котики', 'По очереди']) expect(buttons).toContainEqual({ name, pressed: true });
+    for (const name of ['Kiku', 'Живой', 'Справа', 'Слева']) expect(buttons).toContainEqual({ name, pressed: false });
   });
 });

@@ -6,9 +6,14 @@ import { ConfiguratorV2 } from './ConfiguratorV2';
 
 let root: Root;
 let container: HTMLDivElement;
-const baseQuery = 'theme=dark&fontSize=22&hideAfter=0&enableParticles=false&animatedGradient=false&backdropBlur=0&animationIn=none&animationOut=none&textShadow=dark&contrastGuard=true&previewCanvasWidth=400';
+const baseQuery = 'layoutTemplate=catBubble&showDiagnostics=true&fontSize=22&hideAfter=0&enableParticles=false&animatedGradient=false&backdropBlur=0&animationIn=none&animationOut=none&textShadow=dark&contrastGuard=true&previewCanvasWidth=400';
 
+const dialogDescriptors = Object.getOwnPropertyDescriptors(HTMLDialogElement.prototype);
 beforeEach(() => {
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true; } },
+    close: { configurable: true, value(this: HTMLDialogElement) { this.open = false; } },
+  });
   vi.useFakeTimers();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
@@ -23,6 +28,10 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  for (const name of ['showModal', 'close']) {
+    if (dialogDescriptors[name]) Object.defineProperty(HTMLDialogElement.prototype, name, dialogDescriptors[name]);
+    else Reflect.deleteProperty(HTMLDialogElement.prototype, name);
+  }
   window.localStorage.clear();
   vi.clearAllTimers();
   vi.useRealTimers();
@@ -63,10 +72,17 @@ async function toggle(label: string) {
 }
 
 function params() { return new URL(control('URL для OBS Browser Source').value).searchParams; }
-function diagnostic(type: string) {
-  return [...container.querySelectorAll<HTMLParagraphElement>('aside p')]
-    .find(element => element.textContent?.startsWith(`${type}: `));
+async function diagnostics() {
+  await click('Ещё');
+  await click('Проверка настроек');
+  const modal = container.querySelector<HTMLDialogElement>('dialog[open]')!;
+  expect(document.getElementById(modal.getAttribute('aria-labelledby')!)?.textContent).toBe('Проверка настроек');
+  return modal;
 }
+function diagnostic(type: string) {
+  return container.querySelector<HTMLElement>(`dialog[open] [data-diagnostic="${type}"]`);
+}
+
 async function mount(patch: Record<string, string> = {}) {
   const query = new URLSearchParams(baseQuery);
   for (const [key, value] of Object.entries(patch)) query.set(key, value);
@@ -77,47 +93,69 @@ async function mount(patch: Record<string, string> = {}) {
 }
 
 describe('diagnostics in the real editor', () => {
-  it.each(['OBS', 'Точная настройка и диагностика'])('shows a contrast danger in %s and removes it when a text outline is added', async tab => {
+  it('toggles the notice separately for each design without hiding the actual checks', async () => {
+    await mount({ backdropBlur: '18', showDiagnostics: 'false' });
+    const notice = () => container.querySelector('footer .diagnostic-notice');
+    expect(notice()).toBeNull();
+    await diagnostics();
+    expect(diagnostic('performance')).not.toBeNull();
+    await toggle('Показывать предупреждения');
+    await click('Закрыть окно');
+    expect(params().get('showDiagnostics')).toBe('true');
+    expect(notice()?.textContent).toContain('1');
+    await click('Kiku');
+    expect(params().get('showDiagnostics')).toBe('false');
+    expect(notice()).toBeNull();
+    await click('Котики');
+    await click('Замечания · 1');
+    expect(diagnostic('performance')).not.toBeNull();
+    await toggle('Показывать предупреждения');
+    await click('Закрыть окно');
+    expect(notice()).toBeNull();
+    expect(params().get('showDiagnostics')).toBe('false');
+  });
+
+  it('clears the contrast danger once the text has an outline', async () => {
     await mount({ bubbleBackgroundMode: 'none', messageBgOpacity: '0', textShadow: 'none', messageTextStrokeWidth: '0' });
-    await click(tab);
-    expect(diagnostic('contrast')?.classList.contains('text-red-300')).toBe(true);
-    expect(diagnostic('contrast')?.textContent).toContain('Transparent messages need shadow or text outline');
+    await diagnostics();
+    expect(diagnostic('contrast')?.dataset.severity).toBe('danger');
+    expect(diagnostic('contrast')?.textContent).toBeTruthy();
     expect(params().get('messageBgOpacity')).toBe('0');
     expect(params().get('messageTextStrokeWidth')).toBe('0');
-    await click('Стиль');
-    await click('Цвета');
+    await click('Закрыть окно');
+    await click('Эффекты');
     await change('Обводка текста', '1');
-    await click(tab);
-    expect(diagnostic('contrast')).toBeUndefined();
+    await diagnostics();
+    expect(diagnostic('contrast')).toBeNull();
     expect(params().get('messageTextStrokeWidth')).toBe('1');
     expect(params().get('bubbleBackgroundMode')).toBe('none');
   });
 
-  it.each(['OBS', 'Точная настройка и диагностика'])('shows performance information in %s and clears it through reduced motion', async tab => {
+  it('clears performance information through reduced motion without unsetting the gradient', async () => {
     await mount({ animatedGradient: 'true', reducedMotion: 'false' });
-    await click(tab);
-    expect(diagnostic('performance')?.classList.contains('text-white/45')).toBe(true);
-    expect(diagnostic('performance')?.textContent).toContain('OBS Browser Source');
-    await click('Поведение');
-    await click('Анимации');
-    await toggle('Reduced motion');
-    await click(tab);
-    expect(diagnostic('performance')).toBeUndefined();
+    await diagnostics();
+    expect(diagnostic('performance')?.dataset.severity).toBe('info');
+    expect(diagnostic('performance')?.textContent).toContain('OBS');
+    await click('Закрыть окно');
+    await click('Эффекты');
+    await toggle('Уменьшить движение');
+    await diagnostics();
+    expect(diagnostic('performance')).toBeNull();
     expect(params().get('reducedMotion')).toBe('true');
     expect(params().get('animatedGradient')).toBe('true');
   });
 
-  it('removes the wide-canvas information after switching to inline without shrinking the canvas', async () => {
-    await mount({ previewCanvasWidth: '960', layoutStyle: 'vertical' });
-    await click('Точная настройка и диагностика');
-    expect(diagnostic('layout')?.classList.contains('text-white/45')).toBe(true);
-    await click('OBS');
-    await change('Стиль разметки', 'inline');
-    expect(diagnostic('layout')).toBeUndefined();
-    await click('Точная настройка и диагностика');
-    expect(diagnostic('layout')).toBeUndefined();
-    expect(params().get('layoutStyle')).toBe('inline');
-    expect(params().get('previewCanvasWidth')).toBe('960');
+  it('removes the wide-canvas notice at the width limit without changing the layout', async () => {
+    await mount({ previewCanvasWidth: '960' });
+    await diagnostics();
+    expect(diagnostic('layout')?.dataset.severity).toBe('info');
+    await click('Закрыть окно');
+    await click('Холст');
+    await change('Ширина', '700');
+    await diagnostics();
+    expect(diagnostic('layout')).toBeNull();
+    expect(params().get('layoutStyle')).toBe('vertical');
+    expect(params().get('previewCanvasWidth')).toBe('700');
     expect(container.querySelectorAll('.configurator-preview [data-chat-message-id]').length).toBeGreaterThan(0);
   });
 
@@ -126,31 +164,45 @@ describe('diagnostics in the real editor', () => {
       fontSize: '12', minReadableFontSize: '20', bubbleBackgroundMode: 'none', messageBgOpacity: '0',
       textShadow: 'none', messageTextStrokeWidth: '0', animatedGradient: 'true', reducedMotion: 'false',
     });
-    await click('Точная настройка и диагностика');
-    expect(diagnostic('readability')?.classList.contains('text-amber-300')).toBe(true);
-    expect(diagnostic('contrast')?.classList.contains('text-red-300')).toBe(true);
-    expect(diagnostic('performance')?.classList.contains('text-white/45')).toBe(true);
-    await click('OBS');
+    await diagnostics();
+    expect(diagnostic('readability')?.dataset.severity).toBe('warning');
+    expect(diagnostic('contrast')?.dataset.severity).toBe('danger');
+    expect(diagnostic('performance')?.dataset.severity).toBe('info');
+    await click('Закрыть окно');
+    await click('Текст');
     await click('Читаемость');
-    await toggle('Contrast guard');
-    await click('Точная настройка и диагностика');
-    expect(diagnostic('readability')).toBeUndefined();
-    expect(diagnostic('contrast')).toBeUndefined();
-    expect(diagnostic('performance')).toBeDefined();
+    await toggle('Защита контраста');
+    await diagnostics();
+    expect(diagnostic('readability')).toBeNull();
+    expect(diagnostic('contrast')).toBeNull();
+    expect(diagnostic('performance')).not.toBeNull();
     expect(params().get('contrastGuard')).toBe('false');
     expect(params().get('fontSize')).toBe('12');
   });
 
   it('returns to the clean state after removing a performance-heavy setting', async () => {
     await mount({ backdropBlur: '18', reducedMotion: 'false' });
-    await click('Точная настройка и диагностика');
-    expect(diagnostic('performance')).toBeDefined();
-    await click('Стиль');
-    await change('Blur', '0');
-    await click('Точная настройка и диагностика');
-    expect(diagnostic('performance')).toBeUndefined();
-    expect(container.querySelector('aside')?.textContent).toContain('Diagnostics clean');
+    await diagnostics();
+    expect(diagnostic('performance')).not.toBeNull();
+    await click('Закрыть окно');
+    await click('Вид');
+    await click('Форма и заливка');
+    await change('Размытие', '0');
+    const dialog = await diagnostics();
+    expect(diagnostic('performance')).toBeNull();
+    expect(dialog.textContent).toContain('Замечаний нет');
     expect(params().get('backdropBlur')).toBe('0');
+  });
+
+  it('dismisses the menu via Escape and restores keyboard focus to its trigger', async () => {
+    await mount();
+    await click('Ещё');
+    const item = button('Проверка настроек');
+    item.focus();
+    await act(async () => item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(document.activeElement).toBe(button('Ещё'));
+    expect(button('Ещё').getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelector('dialog')).toBeNull();
   });
 });
 

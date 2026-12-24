@@ -118,26 +118,6 @@ body {
   background-clip: padding-box;
 }
 
-.configurator-workspace {
-  display: grid;
-  width: 100%;
-  min-width: 0;
-  max-width: 100vw;
-  grid-template-columns: minmax(0, 1fr) clamp(280px, 24vw, 340px);
-  overflow: hidden;
-}
-
-.configurator-workspace > * {
-  min-width: 0;
-  max-width: 100%;
-}
-
-.configurator-inspector {
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-}
-
 .configurator-switch {
   position: relative;
   display: inline-block;
@@ -167,25 +147,7 @@ body {
 .configurator-switch[aria-checked='true'] .configurator-switch-thumb { transform: translateX(16px); }
 .configurator-switch:focus-visible { outline: 2px solid #f9bccf; outline-offset: 3px; }
 
-.configurator-workspace--kiku { grid-template-columns: minmax(0, 1fr) clamp(360px, 30vw, 440px); }
-.configurator-workspace--kiku .configurator-inspector { background: #1b1725; border-left-color: #514153; }
-.kiku-settings-panel { color: #f5edf5; font-size: 13px; }
-.kiku-workspace-intro { display: flex; align-items: flex-start; gap: 12px; padding: 20px 18px; background: #2c2235; border-bottom: 1px solid #514153; }
-.kiku-workspace-intro h2 { margin: 0 0 8px; font: 700 20px/1.2 Comfortaa, sans-serif; color: #f4bbce; }
-.kiku-workspace-intro p { margin: 0; color: #c0b6c7; font-size: 12px; line-height: 1.5; }
-.kiku-text-action { flex-shrink: 0; padding: 5px 0; color: #f4bbce; font-size: 11px; text-decoration: underline; text-underline-offset: 3px; }
-.kiku-settings-panel .font-medium, .kiku-settings-panel .font-semibold { font-size: 12px; }
-.kiku-settings-panel input:not([type='range']), .kiku-settings-panel select { font-size: 12px; }
-.kiku-settings-panel button:focus-visible, .kiku-settings-panel input:focus-visible, .kiku-settings-panel select:focus-visible { outline: 2px solid #f4bbce; outline-offset: 2px; }
-.kiku-settings-panel [type='range'] { accent-color: #efa8c1; }
-.kiku-settings-panel .configurator-switch[aria-checked='true'] { background: #c6799b; border-color: #f5c2d3; }
-.kiku-settings-panel [aria-pressed='true'] { background-color: #67455d; border-color: #e4a9c0; color: #fff2f6; }
-.kiku-canvas-readout { display: flex; justify-content: space-between; gap: 8px; margin: 0; padding: 8px 10px; color: #c0b6c7; background: #30263a; border-radius: 5px; }
-.kiku-canvas-readout strong { color: #f4bbce; font-weight: 600; }
 .kiku-control-hint { margin: 0; color: #b6adbf; font-size: 11px; line-height: 1.55; }
-.kiku-section-nav { display: flex; flex-wrap: wrap; gap: 5px; padding: 9px 12px; border-bottom: 1px solid #514153; }
-.kiku-section-nav button { padding: 5px 7px; border-radius: 4px; color: #e4cad8; font-size: 11px; }
-.kiku-section-nav button:hover, .kiku-section-nav button:focus-visible { background: #49384f; color: #fff; }
 .kiku-coordinate-row, .kiku-paired-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
 .kiku-coordinate { display: flex; align-items: center; gap: 6px; padding: 7px 9px; background: #30263a; border-radius: 5px; color: #c0b6c7; }
 .kiku-coordinate input { min-width: 0; width: 100%; border: 0; outline: none; background: transparent; color: #fff; }
@@ -195,7 +157,8 @@ body {
 .kiku-layer-panel { position: relative; display: flex; flex-direction: column; gap: 9px; }
 .kiku-layer-panel + .kiku-layer-panel { border-top: 1px solid #514153; padding-top: 16px; margin-top: 8px; }
 .kiku-layer-panel h3 { margin: 0; font-size: 12px; font-weight: 600; color: #f5e3ed; }
-.kiku-layer-depth { display: flex; justify-content: space-between; color: #b6adbf; font-size: 10px; }
+.kiku-layer-depth { display: flex; align-items: center; color: #c8bed1; font-size: 11px; }
+.kiku-layer-depth > span { margin-left: auto; }
 .kiku-layer-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
 .kiku-layer-list li { display: flex; gap: 3px; padding: 3px; background: #30263a; border: 1px solid #514153; border-radius: 6px; }
 .kiku-layer-list li[data-selected='true'] { background: #49334a; border-color: #e4a9c0; }
@@ -206,78 +169,8 @@ body {
 .kiku-layer-step:disabled, .kiku-layer-actions button:disabled { opacity: .35; cursor: default; }
 .kiku-layer-announcement { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-@media (max-width: 640px) {
-  html:has(.configurator-app),
-  body:has(.configurator-app) {
-    height: auto;
-    min-height: 100%;
-    overflow-x: hidden;
-    overflow-y: auto;
-  }
-
-  #root:has(.configurator-app) {
-    height: auto;
-    min-height: 100dvh;
-    overflow: visible;
-  }
-
-  .configurator-workspace {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto auto;
-    overflow: visible;
-    flex: none;
-  }
-
-  .configurator-workspace--kiku { grid-template-columns: 1fr; }
-
-  body:has(.configurator-workspace--kiku),
-  .configurator-workspace--kiku .configurator-inspector > .configurator-scroll-area {
-    overflow: visible;
-  }
-
-  .configurator-preview {
-    min-height: 360px;
-    height: max(360px, 55dvh);
-    flex: none;
-  }
-
-  .configurator-inspector {
-    width: 100%;
-    border-left: 0 !important;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
-  }
-}
-
 html {
   background: transparent;
-}
-
-.prose h3 { @apply text-white font-bold text-base mb-2; }
-.prose p { @apply text-white/70 mb-2; }
-.prose code { @apply bg-white/10 px-1 rounded text-xs font-mono; }
-.prose ul { @apply list-disc list-inside text-white/70 space-y-1; }
-.prose ol { @apply list-decimal list-inside text-white/70 space-y-1; }
-
-input[type="range"] {
-  -webkit-appearance: none;
-  appearance: none;
-  height: 4px;
-  border-radius: 2px;
-  background: rgba(255,255,255,0.15);
-  outline: none;
-}
-input[type="range"]::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: #9146ff;
-  cursor: pointer;
-  transition: background 0.2s;
-}
-input[type="range"]::-webkit-slider-thumb:hover {
-  background: #a970ff;
 }
 
 input[type="color"] {
@@ -483,11 +376,13 @@ select {
   box-shadow: 0 0 24px rgba(255,185,0,0.35), inset 0 1px 0 rgba(255,255,255,0.12) !important;
 }
 
-.message-staggered-reveal > * {
+.message-staggered-reveal:not(.cat-speech) > *,
+.cat-speech.message-staggered-reveal > .message-content-layer {
   animation: chatFadeIn 260ms ease both;
 }
 
-.message-staggered-reveal > *:nth-child(2) {
+.message-staggered-reveal:not(.cat-speech) > *:nth-child(2),
+.cat-speech.message-staggered-reveal > .message-content-layer {
   animation-delay: 90ms;
 }
 
@@ -524,6 +419,8 @@ select {
 .chat-message-flow-inner--kiku-top-to-bottom > .chat-message-flow-content {
   padding-bottom: 6px;
 }
+.chat-message-flow-inner--kiku-top-to-bottom { transform-origin: center top; }
+.chat-message-flow-inner--kiku-bottom-to-top { transform-origin: center bottom; }
 
 .chat-message-flow-inner--kiku-bottom-to-top > .chat-message-flow-content {
   padding-top: 6px;
@@ -931,6 +828,7 @@ select {
 
 .kiku-frame-message-list--bubbles { flex: 0 1 430px; max-width: 430px; }
 .kiku-message-list { display: flex; }
+.kiku-message-list > [data-kiku-clipped] { visibility: hidden; }
 .kiku-message-list[data-kiku-anchor] { overflow: visible; }
 
 .kiku-message-list[data-kiku-anchor^='bottom'][data-chat-direction='top-to-bottom']::before,

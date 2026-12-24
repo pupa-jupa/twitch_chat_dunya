@@ -3,17 +3,20 @@ import { formatChatTimestamp } from '../utils/chatTimestamp';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChatMessage as IChatMessage, OverlayConfig } from '../types/chat';
 import { getBubbleSkinStyle, getMessageDecorationStyle, getMessageDecorationUrl } from '../utils/chatSkinAssets';
-import { resolveBackgroundImageLayer, resolveMessageStyle } from '../utils/messageStyleEngine';
+import { hexToRgba, resolveBackgroundImageLayer, resolveMessageStyle } from '../utils/messageStyleEngine';
 import { getMessageDisplayFlags, getRoleAccentColor, mentionsStreamer, sanitizeMessageText } from '../utils/overlayConfigTools';
 import { BunnyEarsSvg } from './BunnyEars';
+import { CatHead } from './CatHead';
+import './catMessage.css';
 import { KikuMessage, splitKikuMessageText } from './KikuMessage';
 import { useAssetDrag } from '../hooks/useAssetDrag';
 import type { KikuCompositionEditor } from '../utils/kikuComposition';
 import { resolveEventLabelStyle, resolveTimestampStyle, resolveRepeatBadgeStyle } from '../utils/messageMetaStyle';
-import { getMessageAnimationTimingFunction } from '../utils/messageAnimation';
+import { getMessageAnimationTimingFunction, messageLifetimeMs } from '../utils/messageAnimation';
 
 interface Props {
   message: IChatMessage & { spamCount?: number };
+  catRight?: boolean;
   lifetimeStartedAt?: number;
   documentVisible?: boolean;
   config: OverlayConfig;
@@ -56,7 +59,7 @@ function BadgeIcon({ type, size = 18 }: { type: string; version?: string; size?:
   );
 }
 
-function EmoteImage({ id, text, size }: { id: string; text: string; size: number }) {
+function EmoteImage({ id, text, size, fit }: { id: string; text: string; size: number; fit: boolean }) {
   const [failed, setFailed] = useState(false);
 
   if (failed) return <span>{text}</span>;
@@ -66,7 +69,10 @@ function EmoteImage({ id, text, size }: { id: string; text: string; size: number
       src={`https://static-cdn.jtvnw.net/emoticons/v2/${id}/default/dark/1.0`}
       alt={text}
       title={text}
-      style={{ height: size, width: 'auto', verticalAlign: 'middle', display: 'inline', margin: '0 1px' }}
+      style={{
+        ...fit ? { width: size, maxWidth: 'calc(100% - 2px)', maxHeight: size, objectFit: 'contain' } : { height: size, width: 'auto' },
+        verticalAlign: 'middle', display: 'inline', margin: '0 1px',
+      }}
       onError={() => setFailed(true)}
     />
   );
@@ -117,7 +123,7 @@ function renderBodyContent(
 
   if (!parts) return renderText(displayText, 0);
   return parts.map(({ text, start, id }, i) => id
-    ? <EmoteImage key={`emote_${start}_${id}`} id={id} text={text} size={emoteSize} />
+    ? <EmoteImage key={`emote_${start}_${id}`} id={id} text={text} size={emoteSize} fit={config.layoutTemplate === 'catBubble'} />
     : <React.Fragment key={`text_${start}`}>{renderText(text, start, parts[i - 1]?.text, parts[i + 1]?.text)}</React.Fragment>);
 }
 
@@ -167,7 +173,6 @@ function MessageFlowShell({
   messageId,
   className = '',
   style,
-  innerClassName = '',
   interactive = false,
   documentVisible = true,
   onFlowLayoutChange,
@@ -180,7 +185,6 @@ function MessageFlowShell({
   messageId: string;
   className?: string;
   style?: React.CSSProperties;
-  innerClassName?: string;
   interactive?: boolean;
   documentVisible?: boolean;
   onFlowLayoutChange?: (durationMs: number) => void;
@@ -225,55 +229,50 @@ function MessageFlowShell({
         ...exitGeometry,
       } as React.CSSProperties}
     >
-      <div className={`chat-message-flow-inner${innerClassName ? ` ${innerClassName}` : ''}`}>
-        <div className="chat-message-flow-content">{children}</div>
-      </div>
+      {children}
     </div>
   );
 }
 
-interface Particle { id: number; dx: number; dy: number; color: string }
+interface Particle { id: number; dx: number; dy: number; color: string; age: number }
 interface Confetti { id: number; cx: string; cy: string; cx2: string; cr: string; color: string }
 const NO_PARTICLES: Particle[] = [];
 const NO_CONFETTI: Confetti[] = [];
+const PARTICLE_LIFETIME = 1300;
+const ageMs = (start?: number) => start === undefined ? 0 : Math.max(0, Date.now() - start);
 
-function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible = true, config, onUpdateConfig, onFlowLayoutChange, previewScale = 1, kikuEditor, customBubbleBackground }: Props) {
+function ChatMessageItemComponent({ message, catRight = false, lifetimeStartedAt, documentVisible = true, config, onUpdateConfig, onFlowLayoutChange, previewScale = 1, kikuEditor, customBubbleBackground }: Props) {
   const kiku = config.layoutTemplate === 'kikuChat';
   const sms = config.layoutTemplate === 'smsBubble';
+  const cat = config.layoutTemplate === 'catBubble';
+  const catStart = cat ? lifetimeStartedAt : undefined;
   const isSpecial = message.isBroadcaster || message.isMod || message.isVip || message.isSubscriber;
   const particlesEnabled = !kiku && !config.reducedMotion && config.enableParticles &&
     (config.particleMode === 'all' ||
       (config.particleMode === 'roles' && config.roleStyleIntensity !== 'off' && isSpecial) ||
       (config.particleMode === 'events' && Boolean(message.systemEvent)));
-  const confettiEnabled = !kiku && !sms && !config.reducedMotion && config.enableBitsStyles &&
+  const confettiEnabled = !kiku && !sms && !cat && !config.reducedMotion && config.enableBitsStyles &&
     message.systemEvent === 'bits' && (message.bitsAmount ?? 0) >= 1000;
-  const lifetimeMs = config.hideAfter * 1000 * (message.systemEvent && config.eventDurationMultiplier > 1 ? config.eventDurationMultiplier : 1);
-  const [visible, setVisible] = useState(() => lifetimeStartedAt === undefined || lifetimeMs <= 0 ||
-    lifetimeStartedAt + lifetimeMs > Date.now());
-  const [hiding, setHiding] = useState(false);
-  const [entered, setEntered] = useState(() => config.animationIn === 'none' && !particlesEnabled && !confettiEnabled);
+  const lifetimeMs = messageLifetimeMs(config, message);
+  const exitDurationMs = getMessageAnimationDurationMs(config.animationOut, config.animationSpeed, config.reducedMotion);
+  const [phase, setPhase] = useState<'visible' | 'hiding' | 'hidden'>(() => lifetimeStartedAt !== undefined && lifetimeMs > 0 &&
+    lifetimeStartedAt + lifetimeMs <= Date.now() ? 'hidden' : 'visible');
+  const visible = phase !== 'hidden';
+  const hiding = phase === 'hiding';
+  const [entered, setEntered] = useState(() =>
+    (config.animationIn === 'none' || (cat && documentVisible)) && !particlesEnabled && !confettiEnabled);
+  const entryAge = useMemo(() => ageMs(catStart),
+    [catStart, entered, config.animationIn, config.animationSpeed, config.reducedMotion]);
   const [particles, setParticles] = useState(NO_PARTICLES);
   const [confetti, setConfetti] = useState(NO_CONFETTI);
-  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const visibilityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flowLayoutChangeRef = useRef(onFlowLayoutChange);
+  useLayoutEffect(() => { flowLayoutChangeRef.current = onFlowLayoutChange; }, [onFlowLayoutChange]);
 
-  useLayoutEffect(() => {
-    flowLayoutChangeRef.current = onFlowLayoutChange;
-  }, [onFlowLayoutChange]);
+  const isRight = cat ? (config.catSide === 'alternate' ? catRight : config.catSide === 'right')
+    : sms && hashUsername(message.username) % 2 === 0;
+  const tilt = config.enableMessageTilt ? (isRight ? 1 : -1) * (sms ? 2.4 : cat ? .8 : 0) : 0;
 
-  const clearVisibilityTimers = React.useCallback(() => {
-    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-    if (visibilityTimerRef.current) clearTimeout(visibilityTimerRef.current);
-    hideTimerRef.current = null;
-    visibilityTimerRef.current = null;
-  }, []);
-
-  const isSmsRight = config.layoutTemplate === 'smsBubble' && hashUsername(message.username) % 2 === 0;
-  const smsTiltDeg = config.layoutTemplate === 'smsBubble' && config.enableMessageTilt
-    ? (isSmsRight ? 2.4 : -2.4) : 0;
-
-  const assetDrag = useAssetDrag(config, visible && !hiding ? onUpdateConfig : undefined, previewScale, 'card', isSmsRight, smsTiltDeg);
+  const assetDrag = useAssetDrag(config, visible && !hiding ? onUpdateConfig : undefined, previewScale, 'card', isRight, tilt);
 
   useEffect(() => {
     if (entered || !visible || !documentVisible || document.visibilityState === 'hidden') return;
@@ -282,54 +281,42 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
   }, [entered, visible, documentVisible]);
 
   useLayoutEffect(() => {
-    clearVisibilityTimers();
-    setHiding(false);
-    const remainingMs = lifetimeStartedAt === undefined ? lifetimeMs : lifetimeStartedAt + lifetimeMs - Date.now();
-    if (lifetimeMs <= 0) {
-      setVisible(true);
-    } else if (remainingMs <= 0) {
-      setVisible(false);
-    } else {
-      setVisible(true);
-      hideTimerRef.current = setTimeout(() => {
-        const exitDuration = getMessageAnimationDurationMs(
-          config.animationOut,
-          config.animationSpeed,
-          config.reducedMotion,
-        );
-        if (exitDuration === 0) {
-          setVisible(false);
-          flowLayoutChangeRef.current?.(0);
-          return;
-        }
-        setHiding(true);
-        visibilityTimerRef.current = setTimeout(
-          () => setVisible(false),
-          exitDuration + 50,
-        );
-      }, remainingMs);
-    }
-    return clearVisibilityTimers;
-  }, [clearVisibilityTimers, documentVisible, lifetimeMs, lifetimeStartedAt, config.animationOut, config.animationSpeed, config.reducedMotion, message.id, message.systemEvent]);
+    const remaining = lifetimeStartedAt === undefined ? lifetimeMs : lifetimeStartedAt + lifetimeMs - Date.now();
+    const initial = lifetimeMs > 0 && remaining <= 0 ? 'hidden' : 'visible';
+    if (cat && phase !== initial) flowLayoutChangeRef.current?.(0);
+    setPhase(initial);
+    if (lifetimeMs <= 0 || initial === 'hidden') return;
+    let timer = setTimeout(() => {
+      if (exitDurationMs === 0) {
+        setPhase('hidden');
+        flowLayoutChangeRef.current?.(0);
+        return;
+      }
+      setPhase('hiding');
+      timer = setTimeout(() => setPhase('hidden'), exitDurationMs + 50);
+    }, remaining);
+    return () => clearTimeout(timer);
+  }, [documentVisible, lifetimeMs, lifetimeStartedAt, config.animationOut, config.animationSpeed, config.reducedMotion, message.id, message.systemEvent]);
 
   useEffect(() => {
-    if (particlesEnabled && entered && visible && !hiding) {
-      const pArray = Array.from({ length: 15 }).map((_, idx) => {
+    const age = ageMs(catStart);
+    if (particlesEnabled && entered && visible && !hiding && age < PARTICLE_LIFETIME) {
+      const pArray = Array.from({ length: 15 }, (_, idx) => {
         const angle = Math.random() * Math.PI * 2;
         const dist = 30 + Math.random() * 70;
         return {
-          id: idx,
+          id: idx, age,
           dx: Math.cos(angle) * dist,
           dy: Math.sin(angle) * dist,
           color: ['#ff007f', '#7f00ff', '#00f0ff', '#ffeb3b', '#ff5722', '#e91e63'][Math.floor(Math.random() * 6)]
         };
       });
       setParticles(pArray);
-      const timer = setTimeout(() => setParticles(NO_PARTICLES), 1300);
+      const timer = setTimeout(() => setParticles(NO_PARTICLES), PARTICLE_LIFETIME - age);
       return () => clearTimeout(timer);
     }
     setParticles(NO_PARTICLES);
-  }, [particlesEnabled, entered, hiding, visible]);
+  }, [particlesEnabled, entered, hiding, visible, catStart]);
 
   useEffect(() => {
     if (confettiEnabled && entered && visible && !hiding) {
@@ -385,24 +372,20 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
   const subMeta  = subTier ? SUB_TIER_META[subTier] : null;
 
   const animIn = getMessageAnimationName(config.animationIn, false);
-  const animOut = getMessageAnimationName(config.animationOut, true);
+  const animOut = cat && config.animationOut === 'shrinkOut' ? 'cat-shrink-out' : getMessageAnimationName(config.animationOut, true);
   const enterDurationMs = getMessageAnimationDurationMs(
     config.animationIn,
-    config.animationSpeed,
-    config.reducedMotion,
-  );
-  const exitDurationMs = getMessageAnimationDurationMs(
-    config.animationOut,
     config.animationSpeed,
     config.reducedMotion,
   );
   const duration = `${hiding ? exitDurationMs : enterDurationMs}ms`;
   const timing = getMessageAnimationTimingFunction(config.motionPreset, config.reducedMotion);
 
-  const entryName = kiku && config.animationIn === 'slideUp' ? 'chatFadeIn' : animIn;
+  const entryName = (kiku || cat) && config.animationIn === 'slideUp' ? 'chatFadeIn' : animIn;
   const animation = hiding
     ? (animOut ? `${animOut} ${duration} ${timing} forwards` : 'none')
-    : entered && entryName ? `${entryName} ${duration} ${timing} both` : 'none';
+    : entered && entryName && (!cat || entryAge < enterDurationMs)
+      ? `${entryName} ${duration} ${timing} ${entryAge ? `-${entryAge}ms ` : ''}both` : 'none';
   const opacity = entered ? 1 : 0;
 
   const eventLabel = (icon: string, text: string) => {
@@ -483,14 +466,16 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
 
     const useRainbow = config.enableRainbowBorder && roleStylesEnabled && isSpecial && !isSpecialCard;
     let bubbleClass = '';
-    if (isBcaster)    bubbleClass = 'broadcaster-card';
-    else if (isMod)   bubbleClass = 'mod-card';
-    else if (isLegendary) bubbleClass = 'gift-legendary';
-    else if (isGift)  bubbleClass = 'gift-pill';
-    else if (isSub) {
-      bubbleClass = `sub-card ${subMeta?.tierCls ?? ''}`.trim();
-    } else if (isBits && bitsTier) {
-      bubbleClass = `bits-card ${bitsTier.cls}`;
+    if (!cat) {
+      if (isBcaster)    bubbleClass = 'broadcaster-card';
+      else if (isMod)   bubbleClass = 'mod-card';
+      else if (isLegendary) bubbleClass = 'gift-legendary';
+      else if (isGift)  bubbleClass = 'gift-pill';
+      else if (isSub) {
+        bubbleClass = `sub-card ${subMeta?.tierCls ?? ''}`.trim();
+      } else if (isBits && bitsTier) {
+        bubbleClass = `bits-card ${bitsTier.cls}`;
+      }
     }
     if (useRainbow) bubbleClass += ' rainbow-border-active';
     if (isSpecialCard && config.enableShimmer) bubbleClass += ' special-card-shimmer';
@@ -510,7 +495,7 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
     const isPriorityWide = config.layoutTemplate === 'bentoPriority' && (message.systemEvent || message.isBroadcaster);
     const renderStacked = (config.usernameOnSeparateLine || config.layoutTemplate === 'streamerCard') && !isInline;
 
-    const useNameGradient = config.nicknameGradient || isBcaster;
+    const useNameGradient = config.nicknameGradient || (!cat && isBcaster);
     const styleResolution = resolveMessageStyle(config, message, {
       isInline,
       isSpecialCard,
@@ -521,7 +506,7 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
     const accentColor = config.accentColorSource === 'username'
       ? usernameColor
       : config.accentColorSource === 'role'
-        ? getRoleAccentColor(message, config)
+        ? styleResolution.roleColor ?? getRoleAccentColor(message, config)
         : config.messageBorderColor;
     const bubbleStyleWithVars: React.CSSProperties = {
       ...bubbleStyle,
@@ -531,7 +516,7 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
       '--message-card-bg': bubbleStyle.background,
       '--message-card-bg-layer': resolveBackgroundImageLayer(bubbleStyle.background),
     } as React.CSSProperties;
-    const usernameStyle: React.CSSProperties = isBcaster && useNameGradient
+    const usernameStyle: React.CSSProperties = !cat && isBcaster && useNameGradient
       ? {
           ...styleResolution.usernameStyle,
           backgroundImage: 'linear-gradient(135deg, #c45cf6, #9146ff, #ff007f)',
@@ -540,7 +525,7 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
     if (styleResolution.bubbleClassName) bubbleClass += ` ${styleResolution.bubbleClassName}`;
     const messageDecorationUrl = getMessageDecorationUrl(config);
     const bubbleSkinStyle = config.bubbleSkinPreset !== 'none'
-      ? getBubbleSkinStyle(config, isSmsRight, customBubbleBackground)
+      ? getBubbleSkinStyle(config, isRight, customBubbleBackground)
       : null;
     const isCustomBubbleSkin = config.bubbleSkinPreset === 'custom';
 
@@ -553,6 +538,7 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
           marginRight: 4,
           verticalAlign: 'middle',
           display: 'inline-flex',
+          ...cat && { flexWrap: 'wrap', maxWidth: 'calc(100% - 4px)', justifyContent: 'center' },
           gap: '2px',
           opacity: config.badgeOpacity / 100,
           filter: badgeFilter,
@@ -565,7 +551,9 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
     );
 
     const usernameNode = (
-      <span className="chat-username-token" style={usernameStyle}>
+      <span className="chat-username-token" style={cat ? {
+        ...usernameStyle, marginRight: 0, padding: 0, borderRadius: 0, backgroundColor: undefined, fontSize: 'inherit',
+      } : usernameStyle}>
         {message.displayName}
       </span>
     );
@@ -596,7 +584,7 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
         aria-hidden="true"
         className="message-decoration-asset"
         style={{
-          ...getMessageDecorationStyle(config, isSmsRight),
+          ...getMessageDecorationStyle(config, isRight),
           ...(onUpdateConfig ? { pointerEvents: 'auto', cursor: 'grab' } : {}),
         }}
         {...assetDrag('messageDecoration')}
@@ -612,11 +600,68 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
     );
     const particleNodes = particlesEnabled && particles.map(p => (
       <div key={p.id} className="chat-particle" style={{ left: '50%', top: '50%', backgroundColor: p.color,
+        animationDelay: p.age ? `-${p.age}ms` : undefined,
         boxShadow: `0 0 6px ${p.color}`, '--dx': `${p.dx}px`, '--dy': `${p.dy}px` } as React.CSSProperties} />
     ));
 
-    if (sms) {
-      const alignClass = isSmsRight ? 'sms-align-right' : 'sms-align-left';
+    const badgeAbove = config.badgePosition === 'aboveName' && badgesNode && (
+      <div style={cat ? undefined : { display: 'flex', alignItems: 'center', marginBottom: 2 }}>{badgesNode}</div>
+    );
+    const author = <>
+      {config.badgePosition === 'beforeName' && badgesNode}
+      {usernameNode}
+      {!cat && renderStacked && timestampNode}
+      {config.badgePosition === 'right' && badgesNode}
+    </>;
+    const eventHeading = eventLabelNode && <div style={{ marginBottom: cat || sms ? 4 : 2 }}>{eventLabelNode}</div>;
+    const speech = <>{bodyNode}{spamBadgeNode}{timestampNode}</>;
+
+    if (cat) {
+      flowClassName = 'chat-message-flow--cat';
+      flowStyle = { maxWidth: `${config.maxMessageWidth}%` };
+      const wide = displayText.length > 120 && (displayText.length > 240 || [...displayText].length > 120);
+      const phase = hashUsername(message.id);
+      const nameColor = config.usernamePill ? config.usernamePillBg : config.messageBg;
+      const background = bubbleStyle.background;
+      const unit = (value: React.CSSProperties['fontSize']) => `calc(var(--cat-unit) * ${value})`;
+      const row = {
+        fontFamily: config.fontFamily, fontSize: unit(bubbleStyle.fontSize),
+        '--cat-size': config.catSize, '--cat-fill': background, '--cat-direction': isRight ? 1 : -1,
+        '--cat-opacity': config.catOpacity / 100,
+        '--cat-delay': `-${(phase % 23) * .67}s`, '--cat-period': `${4.8 + (phase % 9) * .22}s`,
+        '--cat-blink-interval': `${config.catBlinkInterval}s`,
+        '--cat-blink-delay': `-${(phase * 37 % 101) / 101 * config.catBlinkInterval}s`,
+        '--cat-blink-half': `${(config.catBlinkDuration / 2) / (config.catBlinkInterval * 1000) * 100}%`,
+        '--cat-head-speed': config.catHeadSpeed / 100, '--cat-head-amplitude': config.catHeadAmplitude / 100,
+        '--cat-bubble-speed': config.catBubbleSpeed / 100, '--cat-bubble-amplitude': config.catBubbleAmplitude / 100,
+      } as React.CSSProperties;
+      contents = (
+        <div key="cat" className={`cat-viewport${config.reducedMotion ? ' message-reduced-motion' : ''}`}
+          style={{ animation, opacity, '--message-accent-color': accentColor } as React.CSSProperties}>
+          <div className="cat-row relative grid origin-top justify-center wrap-anywhere" data-cat-side={isRight ? 'right' : 'left'} data-wide={wide} style={row}
+            data-tilt={config.enableMessageTilt} data-floating={config.catFloat && !config.reducedMotion && documentVisible}
+            data-blink={config.catBlink} data-gaze={config.catGaze}
+            data-head-motion={config.catHeadAmplitude > 0} data-bubble-motion={config.catBubbleAmplitude > 0}>
+            <CatHead coat={hashUsername(message.username)} />
+            <div className={`max-w-full text-center leading-tight break-all cat-name${config.underlineUsername ? ' message-underline-username' : ''}`} style={{
+              background: styleResolution.roleNameBackground ?? hexToRgba(nameColor, config.usernamePillOpacity / 100),
+              fontSize: config.usernameFontSize ? unit(config.usernameFontSize) : 'inherit',
+            }}>{badgeAbove}{author}</div>
+            <div className="cat-cloud">
+              <div className={`cat-speech ${bubbleClass}`} style={{
+                ...bubbleStyleWithVars, background, fontSize: 'inherit',
+                padding: `${unit(config.messagePadding * .6)} min(9.2cqw, ${unit(config.messagePadding * (wide ? .95 : 1.8))})`,
+                [isRight ? 'borderTopRightRadius' : 'borderTopLeftRadius']: 0,
+              }}>
+                {particleNodes}{skinNode}{decorationNode}
+                <div className="message-content-layer">{eventHeading}{speech}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    } else if (sms) {
+      const alignClass = isRight ? 'sms-align-right' : 'sms-align-left';
       const resolvedBoxShadow = config.messageShadow === 'whiteGlow'
         ? '0 0 22px rgba(255,255,255,0.70), 0 0 8px rgba(255,255,255,0.55), 0 4px 14px rgba(0,0,0,0.08)'
         : bubbleStyle.boxShadow;
@@ -628,7 +673,7 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
         borderRadius: config.messageBorderRadius,
         backdropFilter: bubbleStyle.backdropFilter,
         WebkitBackdropFilter: bubbleStyle.WebkitBackdropFilter,
-        transform: smsTiltDeg !== 0 ? `rotate(${smsTiltDeg}deg)` : undefined,
+        transform: tilt !== 0 ? `rotate(${tilt}deg)` : undefined,
         boxShadow: resolvedBoxShadow,
       };
 
@@ -663,11 +708,7 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
             {decorationNode}
 
             <div className="sms-text">
-              {eventLabelNode && (
-                <div style={{ marginBottom: 4 }}>
-                  {eventLabelNode}
-                </div>
-              )}
+              {eventHeading}
               <span style={smsBodyStyle}>
                 {renderBodyContent(displayText, config, displayFlags)}
               </span>
@@ -699,25 +740,12 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
           {skinNode}
 
           <div className="message-content-layer">
-            {eventLabelNode && (
-              <div style={{ marginBottom: 2 }}>
-                {eventLabelNode}
-              </div>
-            )}
-
-            {config.badgePosition === 'aboveName' && badgesNode && (
-              <div style={{ display: 'flex', alignItems: 'center', marginBottom: 2 }}>
-                {badgesNode}
-              </div>
-            )}
-
+            {eventHeading}
+            {badgeAbove}
             {renderStacked ? (
               <>
                 <div style={{ display: 'flex', alignItems: 'center', marginBottom: 2 }}>
-                  {config.badgePosition === 'beforeName' && badgesNode}
-                  {usernameNode}
-                  {timestampNode}
-                  {config.badgePosition === 'right' && badgesNode}
+                  {author}
                 </div>
                 <div style={{ paddingLeft: config.messageBorderLeft ? 2 : 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
                   {bodyNode}
@@ -726,13 +754,9 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
               </>
             ) : (
               <>
-                {config.badgePosition === 'beforeName' && badgesNode}
-                {usernameNode}
-                {config.badgePosition === 'right' && badgesNode}
+                {author}
                 {separatorNode}
-                {bodyNode}
-                {spamBadgeNode}
-                {timestampNode}
+                {speech}
               </>
             )}
           </div>
@@ -745,7 +769,6 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
     <MessageFlowShell
       messageId={message.id}
       className={flowClassName}
-      innerClassName={innerClassName}
       style={flowStyle}
       entered={entered}
       hiding={hiding}
@@ -755,7 +778,11 @@ function ChatMessageItemComponent({ message, lifetimeStartedAt, documentVisible 
       interactive={Boolean(onUpdateConfig)}
       onFlowLayoutChange={onFlowLayoutChange}
     >
-      {contents}
+      {cat ? contents : (
+        <div className={`chat-message-flow-inner${innerClassName ? ` ${innerClassName}` : ''}`}>
+          <div className="chat-message-flow-content">{contents}</div>
+        </div>
+      )}
     </MessageFlowShell>
   );
 }

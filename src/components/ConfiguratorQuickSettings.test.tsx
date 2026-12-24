@@ -25,7 +25,7 @@ afterEach(async () => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
-async function mount(theme = 'dark') {
+async function mount(theme = 'custom') {
   window.history.replaceState({}, '', `/editor?theme=${theme}&channel=quick_test&hideAfter=0&animationIn=none&enableShimmer=false`);
   await act(async () => root.render(<ConfiguratorV2 onLaunchOverlay={() => {}} />));
 }
@@ -53,24 +53,29 @@ async function color(label: string, value: string) {
 function params() { return new URL(container.querySelector<HTMLInputElement>('[aria-label="URL для OBS Browser Source"]')!.value).searchParams; }
 
 describe('quick access to Kiku and shared settings', () => {
-  it.each(['Старт', 'Стиль', 'Ассеты', 'Поведение', 'OBS', 'Все цвета', 'Эффекты и движение', 'Точная настройка и диагностика'])(
-    'restores the selected ordinary tab after a round-trip through Kiku: %s', async tab => {
+  it.each(['Вид', 'Текст', 'Цвета', 'Чат', 'Эффекты', 'Холст'])(
+    'restores the selected tab independently for both designs: %s', async tab => {
       await mount();
+      const selected = () => container.querySelector('nav button[aria-pressed="true"]')?.textContent?.trim();
+      const tabs = () => [...container.querySelectorAll('nav button')].map(b => b.textContent?.trim());
+      expect(tabs()).toEqual(['Вид', 'Текст', 'Цвета', 'Чат', 'Эффекты', 'Холст']);
       await click(tab);
-      await click('Настройки Kiku');
+      await click('Kiku');
       expect(params().get('theme')).toBe('kiku');
-      expect(container.querySelector('[aria-label="Настройки Kiku"]')).not.toBeNull();
-      await click('Другие темы');
+      expect(tabs()).toEqual(['Сцена', 'Текст', 'Цвета', 'Чат', 'Эффекты', 'Слои']);
+      await click('Слои');
+      await click('Котики');
       expect(params().get('channel')).toBe('quick_test');
-      expect(params().get('theme')).toBe('dark');
-      const selected = [...container.querySelectorAll('aside button[aria-pressed="true"]')];
-      expect(selected.some(button => button.textContent?.trim() === tab)).toBe(true);
+      expect(params().get('layoutTemplate')).toBe('catBubble');
+      expect(selected()).toBe(tab);
+      await click('Kiku');
+      expect(selected()).toBe('Слои');
     },
   );
 
   it('collects colors from different categories and keeps existing controls in sync', async () => {
     await mount();
-    await click('Все цвета');
+    await click('Цвета');
     await color('Цвет текста', '#123456');
     await color('Фон сообщения', '#223344');
     await color('Подложка события', '#334455');
@@ -78,40 +83,43 @@ describe('quick access to Kiku and shared settings', () => {
     await color('Цвет упоминания', '#556677');
     expect(Object.fromEntries(['textColor', 'messageBg', 'eventLabelBg', 'chatFrameBorderColor', 'mentionColor'].map(key => [key, params().get(key)])))
       .toEqual({ textColor: '#123456', messageBg: '#223344', eventLabelBg: '#334455', chatFrameBorderColor: '#445566', mentionColor: '#556677' });
-    await click('Стиль');
-    await click('Цвета');
+    await click('Текст');
     expect(input('Цвет текста').value).toBe('#123456');
     await color('Цвет текста', '#abcdef');
-    await click('Все цвета');
+    await click('Цвета');
     expect(input('Цвет текста').value).toBe('#abcdef');
   });
 
   it('offers only effective Kiku colors and synchronizes the original text controls', async () => {
     await mount('kiku');
-    await click('Все цвета');
+    await click('Цвета');
     expect(() => input('Фон сообщения')).toThrow();
     await color('Цвет текста', '#123456');
     await color('Цвет имени', '#456789');
     await color('Цвет счётчика повторов', '#abcdef');
     expect(params().get('textColor')).toBe('#123456');
     expect(container.querySelector<HTMLElement>('.kiku-message')!.style.getPropertyValue('--kiku-name-color')).toBe('#456789');
-    await click('Все настройки Kiku');
+    await click('Текст');
     expect(input('Цвет текста').value).toBe('#123456');
     expect(input('Цвет имени').value).toBe('#456789');
     await color('Цвет текста', '#fedcba');
-    await click('Все цвета');
+    await click('Цвета');
     expect(input('Цвет текста').value).toBe('#fedcba');
     expect(input('Цвет счётчика повторов').value).toBe('#abcdef');
   });
 
-  it.each(['dark', 'kiku'])('updates shared effect settings in %s and respects reduced motion', async theme => {
+  it.each(['custom', 'kiku'])('updates shared effect settings in %s and respects reduced motion', async theme => {
     await mount(theme);
-    await click('Эффекты и движение');
+    await click('Эффекты');
     await click('Блик на карточках');
     expect(params().get('enableShimmer')).toBe('true');
     if (theme === 'kiku') expect(container.querySelector('[data-kiku-shimmer]')).not.toBeNull();
     await click('Уменьшить движение');
     expect(params().get('reducedMotion')).toBe('true');
     if (theme === 'kiku') expect(container.querySelector('[data-kiku-shimmer]')).toBeNull();
+    else expect(container.querySelector('[data-floating="true"]')).toBeNull();
+    await click(theme === 'kiku' ? 'Котики' : 'Kiku');
+    expect(params().get('reducedMotion')).toBe('false');
+    expect(params().get('enableShimmer')).toBe('false');
   });
 });

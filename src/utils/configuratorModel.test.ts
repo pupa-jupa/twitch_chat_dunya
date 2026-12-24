@@ -1,216 +1,176 @@
 import { describe, expect, it } from 'vitest';
+import { parseConfigFromSearch } from '../components/OverlayPage';
 import { DEFAULT_CONFIG } from '../types/chat';
-import {
-  applyStarterRecipeConfig,
-  CONFIGURATOR_TABS,
-  getDefaultConfiguratorTab,
-  getVisibleConfiguratorTabs,
-  STARTER_RECIPES,
-  transitionConfiguratorTheme,
-} from './configuratorModel';
-import * as configuratorModel from './configuratorModel';
+import { CONFIG_ENUMS } from '../types/configEnums';
+import { configuratorConfigReducer as reduce, createEditorState, initialConfig, type Design, type ConfiguratorConfigAction } from './configuratorModel';
+import { readSavedConfiguratorState } from './configuratorPersistence';
 import { applySceneProfile, resolveEffectiveOverlayConfig } from './overlayConfigTools';
+import { buildOverlayUrl } from './overlayUrl';
 
-describe('configurator model', () => {
-  it('does not inherit the Kiku template on a theme-only JSON exit, but respects an explicit layout', () => {
-    const entered = transitionConfiguratorTheme(DEFAULT_CONFIG, 'kiku', null);
-    const load = (layoutTemplate?: string) => configuratorModel.configuratorConfigReducer(entered, {
-      type: 'import', input: { theme: 'dark', channel: 'stream', layoutTemplate },
+const pairs = [
+  { active: 'cats', alternate: 'kiku' },
+  { active: 'kiku', alternate: 'cats' },
+] as const;
+const select = (design: Design) => ({ type: 'select', design } as const);
+
+describe('two independent editor designs', () => {
+  it('checks every transition of the finite two-design model against independent named profiles', () => {
+    const profile = (design: Design, mask: number, channel: string) => ({
+      ...initialConfig(design, channel),
+      ...(mask & 1 ? { hideAfter: 39 } : {}),
+      ...(mask & 2 ? { textColor: '#112233' } : {}),
+      ...(mask & 4 ? design === 'cats' ? { catSize: 123 } : { kikuNameplateWidth: 78 } : {}),
     });
-    for (const value of [undefined, 'invalid']) {
-      expect(load(value)).toMatchObject({
-        config: { theme: 'dark', channel: 'stream', layoutTemplate: DEFAULT_CONFIG.layoutTemplate }, savedBeforeKiku: null,
-      });
+    let transitions = 0;
+    for (const { active, alternate } of pairs) for (const channel of ['', 'stream']) {
+      for (let c = 0; c < 8; c++) for (let k = 0; k < 8; k++) {
+        const profiles = { cats: profile('cats', c, channel), kiku: profile('kiku', k, channel) };
+        const start = { config: profiles[active], other: profiles[alternate] };
+        const check = (action: ConfiguratorConfigAction, target: Design, expected = profiles[target], shared = channel) => {
+          const actual = reduce(start, action);
+          const other = profiles[target === 'cats' ? 'kiku' : 'cats'];
+          expect(actual).toEqual({ config: expected, other: { ...other, channel: shared } });
+          transitions++;
+        };
+        check(select('cats'), 'cats');
+        check(select('kiku'), 'kiku');
+        check({ type: 'reset' }, active, initialConfig(active, channel));
+        check({ type: 'update', update: v => ({ ...v, hideAfter: 39 }) }, active, { ...profiles[active], hideAfter: 39 });
+        const next = channel ? '' : 'stream';
+        check({ type: 'update', update: v => ({ ...v, channel: next }) }, active, { ...profiles[active], channel: next }, next);
+        check({ type: 'import', input: { layoutTemplate: 'catBubble', catSize: 123 } }, 'cats', { ...profiles.cats, catSize: 123 });
+        check({ type: 'import', input: { theme: 'kiku', kikuNameplateWidth: 78 } }, 'kiku', { ...profiles.kiku, kikuNameplateWidth: 78 });
+        check({ type: 'import', input: { textColor: '#112233' } }, active, { ...profiles[active], textColor: '#112233' });
+        check({ type: 'import', input: { theme: 'dark', channel: next } }, active);
+        const raw = JSON.stringify(start);
+        expect(readSavedConfiguratorState({ getItem: () => raw })).toEqual(start);
+      }
     }
-    for (const value of ['smsBubble', 'kikuChat']) expect(load(value).config.layoutTemplate).toBe(value);
-    expect(entered.config.layoutTemplate).toBe('kikuChat');
-  });
-  it('keeps reduced motion on theme changes, including a Kiku round trip', () => {
-    const entered = transitionConfiguratorTheme({ ...DEFAULT_CONFIG, reducedMotion: true }, 'kiku', null);
-    expect(entered.config.reducedMotion).toBe(true);
-    expect(transitionConfiguratorTheme(entered.config, 'dark', entered.savedBeforeKiku).config.reducedMotion).toBe(true);
-    expect(transitionConfiguratorTheme(entered.config, 'light', entered.savedBeforeKiku).config.reducedMotion).toBe(true);
+    expect(transitions).toBe(2304);
   });
 
-  it('applies a different requested theme when leaving a saved named-theme workspace', () => {
-    const before = {
-      ...DEFAULT_CONFIG, theme: 'dark' as const, messageBg: '#123456', fontFamily: 'Georgia', messageBorderRadius: 23,
-    };
-    const entered = transitionConfiguratorTheme(before, 'kiku', null);
-    const exited = transitionConfiguratorTheme({ ...entered.config, channel: 'latest_channel', hideBots: false }, 'light', entered.savedBeforeKiku);
-
-    expect(exited.config).toMatchObject({
-      theme: 'light', messageBg: '#ffffff', fontFamily: 'Inter', messageBorderRadius: 8,
-      channel: 'latest_channel', hideBots: false,
+  it('starts with a transparent vertical cat chat and a fresh readable Kiku design', () => {
+    const { config, other } = createEditorState();
+    expect(config).toMatchObject({
+      theme: 'custom', layoutTemplate: 'catBubble', layoutStyle: 'vertical', chatFrameStyle: 'none',
+      visualAssetPack: 'none', enableSpamCollapse: false, collapseSameUser: false, priorityMode: false,
+      previewCanvasWidth: 400, previewCanvasHeight: 640, fontFamily: 'Comfortaa', maxMessages: 4,
+      catSide: 'alternate', catFloat: true, enableMessageTilt: true, textGlowIntensity: 0,
+      bubbleSkinPreset: 'none', messageDecorationPreset: 'none', chatFrameDecorationPreset: 'none',
     });
-    expect(exited.savedBeforeKiku).toBeNull();
+    expect(other).toMatchObject({
+      theme: 'kiku', layoutTemplate: 'kikuChat', kikuSceneMode: 'transparent',
+      usernameFontSize: 10.5, textColor: '#383653', kikuNameplateWidth: 136,
+    });
+    expect(createEditorState('kiku')).toEqual({ config: other, other: config });
   });
 
-  it('keeps the pre-Kiku workspace when importing operational fields without an explicit theme', () => {
-    const before = {
-      ...DEFAULT_CONFIG,
-      visualAssetPack: 'auroraLoft' as const,
-      bubbleSkinPreset: 'custom' as const,
-      bubbleSkinCustomUrl: 'saved-bubble.png',
+  it.each(pairs)('restores all $active edits after editing $alternate, sharing only the channel', ({ active, alternate }) => {
+    const start = createEditorState(active);
+    const a = {
+      ...start.config, channel: 'one', maxMessages: 21, hideAfter: 33, reducedMotion: true,
+      hideCommands: true, hideBots: false, eventDurationMultiplier: 3, mentionColor: '#cc00ff',
+      catOpacity: 43, kikuNameplateWidth: 84, kikuSceneMode: 'bubbles' as const,
+      bubbleSkinCustomUrl: 'data:image/png;base64,AA==', messageDecorationCustomUrl: 'https://example.org/art.png',
+      chatFrameDecorationCustomUrl: 'file:///C:/OBS/frame.png',
     };
-    const entered = configuratorModel.configuratorConfigReducer({ config: before, savedBeforeKiku: null }, { type: 'theme', theme: 'kiku' });
-    const imported = configuratorModel.configuratorConfigReducer(entered, { type: 'import', input: { channel: 'newchannel', eventDurationMultiplier: 3 } });
+    const edited = reduce(start, { type: 'update', update: a });
+    const switched = reduce(edited, select(alternate));
+    expect(switched).toEqual({ config: { ...start.other, channel: 'one' }, other: a });
+    const b = { ...start.other, channel: 'two', maxMessages: 7, hideAfter: 4, textColor: '#112233' };
+    const changed = reduce(switched, { type: 'update', update: c => ({ ...c, ...b }) });
+    const returned = reduce(changed, select(active));
+    expect(returned).toEqual({ config: { ...a, channel: 'two' }, other: b });
+    expect(reduce(returned, select(active))).toBe(returned);
+    expect(reduce(changed, select(active))).toEqual(returned);
+    expect(reduce(returned, select(alternate))).toEqual(changed);
+    expect(reduce(returned, { type: 'reset' })).toEqual({ config: { ...start.config, channel: 'two' }, other: b });
+    expect(start).toEqual(createEditorState(active));
+  });
 
-    expect(imported.config).toMatchObject({ theme: 'kiku', channel: 'newchannel' });
-    expect(imported.savedBeforeKiku).toEqual(before);
-    const exited = configuratorModel.configuratorConfigReducer(imported, { type: 'theme', theme: 'dark' });
-    expect(exited.config).toMatchObject({
-      channel: 'newchannel', eventDurationMultiplier: 3, visualAssetPack: 'auroraLoft', bubbleSkinPreset: 'custom', bubbleSkinCustomUrl: 'saved-bubble.png',
+  it.each(pairs)('targets a partial or complete $alternate import from $active without copying defaults across', ({ active, alternate }) => {
+    const start = createEditorState(active);
+    const state = { config: { ...start.config, hideAfter: 19 }, other: { ...start.other, hideAfter: 55 } };
+    const selector = alternate === 'kiku' ? { theme: 'kiku' } : { layoutTemplate: 'catBubble' };
+    const input = { ...selector, channel: ' #Some_Channel ', catSize: 999, kikuNameplateWidth: 1, textColor: '#f08' };
+    const partial = reduce(state, { type: 'import', input });
+    expect(partial).toEqual({
+      config: { ...state.other, channel: 'some_channel', catSize: 128, kikuNameplateWidth: 60, textColor: '#ff0088' },
+      other: { ...state.config, channel: 'some_channel' },
+    });
+    expect(reduce(partial, { type: 'import', input })).toEqual(partial);
+    const full = { ...initialConfig(alternate), hideAfter: 21, maxMessages: 10, channel: 'full' };
+    expect(reduce(state, { type: 'import', input: full })).toEqual({
+      config: full, other: { ...state.config, channel: 'full' },
     });
   });
 
-  it('clears the pre-Kiku snapshot when the imported configuration explicitly supplies a theme', () => {
-    const entered = configuratorModel.configuratorConfigReducer({ config: DEFAULT_CONFIG, savedBeforeKiku: null }, { type: 'theme', theme: 'kiku' });
-    const imported = configuratorModel.configuratorConfigReducer(entered, { type: 'import', input: { ...entered.config, channel: 'imported', theme: 'kiku' } });
-
-    expect(imported.savedBeforeKiku).toBeNull();
-    expect(imported.config).toMatchObject({ channel: 'imported', theme: 'kiku' });
+  it.each(pairs)('keeps $active selected on invalid selectors and protects its identity on direct updates', ({ active }) => {
+    const state = createEditorState(active);
+    const input = { theme: null, layoutTemplate: 'invalid', channel: 'bad login', hideAfter: 38 };
+    expect(reduce(state, { type: 'import', input })).toEqual({ ...state, config: { ...state.config, hideAfter: 38 } });
+    const update = { ...state.config, layoutTemplate: state.other.layoutTemplate, theme: state.other.theme, fontSize: 16 };
+    expect(reduce(state, { type: 'update', update })).toEqual({ ...state, config: { ...state.config, fontSize: 16 } });
+    expect(reduce(state, { type: 'update', update: c => c })).toBe(state);
   });
 
-  it('keeps the snapshot if a partial import supplies an invalid theme that normalization rejects', () => {
-    const before = { ...DEFAULT_CONFIG, visualAssetPack: 'auroraLoft' as const, bubbleSkinCustomUrl: 'saved-bubble.png' };
-    const entered = configuratorModel.configuratorConfigReducer({ config: before, savedBeforeKiku: null }, { type: 'theme', theme: 'kiku' });
-    const imported = configuratorModel.configuratorConfigReducer(entered, { type: 'import', input: { theme: null, channel: 'newchannel' } });
-
-    expect(imported.config).toMatchObject({ theme: 'kiku', channel: 'newchannel' });
-    expect(imported.savedBeforeKiku).toEqual(before);
+  it('keeps edited cat settings through effective OBS export and clamps invalid URL fields', () => {
+    const input = { catSide: 'right', catFloat: false, catSize: 105, catOpacity: 77 };
+    const edited = reduce(createEditorState(), { type: 'import', input });
+    expect(edited.config).toMatchObject({ layoutTemplate: 'catBubble', ...input });
+    const effective = resolveEffectiveOverlayConfig(edited.config);
+    const url = new URL(buildOverlayUrl('file:///chat.html', effective));
+    expect(parseConfigFromSearch(url.search)).toEqual(effective);
+    expect(parseConfigFromSearch('?layoutTemplate=catBubble&catSize=9999&catSide=x&catOpacity=-1&catFloat=0'))
+      .toMatchObject({ layoutTemplate: 'catBubble', catSize: 128, catSide: 'alternate', catOpacity: 0, catFloat: false });
   });
 
-  it('replays a theme change without losing the saved settings in StrictMode', () => {
-    const config = { ...DEFAULT_CONFIG, visualAssetPack: 'auroraLoft' as const, bubbleSkinCustomUrl: 'saved.png' };
-    const state = { config, savedBeforeKiku: null };
-    const entered = configuratorModel.configuratorConfigReducer(state, { type: 'theme', theme: 'kiku' });
-    const first = configuratorModel.configuratorConfigReducer(entered, { type: 'theme', theme: 'dark' });
-    const replayed = configuratorModel.configuratorConfigReducer(entered, { type: 'theme', theme: 'dark' });
-
-    expect(first.config.visualAssetPack).toBe('auroraLoft');
-    expect(first.config.bubbleSkinCustomUrl).toBe('saved.png');
-    expect(replayed).toEqual(first);
-    expect(entered.savedBeforeKiku).toEqual(config);
-  });
-
-  it.each(['clean', 'cozy', 'minimal', 'broadcast', 'ticker'] as const)('leaves Kiku when applying %s', recipe => {
-    const entered = transitionConfiguratorTheme({ ...DEFAULT_CONFIG, channel: 'streamer' }, 'kiku', null);
-    const next = applyStarterRecipeConfig(entered.config, recipe);
-    const effective = resolveEffectiveOverlayConfig(next);
-
-    expect(effective.theme).not.toBe('kiku');
-    expect(effective.layoutTemplate).not.toBe('kikuChat');
-    expect(effective.channel).toBe('streamer');
-    expect(effective.stylePack).not.toBe('none');
-  });
-
-  it.each(['clean', 'cozy', 'minimal', 'broadcast'] as const)('restores vertical layout after Ticker → %s', recipe => {
-    const ticker = applyStarterRecipeConfig(DEFAULT_CONFIG, 'ticker');
-    expect(applyStarterRecipeConfig(ticker, recipe).layoutStyle).toBe('vertical');
+  const legacy = CONFIG_ENUMS.layoutTemplate.filter(layout => layout !== 'kikuChat' && layout !== 'catBubble');
+  it.each(legacy)('honors %s in old OBS links without installing a third design', layoutTemplate => {
+    const config = parseConfigFromSearch('?mode=overlay&theme=dark&channel=old&layoutTemplate=' + layoutTemplate);
+    expect(config).toMatchObject({ theme: 'dark', channel: 'old', layoutTemplate });
+    for (const { active } of pairs) {
+      const state = createEditorState(active);
+      expect(reduce(state, { type: 'import', input: config })).toBe(state);
+    }
   });
 
   it.each(['gameplay', 'chatting', 'brb'] as const)('restores vertical layout after horizontal → %s scene', scene => {
     const ticker = applySceneProfile(DEFAULT_CONFIG, 'horizontal');
     expect(applySceneProfile(ticker, scene).layoutStyle).toBe('vertical');
   });
+});
 
-  it('keeps Kiku operational edits when a recipe restores the previous configuration', () => {
-    const entered = configuratorModel.configuratorConfigReducer(
-      { config: DEFAULT_CONFIG, savedBeforeKiku: null }, { type: 'theme', theme: 'kiku' },
-    );
-    const edited = { ...entered, config: { ...entered.config, channel: 'new_channel', hideCommands: false } };
-    const next = configuratorModel.configuratorConfigReducer(edited, { type: 'recipe', recipeId: 'cozy' });
-
-    expect(next.config).toMatchObject({ theme: 'custom', channel: 'new_channel', hideCommands: false, layoutTemplate: 'smsBubble' });
-    expect(next.savedBeforeKiku).toBeNull();
+describe('cat editor geometry', () => {
+  it('never lets a pair of insets consume the canvas, on import or a later resize', () => {
+    const state = createEditorState();
+    for (const frame of ['solid', 'none', 'glass'] as const) {
+      for (const width of [240, 400, 960]) for (const height of [160, 180, 640]) {
+        const input = {
+          previewCanvasWidth: width, previewCanvasHeight: height, chatFrameStyle: frame,
+          safeAreaX: 80, safeAreaY: 80, chatFramePadding: 32,
+        };
+        for (const { config } of [
+          reduce(state, { type: 'import', input }),
+          reduce(state, { type: 'update', update: { ...state.config, ...input } }),
+        ]) {
+          const inset = config.chatFramePadding + (frame === 'none' ? 0 : 1);
+          expect(width - 2 * (inset + config.safeAreaX)).toBeGreaterThanOrEqual(144);
+          expect(height - 2 * (inset + config.safeAreaY)).toBeGreaterThanOrEqual(100);
+          expect(config.safeAreaX).toBeLessThanOrEqual(80);
+          expect(config.safeAreaY).toBeLessThanOrEqual(80);
+        }
+      }
+    }
   });
 
-  it('restores hidden non-Kiku settings after leaving the isolated preset', () => {
-    const beforeKiku = {
-      ...DEFAULT_CONFIG,
-      theme: 'dark' as const,
-      channel: 'before_kiku',
-      visualAssetPack: 'auroraLoft' as const,
-      bubbleSkinPreset: 'custom' as const,
-      bubbleSkinCustomUrl: 'saved-bubble.png',
-      messageDecorationPreset: 'custom' as const,
-      messageDecorationCustomUrl: 'saved-decoration.png',
-    };
-
-    const entered = transitionConfiguratorTheme(beforeKiku, 'kiku', null);
-    const editedInKiku = {
-      ...entered.config,
-      channel: 'edited_in_kiku',
-      hideCommands: false,
-    };
-    const exited = transitionConfiguratorTheme(editedInKiku, 'custom', entered.savedBeforeKiku);
-
-    expect(exited.config).toMatchObject({
-      theme: 'custom',
-      channel: 'edited_in_kiku',
-      hideCommands: false,
-      visualAssetPack: 'auroraLoft',
-      bubbleSkinPreset: 'custom',
-      bubbleSkinCustomUrl: 'saved-bubble.png',
-      messageDecorationPreset: 'custom',
-      messageDecorationCustomUrl: 'saved-decoration.png',
-    });
-    expect(exited.savedBeforeKiku).toBeNull();
-  });
-
-  it('keeps the first screen focused on quick-start controls', () => {
-    const tab = getDefaultConfiguratorTab();
-
-    expect(tab.id).toBe('start');
-    expect(tab.sectionIds).toEqual(['connection', 'recipes', 'scene', 'asset-pack']);
-    expect(tab.sectionIds.length).toBeLessThanOrEqual(4);
-  });
-
-  it('keeps advanced controls out of the default visible tab set', () => {
-    const visible = getVisibleConfiguratorTabs('focused').map(tab => tab.id);
-
-    expect(visible).toContain('start');
-    expect(visible).toContain('style');
-    expect(visible).toContain('assets');
-    expect(visible).toContain('behavior');
-    expect(visible).toContain('obs');
-    expect(visible).not.toContain('advanced');
-  });
-
-  it('does not duplicate section ownership across tabs', () => {
-    const sectionIds = CONFIGURATOR_TABS.flatMap(tab => tab.sectionIds);
-    const unique = new Set(sectionIds);
-
-    expect(unique.size).toBe(sectionIds.length);
-  });
-
-  it('keeps every feature domain reachable from the tab model', () => {
-    const sectionIds = CONFIGURATOR_TABS.flatMap(tab => tab.sectionIds);
-
-    expect(sectionIds).toEqual(expect.arrayContaining([
-      'bubble-background',
-      'bubble-frame',
-      'message-decoration',
-      'frame-decoration',
-      'typography',
-      'roles',
-      'events',
-      'filters',
-      'readability',
-      'export',
-    ]));
-  });
-
-  it('applies cozy art as a readable light SMS composition', () => {
-    const next = applyStarterRecipeConfig(DEFAULT_CONFIG, 'cozy');
-
-    expect(STARTER_RECIPES.some(recipe => recipe.id === 'cozy')).toBe(true);
-    expect(next.layoutTemplate).toBe('smsBubble');
-    expect(next.visualAssetPack).toBe('porcelainTea');
-    expect(next.bubbleBackgroundMode).toBe('solid');
-    expect(next.messageBg).toBe('#ffffff');
-    expect(next.textColor).toBe('#1a1a1a');
-    expect(next.textShadow).toBe('none');
+  it('keeps a shared nickname color from old files until a user chooses its own color', () => {
+    const start = reduce(createEditorState(), { type: 'import', input: {
+      layoutTemplate: 'catBubble', layoutStyle: 'bento', usernamePill: false, messageBg: '#eaeaea', usernamePillBg: '#999999',
+    } });
+    expect(start.config).toMatchObject({ usernamePill: true, usernamePillBg: '#eaeaea', layoutStyle: 'vertical' });
+    const changed = reduce(start, { type: 'update', update: c => ({ ...c, usernamePillBg: '#00ffee' }) });
+    expect(changed.config.usernamePillBg).toBe('#00ffee');
+    expect(changed.config.messageBg).toBe('#eaeaea');
   });
 });

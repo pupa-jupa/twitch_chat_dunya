@@ -27,10 +27,13 @@ export function useAssetDrag(
       event.stopPropagation();
       stop();
       const { clientX, clientY, pointerId, currentTarget } = event;
+      const row = config.layoutTemplate === 'catBubble' && !frame ? currentTarget.closest<HTMLElement>('.cat-row') : null;
+      const dragScale = scale * (Number(row?.style.scale) || 1);
+      const dragTilt = tilt * Number(row?.style.getPropertyValue('--lean') || 1);
       const xKey = `${asset}OffsetX` as const, yKey = `${asset}OffsetY` as const;
       const base = { x: config[xKey], y: config[yKey] };
       const move = createDragOffsetUpdater(base, ev => {
-        const delta = getPreviewDragDelta(ev.clientX - clientX, ev.clientY - clientY, scale, mirrored, tilt);
+        const delta = getPreviewDragDelta(ev.clientX - clientX, ev.clientY - clientY, dragScale, mirrored, dragTilt);
         return { x: bound(base.x + delta.x), y: bound(base.y + delta.y) };
       }, ({ x, y }) => latest.current?.({ [xKey]: x, [yKey]: y }));
       session.current = startPointerDragSession(window, move, {

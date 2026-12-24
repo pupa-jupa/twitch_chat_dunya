@@ -61,6 +61,61 @@ function shell() { return container.querySelector<HTMLDivElement>('.chat-message
 function state() { return shell()?.dataset.messageFlowState; }
 
 describe('message card visibility lifecycle', () => {
+  const renderCat = (start: number, shown: boolean, patch: Partial<OverlayConfig> = {}) => act(async () =>
+    root.render(<ChatMessageItem message={message} lifetimeStartedAt={start} documentVisible={shown}
+      config={{ ...config, layoutTemplate: 'catBubble', hideAfter: 0, enableParticles: true, particleMode: 'all', ...patch }} />));
+
+  it('does not replay cat effects after a late first frame, a tab restore or a motion change', async () => {
+    const start = Date.now();
+    await renderCat(start, false);
+    await advance(2000);
+    await renderCat(start, true);
+    await enter();
+    expect(state()).toBe('visible');
+    expect(container.querySelector<HTMLElement>('.cat-viewport')!.style.animation).not.toContain('chatFadeIn');
+    expect(container.querySelector('.chat-particle')).toBeNull();
+    await renderCat(start, true, { reducedMotion: true });
+    await renderCat(start, true);
+    expect(container.querySelector('.chat-particle')).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('accounts for the age of a partially elapsed particle burst when motion is enabled', async () => {
+    const start = Date.now();
+    await renderCat(start, true, { reducedMotion: true });
+    await advance(1100);
+    await renderCat(start, true);
+    expect(container.querySelector<HTMLElement>('.chat-particle')!.style.animationDelay).toBe('-1100ms');
+    await advance(200);
+    expect(container.querySelector('.chat-particle')).toBeNull();
+    await renderCat(start, true, { reducedMotion: true });
+    await renderCat(start, true);
+    expect(container.querySelector('.chat-particle')).toBeNull();
+  });
+
+  it('limits the effect age of a restored cat to its own template', async () => {
+    const start = Date.now() - 2000;
+    await renderCat(start, true);
+    await enter();
+    expect(container.querySelector('.chat-particle')).toBeNull();
+    await renderCat(start, true, { layoutTemplate: 'smsBubble' });
+    expect(container.querySelectorAll('.chat-particle')).toHaveLength(15);
+    expect(container.querySelector('.sms-align-left, .sms-align-right')?.getAttribute('style')).not.toContain('-2000ms');
+  });
+
+  it.each([0, 100, 200, 1299, 1300, 2500])('restores only unexpired effects when mounting a %d ms old cat', async age => {
+    await renderCat(Date.now() - age, true);
+    await enter();
+    const animation = container.querySelector<HTMLElement>('.cat-viewport')!.style.animation;
+    expect(animation.includes('chatFadeIn')).toBe(age < 200);
+    if (age === 100) expect(animation).toContain('-100ms');
+    expect(container.querySelectorAll('.chat-particle')).toHaveLength(age < 1300 ? 15 : 0);
+    await advance(Math.max(0, 1300 - age));
+    expect(container.querySelector('.chat-particle')).toBeNull();
+    expect(state()).toBe('visible');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('keeps the card preparing until its animation frame enters it', async () => {
     await render();
     expect(state()).toBe('preparing');
@@ -82,22 +137,44 @@ describe('message card visibility lifecycle', () => {
     expect(flow).not.toHaveBeenCalled();
   });
 
-  it.each(['freeform', 'smsBubble', 'kikuChat'] as const)('exits %s cards at the deadline and removes them after the animation grace period', async layout => {
+  it.each(['freeform', 'smsBubble', 'kikuChat', 'catBubble'] as const)('exits %s cards at the deadline and removes them after the animation grace period', async layout => {
     const flow = vi.fn();
     await render({ ...(layout === 'freeform' ? {} : { layoutTemplate: layout }) }, message, flow);
     await enter();
     await advance(999);
     expect(state()).toBe('visible');
+    expect(vi.getTimerCount()).toBe(1);
     await advance(1);
     expect(state()).toBe('exiting');
+    expect(vi.getTimerCount()).toBe(1);
     expect(shell()?.style.position).toBe('absolute');
     expect(shell()?.style.getPropertyValue('--chat-flow-duration')).toBe('200ms');
     expect(flow.mock.calls).toEqual([[200]]);
     await advance(249);
     expect(shell()).not.toBeNull();
+    expect(vi.getTimerCount()).toBe(1);
     await advance(1);
     expect(shell()).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('cancels the only visibility timer when a cat is rescheduled and then unmounted mid-exit', async () => {
+    const flow = vi.fn();
+    const cat = { layoutTemplate: 'catBubble' } as const;
+    await render(cat, message, flow);
+    await advance(700);
+    await render({ ...cat, hideAfter: 2 }, message, flow);
+    expect(vi.getTimerCount()).toBe(1);
+    await advance(1999);
+    expect(state()).toBe('visible');
+    expect(flow).not.toHaveBeenCalled();
+    await advance(1);
+    expect(state()).toBe('exiting');
+    expect(vi.getTimerCount()).toBe(1);
+    await act(async () => root.render(null));
+    expect(vi.getTimerCount()).toBe(0);
+    await advance(10_000);
+    expect(flow.mock.calls).toEqual([[200]]);
   });
 
   it.each([

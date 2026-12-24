@@ -1,220 +1,126 @@
 import { DEFAULT_CONFIG, type OverlayConfig } from '../types/chat';
-import { applyVisualAssetPack } from './chatSkinAssets';
-import { applySceneProfile, applyStylePack, applyThemePreset } from './overlayConfigTools';
+import * as preset from '../types/presetFields';
 import { isConfigEnumValue, normalizeOverlayConfig } from './normalizeOverlayConfig';
+import { applyThemePreset } from './overlayConfigTools';
 
-export type ConfiguratorMode = 'focused' | 'full';
+export type Design = 'cats' | 'kiku';
 
-export type StarterRecipeId = 'clean' | 'cozy' | 'minimal' | 'ticker' | 'broadcast';
-
-export type ConfiguratorTabId =
-  | 'start'
-  | 'style'
-  | 'assets'
-  | 'behavior'
-  | 'obs'
-  | 'palette'
-  | 'effects'
-  | 'advanced';
-
-export interface ConfiguratorTab {
-  id: ConfiguratorTabId;
-  label: string;
-  sectionIds: string[];
-  advanced?: boolean;
-  quickAccess?: boolean;
-}
-
-export interface StarterRecipe {
-  id: StarterRecipeId;
-  label: string;
-  scene: OverlayConfig['sceneProfile'];
-  style: OverlayConfig['stylePack'];
-  assets: OverlayConfig['visualAssetPack'];
-  layout?: OverlayConfig['layoutTemplate'];
-  layoutStyle?: OverlayConfig['layoutStyle'];
-  overrides?: Partial<OverlayConfig>;
-}
-
-export interface ConfiguratorThemeTransition {
+export interface EditorState {
   config: OverlayConfig;
-  savedBeforeKiku: OverlayConfig | null;
+  other: OverlayConfig;
+}
+
+const CATS: OverlayConfig = {
+  ...DEFAULT_CONFIG, theme: 'custom', layoutTemplate: 'catBubble', layoutStyle: 'vertical',
+  sceneProfile: 'custom', stylePack: 'none', visualAssetPack: 'none',
+  catSide: 'alternate', catSize: DEFAULT_CONFIG.catSize, catOpacity: DEFAULT_CONFIG.catOpacity, catFloat: true,
+  ...preset.viewport(400, 640), ...preset.sceneAnchor('bottom-left', 12, 30),
+  direction: 'bottom-to-top', chatFrameStyle: 'none', chatFramePadding: 0,
+  maxMessages: 4, maxMessageWidth: 100, density: 'normal', messageGap: 30,
+  enableSpamCollapse: false, collapseSameUser: false, priorityMode: false,
+  messageStylePreset: 'custom', ...preset.fill('solid', '#edf1ff', 58), ...preset.bubbleSpacing(26, 19),
+  ...preset.gradient('#ffe0f1', '#c7efff', 135), ...preset.ink('#1c1a30', '#201e36'),
+  usernamePill: true, usernamePillBg: '#edf1ff', usernamePillOpacity: 56,
+  ...preset.typefaces('Comfortaa', '700', '700'), fontSize: 17, lineHeight: 1.3, letterSpacing: 0,
+  usernameFontSize: 14, usernameColor: 'custom', textAlign: 'center', textShadow: 'none', textGlowIntensity: 0,
+  readabilityMode: 'off', minReadableFontSize: 14, enableBroadcasterStyle: true, enableModStyles: true,
+  highlightSubs: false, highlightMods: false, highlightVips: false, showBadges: false,
+  modHighlightColor: '#ff682e', subHighlightColor: '#c7abff', vipHighlightColor: '#ffaad9',
+  enableMessageTilt: true, enableShimmer: false, enableParticles: false, enableRainbowBorder: false,
+  animationIn: 'slideUp', animationOut: 'fadeOut', animationSpeed: 380,
+  timestampColor: '#342e50', mentionColor: '#793485',
+};
+
+const KIKU = applyThemePreset(DEFAULT_CONFIG, 'kiku');
+
+export function initialConfig(design: Design, channel = ''): OverlayConfig {
+  return { ...(design === 'cats' ? CATS : KIKU), channel };
+}
+
+export function designOf(config: OverlayConfig): Design {
+  return config.theme === 'kiku' ? 'kiku' : 'cats';
+}
+
+export function designFromInput(input: Partial<Record<keyof OverlayConfig, unknown>>): Design | 'legacy' | undefined {
+  if (input.theme === 'kiku' || input.layoutTemplate === 'kikuChat') return 'kiku';
+  if (input.layoutTemplate === 'catBubble') return 'cats';
+  if (isConfigEnumValue('layoutTemplate', input.layoutTemplate)) return 'legacy';
+  if (input.theme === 'custom') return 'cats';
+  if (isConfigEnumValue('theme', input.theme)) return 'legacy';
+}
+
+export function acceptsEditorFields(input: object) {
+  if ('layoutTemplate' in input && input.layoutTemplate === 'catBubble'
+    && 'theme' in input && input.theme !== 'kiku' && isConfigEnumValue('theme', input.theme)) return true;
+  return hasValidDesignFields(input);
+}
+
+export function hasValidDesignFields(input: object) {
+  if (!('theme' in input) && !('layoutTemplate' in input)) return true;
+  return [CATS, KIKU].some(design =>
+    (!('theme' in input) || input.theme === design.theme)
+    && (!('layoutTemplate' in input) || input.layoutTemplate === design.layoutTemplate));
+}
+
+export function createEditorState(design: Design = 'cats'): EditorState {
+  return { config: initialConfig(design), other: initialConfig(design === 'cats' ? 'kiku' : 'cats') };
 }
 
 export type ConfiguratorConfigAction =
-  | { type: 'theme'; theme: OverlayConfig['theme'] }
-  | { type: 'recipe'; recipeId: StarterRecipeId }
-  | { type: 'replace'; config: OverlayConfig }
+  | { type: 'select'; design: Design }
+  | { type: 'reset' }
   | { type: 'import'; input: Record<string, unknown> }
   | { type: 'update'; update: OverlayConfig | ((config: OverlayConfig) => OverlayConfig) };
 
-export function configuratorConfigReducer(
-  state: ConfiguratorThemeTransition,
-  action: ConfiguratorConfigAction,
-): ConfiguratorThemeTransition {
-  if (action.type === 'theme') {
-    return transitionConfiguratorTheme(state.config, action.theme, state.savedBeforeKiku);
-  }
-  if (action.type === 'recipe') {
-    const restored = state.config.theme === 'kiku' && state.savedBeforeKiku
-      ? restoreOperationalValues(state.savedBeforeKiku, state.config)
-      : state.config;
-    return {
-      config: { ...applyStarterRecipeConfig(restored, action.recipeId), theme: 'custom' },
-      savedBeforeKiku: null,
-    };
-  }
-  if (action.type === 'replace') return { config: action.config, savedBeforeKiku: null };
-  if (action.type === 'import') {
-    const replacesWorkspace = Object.prototype.hasOwnProperty.call(action.input, 'theme')
-      && isConfigEnumValue('theme', action.input.theme);
-    const leavingKiku = replacesWorkspace && state.config.theme === 'kiku' && action.input.theme !== 'kiku';
-    const base = leavingKiku && state.config.layoutTemplate === 'kikuChat'
-      ? { ...state.config, layoutTemplate: DEFAULT_CONFIG.layoutTemplate } : state.config;
-    return {
-      config: normalizeOverlayConfig(action.input, base),
-      savedBeforeKiku: replacesWorkspace ? null : state.savedBeforeKiku,
-    };
-  }
-  const config = typeof action.update === 'function' ? action.update(state.config) : action.update;
-  return config === state.config ? state : { ...state, config };
+function select(state: EditorState, design: Design): EditorState {
+  return designOf(state.config) === design ? state : { config: state.other, other: state.config };
 }
 
-const KIKU_OPERATIONAL_KEYS = [
-  'channel', 'maxMessages', 'hideAfter', 'eventDurationMultiplier', 'showTimestamp',
-  'showEmotes', 'emoteOnlyScale', 'hideBots', 'hideCommands', 'linkHandling', 'linkReplacement',
-  'highlightMentions', 'streamerName', 'collapseSameUser', 'priorityMode',
-  'enableSpamCollapse', 'reducedMotion', 'showDiagnostics',
-] as const satisfies readonly (keyof OverlayConfig)[];
-
-function restoreOperationalValues(saved: OverlayConfig, current: OverlayConfig): OverlayConfig {
-  return { ...saved, ...Object.fromEntries(KIKU_OPERATIONAL_KEYS.map(key => [key, current[key]])) };
+export function catInsetLimits(config: OverlayConfig) {
+  const border = config.chatFrameStyle === 'none' ? 0 : 1;
+  const horizontal = Math.max(0, Math.floor((config.previewCanvasWidth - 144) / 2) - border);
+  const vertical = Math.max(0, Math.floor((config.previewCanvasHeight - 100) / 2) - border);
+  const padding = Math.min(32, horizontal, vertical);
+  const inset = Math.min(padding, config.chatFramePadding);
+  return { padding, x: Math.min(80, horizontal - inset), y: Math.min(80, vertical - inset) };
 }
 
-export function transitionConfiguratorTheme(
-  config: OverlayConfig,
-  theme: OverlayConfig['theme'],
-  savedBeforeKiku: OverlayConfig | null,
-): ConfiguratorThemeTransition {
-  if (theme === 'kiku') {
-    if (config.theme === 'kiku') return { config, savedBeforeKiku };
-    return {
-      config: applyThemePreset(config, 'kiku'),
-      savedBeforeKiku: config,
-    };
-  }
-
-  if (config.theme === 'kiku' && savedBeforeKiku) {
-    const restored = restoreOperationalValues(savedBeforeKiku, config);
-    return {
-      config: theme === savedBeforeKiku.theme ? restored : applyThemePreset(restored, theme),
-      savedBeforeKiku: null,
-    };
-  }
-
+function fitCats(next: OverlayConfig): OverlayConfig {
+  const { padding, x, y } = catInsetLimits(next);
+  if (next.safeAreaX <= x && next.safeAreaY <= y && next.chatFramePadding <= padding
+    && next.usernamePill && next.layoutStyle === 'vertical' && next.messageDecorationPreset !== 'bunnyEars') return next;
   return {
-    config: applyThemePreset(config, theme),
-    savedBeforeKiku,
+    ...next, layoutStyle: 'vertical',
+    usernamePill: true, usernamePillBg: next.usernamePill ? next.usernamePillBg : next.messageBg,
+    messageDecorationPreset: next.messageDecorationPreset === 'bunnyEars' ? 'none' : next.messageDecorationPreset,
+    safeAreaX: Math.min(x, next.safeAreaX), safeAreaY: Math.min(y, next.safeAreaY),
+    chatFramePadding: Math.min(padding, next.chatFramePadding),
   };
 }
 
-export const STARTER_RECIPES: StarterRecipe[] = [
-  { id: 'clean', label: 'Clean OBS', scene: 'gameplay', style: 'softStudio', assets: 'none', layout: 'classicBubble' },
-  {
-    id: 'broadcast',
-    label: 'Broadcast',
-    scene: 'gameplay',
-    style: 'sterileBroadcast',
-    assets: 'sterileBroadcast',
-    layout: 'compactLine',
-    overrides: {
-      enableParticles: false,
-      enableRainbowBorder: false,
-      enableShimmer: false,
-      priorityMode: false,
-    },
-  },
-  {
-    id: 'cozy',
-    label: 'Cozy art',
-    scene: 'chatting',
-    style: 'pastelCloud',
-    assets: 'porcelainTea',
-    layout: 'smsBubble',
-    overrides: {
-      bubbleBackgroundMode: 'solid',
-      messageBg: '#ffffff',
-      messageBgOpacity: 96,
-      textColor: '#1a1a1a',
-      textShadow: 'none',
-      messageShadow: 'whiteGlow',
-      messageBorderRadius: 24,
-      messagePadding: 12,
-      usernameColorCorrection: 'soften',
-    },
-  },
-  { id: 'minimal', label: 'Minimal', scene: 'gameplay', style: 'editorialInk', assets: 'neutral', layout: 'compactLine' },
-  { id: 'ticker', label: 'Ticker', scene: 'horizontal', style: 'lofiDusk', assets: 'vibe', layout: 'compactLine', layoutStyle: 'inline' },
-];
-
-export const CONFIGURATOR_TABS: ConfiguratorTab[] = [
-  {
-    id: 'start',
-    label: 'Старт',
-    sectionIds: ['connection', 'recipes', 'scene', 'asset-pack'],
-  },
-  {
-    id: 'style',
-    label: 'Стиль',
-    sectionIds: ['theme', 'message-preset', 'bubble-background', 'typography', 'colors', 'bubble-frame', 'roles'],
-  },
-  {
-    id: 'assets',
-    label: 'Ассеты',
-    sectionIds: ['bubble-skin', 'message-decoration', 'frame-decoration'],
-  },
-  {
-    id: 'behavior',
-    label: 'Поведение',
-    sectionIds: ['events', 'motion', 'filters', 'badges-emotes'],
-  },
-  {
-    id: 'obs',
-    label: 'OBS',
-    sectionIds: ['layout', 'chat-frame', 'readability', 'export'],
-  },
-  {
-    id: 'advanced',
-    label: 'Точно',
-    sectionIds: ['diagnostics'],
-    advanced: true,
-  },
-  { id: 'palette', label: 'Все цвета', sectionIds: ['palette'], quickAccess: true },
-  { id: 'effects', label: 'Эффекты и движение', sectionIds: ['effects'], quickAccess: true },
-];
-
-export function getDefaultConfiguratorTab(): ConfiguratorTab {
-  return CONFIGURATOR_TABS[0];
+function edited(state: EditorState, next: OverlayConfig): EditorState {
+  if (next === state.config) return state;
+  const { theme, layoutTemplate } = state.config;
+  if (layoutTemplate === 'catBubble') next = fitCats(next);
+  const config = next.theme === theme && next.layoutTemplate === layoutTemplate
+    ? next : { ...next, theme, layoutTemplate };
+  const other = state.other.channel === config.channel ? state.other : { ...state.other, channel: config.channel };
+  return { config, other };
 }
 
-export function getVisibleConfiguratorTabs(mode: ConfiguratorMode = 'focused'): ConfiguratorTab[] {
-  if (mode === 'full') return CONFIGURATOR_TABS;
-  return CONFIGURATOR_TABS.filter(tab => !tab.advanced);
-}
-
-export function applyStarterRecipeConfig(config: OverlayConfig, recipeId: StarterRecipeId): OverlayConfig {
-  const recipe = STARTER_RECIPES.find(item => item.id === recipeId);
-  if (!recipe) return config;
-
-  const source = config.theme === 'kiku' ? applyThemePreset(config, 'custom') : config;
-  let next = applySceneProfile(source, recipe.scene);
-  next = applyStylePack(next, recipe.style);
-  next = applyVisualAssetPack(next, recipe.assets);
-
-  return {
-    ...next,
-    ...(recipe.layout ? { layoutTemplate: recipe.layout } : {}),
-    layoutStyle: recipe.layoutStyle ?? 'vertical',
-    ...recipe.overrides,
-  };
+export function configuratorConfigReducer(state: EditorState, action: ConfiguratorConfigAction): EditorState {
+  switch (action.type) {
+    case 'select':
+      return select(state, action.design);
+    case 'reset':
+      return edited(state, initialConfig(designOf(state.config), state.config.channel));
+    case 'import': {
+      const target = designFromInput(action.input);
+      if (target === 'legacy') return state;
+      const selected = target ? select(state, target) : state;
+      return edited(selected, normalizeOverlayConfig(action.input, selected.config));
+    }
+    case 'update':
+      return edited(state, typeof action.update === 'function' ? action.update(state.config) : action.update);
+  }
 }

@@ -37,9 +37,10 @@ export function KikuLayerPanel({ scope, config, selectedTarget, editing, onUpdat
   };
 
   return <section className="kiku-layer-panel" aria-label={title}>
-    <h3>{title}</h3>
-    <p className="kiku-control-hint">Выше в списке — ближе к зрителю. Выберите слой, чтобы выделить его в превью.</p>
-    <div className="kiku-layer-depth">Передний план <span aria-hidden="true">↑</span></div>
+    <div className="kiku-layer-depth">
+      <h3>{title}</h3>
+      <span>Передний план <span aria-hidden="true">↑</span></span>
+    </div>
     <ol className="kiku-layer-list" aria-label={title}>
       {order.map((id, index) => <li key={id} data-layer-id={id} data-selected={id === selectedLayer}>
         <button type="button" className="kiku-layer-select" aria-label={`Выбрать слой: ${label(id)}`}
@@ -59,7 +60,7 @@ export function KikuLayerPanel({ scope, config, selectedTarget, editing, onUpdat
           disabled={index === order.length - 1} onClick={() => move(id, 'down')}>↓</button>
       </li>)}
     </ol>
-    <div className="kiku-layer-depth">Задний план <span aria-hidden="true">↓</span></div>
+    <div className="kiku-layer-depth"><span>Задний план <span aria-hidden="true">↓</span></span></div>
     <div className="kiku-actions-row kiku-layer-actions">
       <button type="button" disabled={selectedIndex <= 0} onClick={() => move(selectedLayer, 'front')}>На передний план</button>
       <button type="button" disabled={selectedIndex < 0 || selectedIndex === order.length - 1} onClick={() => move(selectedLayer, 'back')}>На задний план</button>
@@ -68,7 +69,7 @@ export function KikuLayerPanel({ scope, config, selectedTarget, editing, onUpdat
         setAnnouncement(`${title}: восстановлен исходный порядок. Координаты сохранены.`);
       }}>Исходный порядок</button>
     </div>
-    <p className="kiku-control-hint">{scope === 'card' ? 'Имя и его плашка — один слой; сообщение и его фон — другой. Порядок одинаков для всех карточек.' : 'Порядок рамки и области чата действует в прозрачной сцене.'} Alt + ↑ / ↓ меняет слой с клавиатуры.</p>
+    <p className="kiku-control-hint">{scope === 'card' ? 'Порядок общий для всех карточек.' : 'Порядок действует в сцене с рамкой.'} Alt + ↑ / ↓ перемещает выбранный слой.</p>
     <span className="kiku-layer-announcement" role="status" aria-live="polite" aria-atomic="true">{announcement}</span>
   </section>;
 }

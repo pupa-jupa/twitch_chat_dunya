@@ -1,7 +1,8 @@
 /** Ordered wire values; the optional second string is the editor's default label, not another value. */
 const DEFINITIONS = {
   direction: [['bottom-to-top', 'Снизу вверх'], ['top-to-bottom', 'Сверху вниз']],
-  layoutTemplate: ['classicBubble', 'streamerCard', 'compactLine', 'eventFirst', 'bentoPriority', 'smsBubble', 'kikuChat'],
+  layoutTemplate: ['classicBubble', 'streamerCard', 'compactLine', 'eventFirst', 'bentoPriority', 'smsBubble', 'kikuChat', 'catBubble'],
+  catSide: [['alternate', 'По очереди'], ['left', 'Слева'], ['right', 'Справа']],
   density: [['compact', 'Compact'], ['normal', 'Normal'], ['relaxed', 'Relaxed']],
   sceneProfile: [['custom', 'Custom'], ['gameplay', 'Gameplay'], ['chatting', 'Chatting'], ['brb', 'BRB'], ['horizontal', 'Ticker']],
   stylePack: ['none', 'softStudio', 'cozyCafe', 'lofiDusk', 'botanicalGlass', 'editorialInk', 'pastelCloud', 'sterileBroadcast'],

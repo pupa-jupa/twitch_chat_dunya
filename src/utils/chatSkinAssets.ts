@@ -35,46 +35,32 @@ type BubbleSkinPreset = OverlayConfig['bubbleSkinPreset'];
 type ChatFrameDecorationPreset = OverlayConfig['chatFrameDecorationPreset'];
 
 export const MESSAGE_DECORATION_OPTIONS: Array<{ value: MessageDecorationPreset; label: string }> = [
-  { value: 'none', label: 'None' },
-  { value: 'cozyMug', label: 'Cozy mug' },
-  { value: 'neutralTape', label: 'Neutral tape' },
-  { value: 'vibeWave', label: 'Vibe wave' },
-  { value: 'botanicalSprig', label: 'Botanical sprig' },
-  { value: 'paperFlower', label: 'Paper flower' },
+  { value: 'none', label: 'Нет' },
+  { value: 'cozyMug', label: 'Чашка' },
+  { value: 'neutralTape', label: 'Скотч' },
+  { value: 'vibeWave', label: 'Волна' },
+  { value: 'botanicalSprig', label: 'Веточка' },
+  { value: 'paperFlower', label: 'Бумажный цветок' },
   { value: 'bunnyEars', label: '🐰 Bunny ears (Kawaii SMS)' },
-  { value: 'custom', label: 'Custom' },
+  { value: 'custom', label: 'Свой файл или ссылка' },
 ];
 
 export const BUBBLE_SKIN_OPTIONS: Array<{ value: BubbleSkinPreset; label: string }> = [
-  { value: 'none', label: 'None' },
-  { value: 'cozyMug', label: 'Cozy mug frame' },
-  { value: 'neutralLinen', label: 'Neutral linen frame' },
-  { value: 'vibeWave', label: 'Vibe wave frame' },
-  { value: 'botanicalLeaf', label: 'Botanical leaf frame' },
-  { value: 'custom', label: 'Custom' },
+  { value: 'none', label: 'Нет' },
+  { value: 'cozyMug', label: 'Рамка с чашкой' },
+  { value: 'neutralLinen', label: 'Лён' },
+  { value: 'vibeWave', label: 'Рамка с волной' },
+  { value: 'botanicalLeaf', label: 'Листья' },
+  { value: 'custom', label: 'Свой файл или ссылка' },
 ];
 
 export const CHAT_FRAME_DECORATION_OPTIONS: Array<{ value: ChatFrameDecorationPreset; label: string }> = [
-  { value: 'none', label: 'None' },
-  { value: 'botanicalVine', label: 'Botanical vine' },
-  { value: 'neutralArch', label: 'Neutral arch' },
-  { value: 'pearlDots', label: 'Pearl dots' },
-  { value: 'vibeRibbon', label: 'Vibe ribbon' },
-  { value: 'custom', label: 'Custom' },
-];
-
-export const VISUAL_ASSET_PACK_OPTIONS: Array<{ value: VisualAssetPack; label: string }> = [
-  { value: 'none', label: 'None' },
-  { value: 'cozy', label: 'Cozy' },
-  { value: 'neutral', label: 'Neutral' },
-  { value: 'vibe', label: 'Vibe' },
-  { value: 'botanical', label: 'Botanical' },
-  { value: 'porcelainTea', label: 'Porcelain' },
-  { value: 'moonlitLinen', label: 'Moonlit' },
-  { value: 'sageGlass', label: 'Sage' },
-  { value: 'velvetPearl', label: 'Velvet' },
-  { value: 'auroraLoft', label: 'Aurora' },
-  { value: 'sterileBroadcast', label: 'Sterile' },
+  { value: 'none', label: 'Нет' },
+  { value: 'botanicalVine', label: 'Ветвь' },
+  { value: 'neutralArch', label: 'Арка' },
+  { value: 'pearlDots', label: 'Жемчуг' },
+  { value: 'vibeRibbon', label: 'Лента' },
+  { value: 'custom', label: 'Свой файл или ссылка' },
 ];
 
 const MESSAGE_DECORATION_URLS: Record<Exclude<MessageDecorationPreset, 'none' | 'custom' | 'bunnyEars'>, string> = {

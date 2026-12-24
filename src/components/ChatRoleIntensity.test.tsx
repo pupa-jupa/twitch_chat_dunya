@@ -43,6 +43,23 @@ async function render(patch: Partial<OverlayConfig>, messagePatch: Partial<ChatM
 const bubble = () => container.querySelector<HTMLElement>('.message-content-layer')!.parentElement!;
 
 describe('role styling disabled through intensity', () => {
+  it.each(['solid', 'glass', 'gradient'] as const)('uses the highest enabled role on both cat bubbles with %s fill', async mode => {
+    const config = {
+      layoutTemplate: 'catBubble', bubbleBackgroundMode: mode, usernamePillOpacity: 50,
+      enableModStyles: true, highlightMods: true, highlightVips: true, highlightSubs: true,
+      modHighlightColor: '#112244', vipHighlightColor: '#553322', subHighlightColor: '#336699',
+    } as const;
+    await render(config, { isMod: true, isSubscriber: true });
+    expect(bubble().style.background).toBe('rgb(17, 34, 68)');
+    expect(container.querySelector<HTMLElement>('.cat-name')!.style.background).toBe('rgba(17, 34, 68, 0.5)');
+    await render(config, { isVip: true, isSubscriber: true });
+    expect(bubble().style.background).toBe('rgb(85, 51, 34)');
+    await render(config, { isSubscriber: true, systemEvent: 'sub' });
+    expect(bubble().style.background).toBe('rgb(51, 102, 153)');
+    await render({ ...config, bubbleBackgroundMode: 'none' }, { isMod: true });
+    expect(bubble().style.background).toBe('transparent');
+    expect(container.querySelector<HTMLElement>('.cat-name')!.style.background).toBe('rgba(17, 34, 68, 0.5)');
+  });
   it.each([
     { role: 'moderator', message: { isMod: true, badges: [{ type: 'moderator', version: '1' }] }, className: 'mod-card' },
     { role: 'broadcaster', message: { isBroadcaster: true, badges: [{ type: 'broadcaster', version: '1' }] }, className: 'broadcaster-card' },

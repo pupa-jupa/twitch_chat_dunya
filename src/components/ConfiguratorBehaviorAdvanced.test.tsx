@@ -21,12 +21,17 @@ class BehaviorSocket implements TwitchSocket {
 
 let root: Root;
 let container: HTMLDivElement;
+const dialogDescriptors = Object.getOwnPropertyDescriptors(HTMLDialogElement.prototype);
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
-  window.history.replaceState({}, '', '/editor?theme=dark&hideAfter=0&enableParticles=false');
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true; } },
+    close: { configurable: true, value(this: HTMLDialogElement) { this.open = false; } },
+  });
+  window.history.replaceState({}, '', '/editor?layoutTemplate=catBubble&hideAfter=0&enableParticles=false');
   window.localStorage.clear();
   container = document.createElement('div');
   document.body.append(container);
@@ -37,6 +42,10 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   window.localStorage.clear();
+  for (const name of ['showModal', 'close']) {
+    if (dialogDescriptors[name]) Object.defineProperty(HTMLDialogElement.prototype, name, dialogDescriptors[name]);
+    else Reflect.deleteProperty(HTMLDialogElement.prototype, name);
+  }
   vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -44,7 +53,7 @@ afterEach(async () => {
 
 function button(text: string) {
   const found = [...container.querySelectorAll<HTMLButtonElement>('button')]
-    .find(element => element.textContent?.replace(/[▲▼]/g, '').trim() === text);
+    .find(element => (element.getAttribute('aria-label') ?? element.textContent?.replace(/[▲▼]/g, '').trim()) === text);
   if (!found) throw new Error(`Missing button ${text}`);
   return found;
 }
@@ -76,46 +85,55 @@ async function change(label: string, value: string, type?: string) {
 }
 function params() { return new URL(control('URL для OBS Browser Source').value).searchParams; }
 function preview() { return container.querySelector<HTMLDivElement>('.configurator-preview')!; }
-function message(id: string) { return preview().querySelector<HTMLDivElement>(`[data-chat-message-id="${id}"]`); }
+function message(author: string) {
+  return [...preview().querySelectorAll<HTMLDivElement>('[data-chat-message-id]')]
+    .find(row => row.querySelector('.cat-name')?.textContent === author) ?? null;
+}
+async function inject(label: string) {
+  await click('Тестовые события');
+  await click(label);
+}
 async function mount(query = '') {
-  if (query) window.history.replaceState({}, '', `/editor?theme=dark&hideAfter=0&enableParticles=false&${query}`);
+  if (query) window.history.replaceState({}, '', `/editor?layoutTemplate=catBubble&hideAfter=0&enableParticles=false&${query}`);
   await act(async () => root.render(<ConfiguratorV2 onLaunchOverlay={() => {}} />));
   await click('Пауза');
   await act(async () => vi.advanceTimersByTime(32));
 }
 async function send(text: string) {
   await change('Тестовое сообщение', text);
-  await click('Enter');
+  await click('Отправить');
   await act(async () => vi.advanceTimersByTime(32));
 }
 
 describe('behavior controls through the real editor', () => {
   it('hides emote images with readable fallback text and retains their selected size when restored', async () => {
     await mount('showEmotes=true');
-    await click('Поведение');
+    await send('Смотрю ResidentSleeper KEKW');
+    await click('Чат');
     await click('Эмоуты и бейджи');
     await change('Размер эмоутов', '44');
-    expect(message('demo_4')?.querySelector<HTMLImageElement>('img[alt="ResidentSleeper"]')?.style.height).toBe('44px');
+    expect(message('You')?.querySelector<HTMLImageElement>('img[alt="ResidentSleeper"]')?.style.maxHeight).toBe('44px');
     await toggle('Показывать эмоуты');
     expect(preview().querySelector('img[alt="ResidentSleeper"]')).toBeNull();
-    expect(message('demo_4')?.textContent).toContain('ResidentSleeper KEKW');
+    expect(message('You')?.textContent).toContain('ResidentSleeper KEKW');
     expect(params().get('showEmotes')).toBe('false');
     expect([...container.querySelectorAll('[aria-labelledby]')].some(element => document.getElementById(element.getAttribute('aria-labelledby')!)?.textContent === 'Размер эмоутов')).toBe(false);
     await toggle('Показывать эмоуты');
     expect(control('Размер эмоутов').value).toBe('44');
-    expect(message('demo_4')?.querySelector<HTMLImageElement>('img[alt="ResidentSleeper"]')?.style.height).toBe('44px');
+    expect(message('You')?.querySelector<HTMLImageElement>('img[alt="ResidentSleeper"]')?.style.maxHeight).toBe('44px');
     expect(params().get('emoteSize')).toBe('44');
   });
 
   it('edits badge placement and presentation, preserving conditional badge size after hiding badges', async () => {
     await mount('showBadges=true&badgeStyle=native&badgePosition=beforeName');
-    await click('Поведение');
+    await inject('Модератор');
+    await click('Чат');
     await click('Эмоуты и бейджи');
     await change('Размер бейджей', '26');
-    await change('Прозрачность бейджей', '55');
+    await change('Непрозрачность бейджей', '55');
     await change('Стиль бейджей', 'mono');
     await change('Позиция бейджей', 'right');
-    const badge = () => message('demo_2')?.querySelector<HTMLImageElement>('img[alt="moderator"]');
+    const badge = () => message('Moderator')?.querySelector<HTMLImageElement>('img[alt="moderator"]');
     expect(badge()?.style.width).toBe('26px');
     expect(badge()?.parentElement?.style.opacity).toBe('0.55');
     expect(badge()?.parentElement?.style.filter).toBe('grayscale(1) contrast(1.2)');
@@ -151,17 +169,16 @@ describe('behavior controls through the real editor', () => {
       vi.advanceTimersByTime(32);
     });
     expect(preview().querySelectorAll('[data-chat-message-id]').length).toBe(3);
-    await click('Поведение');
-    await click('Фильтры');
+    await click('Чат');
     await toggle('Скрывать ботов');
     expect(preview().textContent).not.toContain('bot unique notice');
     expect(preview().querySelectorAll('[data-chat-message-id]').length).toBe(2);
     expect(params().get('hideBots')).toBe('true');
-    await toggle('Склеивать автора');
+    await toggle('Объединять сообщения автора');
     expect(preview().querySelectorAll('[data-chat-message-id]').length).toBe(1);
     expect(preview().textContent).toContain('first unique line / second unique line');
     expect(params().get('collapseSameUser')).toBe('true');
-    await toggle('Склеивать автора');
+    await toggle('Объединять сообщения автора');
     expect(preview().querySelectorAll('[data-chat-message-id]').length).toBe(2);
     await toggle('Скрывать ботов');
     expect(preview().textContent).toContain('bot unique notice');
@@ -171,8 +188,7 @@ describe('behavior controls through the real editor', () => {
   it('replaces and hides links in existing preview messages while preserving replacement text across mode changes', async () => {
     await mount();
     await send('Read https://example.com/guide today');
-    await click('Поведение');
-    await click('Фильтры');
+    await click('Чат');
     await change('Ссылки', 'replace');
     const limit = 'x'.repeat(999);
     await change('Текст замены', limit + '🙂');
@@ -195,8 +211,7 @@ describe('behavior controls through the real editor', () => {
   it('sanitizes the mention target and applies the selected mention color to the preview', async () => {
     await mount();
     await send('Hello @test_channel!');
-    await click('Поведение');
-    await click('Фильтры');
+    await click('Чат');
     await toggle('Подсвечивать упоминания');
     await change('Ник для упоминаний', 'Test_Channel!');
     await change('Цвет упоминания', '#123456', 'text');
@@ -219,8 +234,7 @@ describe('behavior controls through the real editor', () => {
   it('hides commands and restores the same preview message when the filter is disabled', async () => {
     await mount('hideCommands=false');
     await send('!unique_command');
-    await click('Поведение');
-    await click('Фильтры');
+    await click('Чат');
     expect(preview().textContent).toContain('!unique_command');
     await toggle('Скрывать команды (!)');
     expect(params().get('hideCommands')).toBe('true');
@@ -231,12 +245,11 @@ describe('behavior controls through the real editor', () => {
 
   it('reveals timestamp controls conditionally and updates the rendered time label', async () => {
     await mount('showTimestamp=false');
-    await click('Поведение');
-    await click('Фильтры');
+    await click('Чат');
     expect(preview().querySelector('[data-message-timestamp]')).toBeNull();
     await toggle('Показывать время');
     await change('Размер времени', '17');
-    await change('Прозрачность времени', '45');
+    await change('Непрозрачность времени', '45');
     const timestamp = preview().querySelector<HTMLSpanElement>('[data-message-timestamp]');
     expect(timestamp?.textContent).toMatch(/\d\d:\d\d/);
     expect(timestamp?.style.fontSize).toBe('17px');
@@ -248,73 +261,96 @@ describe('behavior controls through the real editor', () => {
 
   it('changes event presentation and label typography without styling ordinary messages as events', async () => {
     await mount();
-    await click('Поведение');
+    await click('Чат');
+    await click('События');
+    await inject('Подписка');
     await change('Шаблон события', 'hero');
     await change('Размер подписи события', '21');
     await change('Множитель времени', '2.5');
-    expect(message('demo_1')?.querySelector('.event-card-hero')).not.toBeNull();
-    expect(message('demo_4')?.querySelector('.event-card-hero')).toBeNull();
-    expect(message('demo_1')?.querySelector<HTMLSpanElement>('[data-message-event-label]')?.style.fontSize).toBe('21px');
+    expect(message('NewSubscriber')?.querySelector('.event-card-hero')).toBeTruthy();
+    expect(message('q03b5q')?.querySelector('.event-card-hero')).toBeNull();
+    expect(message('NewSubscriber')?.querySelector('.event-card-hero-active')).toBeTruthy();
+    await toggle('Выделять важные события');
+    expect(message('NewSubscriber')?.querySelector('.event-card-hero-active')).toBeNull();
+    expect(params().get('heroEvents')).toBe('false');
+    expect(message('NewSubscriber')?.querySelector<HTMLSpanElement>('[data-message-event-label]')?.style.fontSize).toBe('21px');
     expect(params().get('eventDurationMultiplier')).toBe('2.5');
-    await change('Event label', 'icon');
+    await change('Вид подписи события', 'icon');
     expect(params().get('eventLabelMode')).toBe('icon');
-    expect(message('demo_1')?.querySelector('[data-message-event-label]')?.textContent).toBe('✨');
+    expect(message('NewSubscriber')?.querySelector('[data-message-event-label]')?.textContent).toBe('✨');
   });
 
   it('applies animation selection and speed to preview wrappers and honors reduced motion', async () => {
     await mount();
-    await click('Поведение');
-    await click('Анимации');
+    await click('Эффекты');
     await change('Появление', 'slideRight');
     await change('Исчезновение', 'shrinkOut');
-    await change('Скорость', '620');
-    await change('Motion preset', 'snap');
-    const animation = () => message('demo_4')?.querySelector<HTMLDivElement>('.chat-message-flow-content > div')?.style.animation;
+    await change('Длительность анимации', '620');
+    await change('Характер движения', 'snap');
+    await change('Тестовое сообщение', 'New message');
+    await click('Отправить');
+    const animation = () => message('You')?.querySelector<HTMLDivElement>('.cat-viewport')?.style.animation;
     expect(animation()).toBe('chatSlideRight 620ms cubic-bezier(0.2,0,0,1) both');
     expect(params().get('animationOut')).toBe('shrinkOut');
     expect(params().get('animationSpeed')).toBe('620');
-    await toggle('Reduced motion');
+    await toggle('Уменьшить движение');
     expect(animation()).toBe('chatSlideRight 1ms linear both');
     expect(params().get('reducedMotion')).toBe('true');
   });
 
   it('limits particle bursts to event messages and removes them when particles are disabled', async () => {
     await mount();
-    await click('Поведение');
-    await click('Анимации');
+    await click('Эффекты');
     await change('Частицы', 'events');
     await toggle('Частицы при появлении');
-    expect(message('demo_1')?.querySelectorAll('.chat-particle').length).toBeGreaterThan(0);
-    expect(message('demo_2')?.querySelectorAll('.chat-particle').length).toBe(0);
+    await inject('Подписка');
+    await inject('Модератор');
+    await act(async () => vi.advanceTimersByTime(32));
+    expect(message('NewSubscriber')?.querySelectorAll('.chat-particle').length).toBeGreaterThan(0);
+    expect(message('Moderator')?.querySelectorAll('.chat-particle').length).toBe(0);
     expect(params().get('particleMode')).toBe('events');
     await toggle('Частицы при появлении');
     expect(preview().querySelectorAll('.chat-particle').length).toBe(0);
   });
 
   it('changes role styling independently for moderators, subscribers, streamer and bits', async () => {
-    await mount('enableModStyles=true&enableSubStyles=true&enableBroadcasterStyle=true&enableBitsStyles=true');
-    await click('Поведение');
-    const roles = [
-      ['Акцент модераторов', 'demo_2', '.mod-card', 'enableModStyles'],
-      ['Премиум сабы/ресабы', 'demo_1', '.sub-card', 'enableSubStyles'],
-      ['Премиум стример', 'demo_5', '.broadcaster-card', 'enableBroadcasterStyle'],
-      ['Карточки Bits', 'demo_7', '.bits-card', 'enableBitsStyles'],
-    ];
-    for (const [label, id, selector, key] of roles) {
-      expect(message(id)?.querySelector(selector)).not.toBeNull();
+    await mount('maxMessages=10&enableModStyles=true&enableSubStyles=true&enableBroadcasterStyle=true&enableBitsStyles=true');
+    await inject('Модератор');
+    await click('Чат');
+    await click('События');
+    const fills = (author: string) => ['.cat-name', '.cat-speech'].map(selector =>
+      message(author)?.querySelector<HTMLElement>(selector)?.style.background);
+    const regular = fills('q03b5q');
+    const accent = fills('Moderator');
+    expect(accent[0]).toContain('255, 104, 46');
+    expect(accent[1]).toContain('255, 104, 46');
+    await click('Подсветка ролей');
+    await toggle('Подсветка модераторов');
+    expect(fills('Moderator')).toEqual(regular);
+    expect(fills('AoiHinodeVT')).toEqual(accent);
+    expect(params().get('enableModStyles')).toBe('false');
+    await toggle('Выделять стримера');
+    expect(fills('AoiHinodeVT')).toEqual(regular);
+    expect(params().get('enableBroadcasterStyle')).toBe('false');
+    await inject('Подписка');
+    await inject('Bits');
+    for (const [label, author, event, key] of [
+      ['Выделять подписки', 'NewSubscriber', 'sub', 'enableSubStyles'],
+      ['Карточки Bits', 'GenerousCheer', 'bits', 'enableBitsStyles'],
+    ]) {
+      expect(message(author)?.querySelector('[data-message-event-label]')?.getAttribute('data-message-event-label')).toBe(event);
       await toggle(label);
-      expect(message(id)?.querySelector(selector)).toBeNull();
+      expect(message(author)?.querySelector('[data-message-event-label]')).toBeNull();
       expect(params().get(key)).toBe('false');
     }
-    expect(preview().textContent).toContain('Спасибо за стрим, продолжай в том же духе!');
+    expect(preview().textContent).toContain('Спасибо за стрим! Очень круто!');
   });
 
   it('collapses repeated emotes into a customizable repeat badge and restores them when disabled', async () => {
     await mount('enableSpamCollapse=false');
     await send('LUL LUL LUL LUL');
     const emotesBefore = preview().querySelectorAll('img[alt="LUL"]').length;
-    await click('Поведение');
-    await click('Фильтры');
+    await click('Чат');
     await toggle('Сжатие спама эмоутов');
     await change('Размер счётчика повторов', '19');
     const badge = preview().querySelector<HTMLSpanElement>('[data-message-repeat-badge]');
@@ -329,17 +365,23 @@ describe('behavior controls through the real editor', () => {
 
   it('keeps events visible for their selected duration multiplier after ordinary messages expire', async () => {
     await mount('animationOut=none');
-    await click('Поведение');
+    await click('Чат');
+    await click('События');
     await change('Множитель времени', '2.5');
-    await click('OBS');
     await change('Скрывать через', '2');
+    await click('Очистить');
+    await click('Старт');
+    await inject('Подписка');
+    await change('Тестовое сообщение', 'Short');
+    await click('Отправить');
+    expect(message('You')?.textContent).toContain('Short');
     await act(async () => vi.advanceTimersByTime(2000));
-    expect(message('demo_4')).toBeNull();
-    expect(message('demo_1')).not.toBeNull();
+    expect(message('You')).toBeNull();
+    expect(message('NewSubscriber')).not.toBeNull();
     await act(async () => vi.advanceTimersByTime(2999));
-    expect(message('demo_1')).not.toBeNull();
+    expect(message('NewSubscriber')).not.toBeNull();
     await act(async () => vi.advanceTimersByTime(1));
-    expect(message('demo_1')).toBeNull();
+    expect(message('NewSubscriber')).toBeNull();
     expect(params().get('eventDurationMultiplier')).toBe('2.5');
   });
 });
@@ -347,20 +389,27 @@ describe('behavior controls through the real editor', () => {
 describe('OBS composition and advanced diagnostics through the real editor', () => {
   it('updates canvas dimensions, safe area and direction in the preview and OBS URL', async () => {
     await mount();
-    await click('OBS');
-    await change('Preview width', '960');
-    await change('Preview height', '720');
-    await change('Safe area X', '38');
-    await change('Safe area Y', '26');
+    await click('Холст');
+    await change('Ширина', '960');
+    await change('Высота', '720');
+    await change('Отступ по горизонтали', '38');
+    await change('Отступ по вертикали', '26');
+    const anchors = container.querySelector('[role="group"][aria-label="Положение чата"]')!;
+    expect([...anchors.querySelectorAll('button')].map(x => x.getAttribute('aria-label'))).toEqual([
+      'Слева сверху', 'Справа сверху', 'Слева по центру', 'Справа по центру', 'Слева снизу', 'Справа снизу',
+    ]);
+    await click('Справа сверху');
+    expect(anchors.querySelectorAll('[aria-pressed="true"]')).toHaveLength(1);
+    expect(button('Справа сверху').getAttribute('aria-pressed')).toBe('true');
+    await click('Чат');
     await change('Направление', 'top-to-bottom');
-    await change('Якорь', 'top-right');
     const canvas = [...preview().querySelectorAll<HTMLDivElement>('div')].find(element => element.style.transformOrigin === 'top left');
     expect(canvas?.style.width).toBe('960px');
     expect(canvas?.style.height).toBe('720px');
     const overlay = [...preview().querySelectorAll<HTMLDivElement>('div')].find(element => element.style.padding === '26px 38px');
     expect(overlay?.style.alignItems).toBe('flex-end');
     expect(overlay?.style.justifyContent).toBe('flex-start');
-    expect(message('demo_4')?.parentElement?.style.flexDirection).toBe('column');
+    expect(message('q03b5q')?.parentElement?.style.flexDirection).toBe('column');
     expect(params().get('previewCanvasWidth')).toBe('960');
     expect(params().get('previewCanvasHeight')).toBe('720');
     expect(params().get('safeAreaX')).toBe('38');
@@ -370,15 +419,15 @@ describe('OBS composition and advanced diagnostics through the real editor', () 
 
   it('applies frame geometry and color immediately to the preview container', async () => {
     await mount();
-    await click('OBS');
+    await click('Холст');
     await click('Контейнер чата');
-    await change('Frame style', 'solid');
-    await change('Frame background', '#112233', 'text');
-    await change('Frame opacity', '80');
-    await change('Frame padding', '19');
-    await change('Frame radius', '25');
+    await change('Стиль рамки', 'solid');
+    await change('Фон контейнера', '#112233', 'text');
+    await change('Непрозрачность контейнера', '80');
+    await change('Внутренний отступ', '19');
+    await change('Скругление', '25');
     await act(async () => vi.advanceTimersByTime(32));
-    const frame = message('demo_4')?.parentElement?.parentElement;
+    const frame = message('q03b5q')?.parentElement?.parentElement;
     expect(frame?.style.padding).toBe('19px');
     expect(frame?.style.borderRadius).toBe('25px');
     expect(frame?.style.background).toBe('rgba(17, 34, 51, 0.8)');
@@ -388,23 +437,22 @@ describe('OBS composition and advanced diagnostics through the real editor', () 
 
   it('enforces a readable font minimum and removes its diagnostic when contrast guard is disabled', async () => {
     await mount('fontSize=12&minReadableFontSize=16&contrastGuard=true');
-    await click('OBS');
+    await click('Текст');
     await click('Читаемость');
     await change('Мин. размер шрифта', '23');
-    await change('Readability mode', 'highContrast');
+    await change('Режим читаемости', 'highContrast');
     await change('Длинные слова', 'wrap');
     expect(params().get('minReadableFontSize')).toBe('23');
     expect(params().get('readabilityMode')).toBe('highContrast');
-    expect(message('demo_4')?.querySelector<HTMLDivElement>('.message-content-layer')?.parentElement?.style.fontSize).toBe('23px');
-    await click('Точная настройка и диагностика');
-    expect(container.textContent).toContain('Font size 12px is below the readable minimum 23px.');
-    await toggle('Показывать diagnostics');
-    expect(params().get('showDiagnostics')).toBe('true');
-    await click('OBS');
-    await click('Читаемость');
-    await toggle('Contrast guard');
-    await click('Точная настройка и диагностика');
-    expect(container.textContent).not.toContain('below the readable minimum');
+    expect(message('q03b5q')?.querySelector<HTMLDivElement>('.cat-row')?.style.fontSize).toBe('calc(var(--cat-unit) * 23)');
+    await click('Ещё');
+    await click('Проверка настроек');
+    expect(container.textContent).toContain('Размер шрифта 12 px меньше выбранного минимума 23 px.');
+    await click('Закрыть окно');
+    await toggle('Защита контраста');
+    await click('Ещё');
+    await click('Проверка настроек');
+    expect(container.textContent).not.toContain('меньше выбранного минимума');
     expect(params().get('contrastGuard')).toBe('false');
   });
 });

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { ConfiguratorEditStore } from '../utils/configuratorEditStore';
 import { useFrameCoalescer } from '../hooks/useFrameCoalescer';
@@ -10,25 +10,41 @@ export const ConfiguratorRangeContext = createContext<{
 } | null>(null);
 
 const FieldLabelContext = createContext<string | undefined>(undefined);
+const Sections = createContext<Map<string, boolean> | null>(null);
+
+export function InspectorBody({ scope, children }: { scope: string; children: React.ReactNode }) {
+  const area = useRef<HTMLDivElement>(null);
+  const [history] = useState(() => new Map<string, { top: number; expanded: Map<string, boolean> }>());
+  const view = useMemo(() => history.get(scope) ?? { top: 0, expanded: new Map<string, boolean>() }, [history, scope]);
+  useLayoutEffect(() => {
+    history.set(scope, view);
+    if (area.current) area.current.scrollTop = view.top;
+  }, [history, scope, view]);
+  return <div key={scope} ref={area} className="configurator-scroll-area inspector-body"
+    onScroll={event => { view.top = event.currentTarget.scrollTop; }}>
+    <Sections.Provider value={view.expanded}>{children}</Sections.Provider>
+  </div>;
+}
 
 export function Section({ title, children, defaultOpen = true, id }: { title: string; children: React.ReactNode; defaultOpen?: boolean; id?: string }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const sections = useContext(Sections);
+  const [open, setOpen] = useState(() => sections?.get(title) ?? defaultOpen);
   const titleId = useId();
   const contentId = useId();
 
   return (
-    <div id={id} className="border-b border-white/10 last:border-b-0">
+    <div id={id} className="studio-section">
       <button
         type="button"
         aria-expanded={open}
         aria-controls={contentId}
-        onClick={() => setOpen(value => !value)}
-        className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-semibold text-white/90 hover:bg-white/[0.04]"
+        onClick={() => { sections?.set(title, !open); setOpen(!open); }}
+        className="section-title"
       >
         <span id={titleId}>{title}</span>
-        <span aria-hidden="true" className="text-white/35">{open ? '▲' : '▼'}</span>
+        <span aria-hidden="true" className="section-chevron"/>
       </button>
-      {open && <FieldLabelContext.Provider value={titleId}><div id={contentId} className="space-y-3 px-4 pb-4">{children}</div></FieldLabelContext.Provider>}
+      {open && <FieldLabelContext.Provider value={titleId}><div id={contentId} className="section-controls">{children}</div></FieldLabelContext.Provider>}
     </div>
   );
 }
@@ -36,10 +52,10 @@ export function Section({ title, children, defaultOpen = true, id }: { title: st
 export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   const labelId = useId();
   return (
-    <FieldLabelContext.Provider value={labelId}><div>
-      <span id={labelId} className="mb-1.5 block text-[11px] font-medium text-white/58">
+    <FieldLabelContext.Provider value={labelId}><div className="studio-field">
+      <span id={labelId} className="studio-label">
         {label}
-        {hint && <span className="ml-1 text-white/32">({hint})</span>}
+        {hint && <span className="ml-1">({hint})</span>}
       </span>
       {children}
     </div></FieldLabelContext.Provider>
@@ -125,14 +141,18 @@ export function InputRange({
     flush();
     isInteractingRef.current = false;
   };
+  const lower = Math.min(min, draft), upper = Math.max(max, draft);
+  const readout = Number(draft.toFixed(2)) + unit;
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="studio-range">
       <input
         type="range"
         aria-labelledby={labelId}
-        min={min}
-        max={max}
+        min={lower}
+        max={upper}
+        disabled={lower === upper}
+        aria-valuetext={readout}
         step={step}
         value={draft}
         onPointerDown={() => { isInteractingRef.current = true; }}
@@ -145,15 +165,29 @@ export function InputRange({
         onPointerCancel={finishInteraction}
         onKeyUp={finishInteraction}
         onBlur={finishInteraction}
-        className="min-w-0 flex-1 accent-violet-500"
+        style={{ '--fill': `${(draft - lower) * 100 / (upper - lower || 1)}%` } as React.CSSProperties}
       />
-      <span className="w-14 shrink-0 text-right text-[11px] text-white/60">{draft}{unit}</span>
+      <span>{readout}</span>
     </div>
   );
 }
 
-function isValidHexColor(value: string): boolean {
-  return /^#[\da-f]{6}$/iu.test(value);
+function pickerHex(value: string): string {
+  if (value.startsWith('#')) return value;
+  if (typeof document === 'undefined') return '#000000';
+  const probe = document.createElement('span');
+  probe.style.color = value;
+  let css = probe.style.color;
+  if (!css.startsWith('rgb')) {
+    const context = typeof OffscreenCanvas !== 'undefined' && new OffscreenCanvas(1, 1).getContext('2d');
+    if (context) {
+      context.fillStyle = value;
+      css = context.fillStyle;
+    } else css = getComputedStyle(probe).color;
+  }
+  if (css.startsWith('#')) return css;
+  const rgb = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/u.exec(css);
+  return rgb ? '#' + rgb.slice(1).map(n => Number(n).toString(16).padStart(2, '0')).join('') : '#000000';
 }
 
 export function InputColor({ value, onChange }: { value: string; onChange: (value: string) => void }) {
@@ -187,9 +221,7 @@ export function InputColor({ value, onChange }: { value: string; onChange: (valu
     flush();
     isEditingRef.current = false;
   };
-  const pickerValue = isValidHexColor(shown)
-    ? shown
-    : isValidHexColor(value) ? value : '#000000';
+  const pickerValue = useMemo(() => pickerHex(normalizeCssColor(shown) ?? value), [shown, value]);
 
   return (
     <div className="flex items-center gap-2">
@@ -277,8 +309,8 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange: (
 
 export function RowToggle({ label, value, onChange }: { label: string; value: boolean; onChange: (value: boolean) => void }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-md border border-white/[0.06] bg-white/[0.03] px-2.5 py-2">
-      <span className="text-[11px] text-white/72">{label}</span>
+    <div className="studio-toggle">
+      <span className="studio-label">{label}</span>
       <Toggle value={value} onChange={onChange} label={label} />
     </div>
   );
@@ -291,7 +323,7 @@ export function ButtonGrid<T extends string>({
   columns = 2,
 }: {
   value: T | null;
-  options: Array<{ value: T; label: string }>;
+  options: Array<{ value: T; label: React.ReactNode }>;
   onChange: (value: T) => void;
   columns?: 2 | 3;
 }) {
@@ -304,11 +336,7 @@ export function ButtonGrid<T extends string>({
           type="button"
           aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
-          className={`min-h-8 rounded-md border px-2 text-[11px] font-medium transition-colors ${
-            value === option.value
-              ? 'border-violet-300 bg-violet-500/25 text-white'
-              : 'border-white/10 bg-white/[0.03] text-white/62 hover:border-white/25 hover:text-white'
-          }`}
+          className="grid-option"
         >
           {option.label}
         </button>
@@ -404,7 +432,7 @@ export function OffsetReset({
         onClick={onReset}
         className="rounded-md border border-white/12 px-2 py-1 text-[10px] text-white/66 hover:border-white/28 hover:text-white"
       >
-        Reset
+        Сбросить
       </button>
     </div>
   );

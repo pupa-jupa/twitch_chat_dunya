@@ -15,7 +15,10 @@ const NUMBER_LIMITS: Partial<Record<NumberKey, readonly [number, number, boolean
   letterSpacing: [-20, 100], usernameLetterSpacing: [-20, 100],
   animationSpeed: [0, 10000], messageGradientAngle: [-360, 360], messageGradientSpeed: [2, 300],
   messageMaxLines: [0, 100, true], emoteOnlyScale: [0.1, 10], eventDurationMultiplier: [0.1, 10],
-  textGlowIntensity: [0, 10], kikuNameplateWidth: [60, 180],
+  textGlowIntensity: [0, 10], kikuNameplateWidth: [60, 180], catSize: [32, 128],
+  catBlinkInterval: [1, 30], catBlinkDuration: [100, 400],
+  catHeadAmplitude: [0, 200], catHeadSpeed: [25, 300],
+  catBubbleAmplitude: [0, 200], catBubbleSpeed: [25, 300],
   eventLabelFontSize: [8, 24], eventLabelFontWeight: [400, 900, true],
   eventLabelOpacity: [0, 100], eventLabelBgOpacity: [0, 100], eventLabelBorderWidth: [0, 3],
   eventLabelTextStrokeWidth: [0, 2], eventLabelGlowIntensity: [0, 3],
@@ -31,7 +34,7 @@ const colorKeys = [
   'textColor', 'customUsernameColor', 'timestampColor', 'messageBg', 'messageGradientStart',
   'messageGradientEnd', 'messageBorderColor', 'usernamePillBg', 'usernameGradientEnd',
   'chatFrameBg', 'chatFrameBorderColor', 'glowColor', 'messageTextStrokeColor',
-  'subHighlightColor', 'modHighlightColor', 'vipHighlightColor', 'mentionColor',
+  'subHighlightColor', 'modHighlightColor', 'broadcasterHighlightColor', 'vipHighlightColor', 'mentionColor',
   'eventLabelColor', 'eventLabelBg', 'eventLabelBorderColor', 'eventLabelTextStrokeColor', 'eventLabelGlowColor',
   'repeatBadgeColor', 'repeatBadgeBg',
 ] as const satisfies readonly StringKey[];
@@ -98,6 +101,10 @@ function normalizeRecord(input: unknown, base: OverlayConfig): OverlayConfig {
         target[key] = normalizeConfigText(value, key === 'fontFamily' ? 200 : 1000);
       }
     }
+  }
+  if (record.layoutTemplate === 'catBubble' && record.enableModStyles === true && record.highlightMods === false
+    && record.modHighlightColor === DEFAULT_CONFIG.modHighlightColor && !('broadcasterHighlightColor' in record)) {
+    output.modHighlightColor = DEFAULT_CONFIG.broadcasterHighlightColor;
   }
   output.configVersion = DEFAULT_CONFIG.configVersion;
   return output;

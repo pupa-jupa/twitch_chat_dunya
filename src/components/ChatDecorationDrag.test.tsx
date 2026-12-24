@@ -258,6 +258,24 @@ describe('frame decoration preview scaling', () => {
 });
 
 describe('message decoration drag render branches', () => {
+  describe.each(['decoration', 'css skin', 'custom skin'] as const)('%s in a scaled cat card', asset => {
+    it('uses the actual angle when a long message has no room to tilt', async () => {
+      await render(asset, { layoutTemplate: 'catBubble', enableMessageTilt: true, catSide: 'left' }, true, .25);
+      container.querySelector<HTMLElement>('.cat-row')!.style.setProperty('--lean', '0');
+      await pointer(element(asset), 'pointerdown');
+      await pointer(window, 'pointermove', 1, 120, 50);
+      expect(patches).toEqual([expected(asset, 87, -9)]);
+    });
+
+    it.each(['left', 'right'] as const)('accounts for both scales and the tilt on the %s', async catSide => {
+      await render(asset, { layoutTemplate: 'catBubble', enableMessageTilt: true, catSide }, true, .5);
+      container.querySelector<HTMLElement>('.cat-row')!.style.scale = '0.5';
+      await pointer(element(asset), 'pointerdown');
+      await pointer(window, 'pointermove', 1, 120, 50);
+      expect(patches).toEqual([catSide === 'left' ? expected(asset, 87, -8) : expected(asset, -73, -10)]);
+    });
+  });
+
   describe.each(['decoration', 'css skin', 'custom skin'] as const)('%s in tilted SMS bubbles', asset => {
     it.each([
       { username: 'bob', side: 'left', scale: 0.5, x: 171, y: -102 },

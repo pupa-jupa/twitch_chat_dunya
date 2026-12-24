@@ -153,14 +153,6 @@
       "text": "/** Plain JSX factories: no extra component, DOM node, local state or generated ID. */"
     },
     {
-      "path": "src/components/editorEnumMenus.ts",
-      "text": "/** Created once for the editor; the standalone overlay only consumes legal config values. */"
-    },
-    {
-      "path": "src/components/presetPickers.tsx",
-      "text": "/** One owner for the field, ordered visible choices and the operation behind each choice. */"
-    },
-    {
       "path": "src/components/useObsLinkView.test.tsx",
       "text": "// @vitest-environment jsdom"
     },
@@ -227,18 +219,6 @@
     {
       "path": "src/utils/configuratorEditStore.ts",
       "text": "/** The reducer runs in input order. A frame publishes a snapshot, never a delayed write. */"
-    },
-    {
-      "path": "src/utils/configuratorPersistence.ts",
-      "text": "// Retain the exact source for manual recovery, not just normalized defaults."
-    },
-    {
-      "path": "src/utils/configuratorPersistence.ts",
-      "text": "// An unreadable workspace is not permission to overwrite a nonempty one."
-    },
-    {
-      "path": "src/utils/configuratorPersistence.ts",
-      "text": "/** Preserve the entire observed envelope, including Kiku's return snapshot. This is not a cross-tab transaction. */"
     },
     {
       "path": "src/utils/configuratorPersistence.ts",

@@ -25,7 +25,7 @@ beforeEach(() => {
     close: { configurable: true, value(this: HTMLDialogElement) { this.open = false; } },
   });
   window.localStorage.clear();
-  window.history.replaceState({}, '', '/editor?theme=dark&channel=original&fontSize=22#preview');
+  window.history.replaceState({}, '', '/editor?layoutTemplate=catBubble&channel=original&fontSize=22#preview');
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -78,7 +78,7 @@ describe('editor transfer ownership', () => {
     await act(async () => root.render(<ConfiguratorV2 onLaunchOverlay={open} />));
     const el = obsInput(), expected = el.value;
     el.value = 'stand-in for an independent DOM writer';
-    await click('Копировать'); await click('Открыть оверлей');
+    await click('Копировать для OBS'); await click('Открыть оверлей');
     expect(writeText).toHaveBeenCalledWith(expected);
     expect(open).toHaveBeenCalledWith(expect.any(Object), expected);
   });
@@ -99,8 +99,8 @@ describe('editor transfer ownership', () => {
     input.click();
     expect(document.activeElement).toBe(input);
     expect([input.selectionStart, input.selectionEnd]).toEqual([0, input.value.length]);
-    await type(container.querySelector<HTMLInputElement>('[placeholder="например: xqc"]')!, 'updated');
-    await click('Копировать');
+    await type(container.querySelector<HTMLInputElement>('[aria-label="Twitch канал"]')!, 'updated');
+    await click('Копировать для OBS');
     expect(written).toEqual([input.value]);
     expect(new URL(written[0]).searchParams.get('channel')).toBe('updated');
     expect(new URL(written[0]).searchParams.get('bubbleSkinCustomUrl')).toBe(asset);
@@ -110,9 +110,9 @@ describe('editor transfer ownership', () => {
     const write = deferred<void>();
     clipboard({ writeText: () => write.promise, readText: async () => '{"channel":"clipboard_import"}' });
     await mount();
-    await click('Копировать');
-    await click('OBS');
-    await click('Import JSON');
+    await click('Копировать для OBS');
+    await click('Ещё');
+    await click('Импорт JSON');
     await type(textarea(), '{"channel":"manual_import"}');
     await act(async () => {
       if (outcome === 'resolved') write.resolve();
@@ -135,12 +135,15 @@ describe('editor transfer ownership', () => {
       return writes.length === 1 ? first.promise : second.promise;
     } });
     await mount();
-    await click('Копировать');
-    await type(container.querySelector<HTMLInputElement>('[placeholder="например: xqc"]')!, 'latest');
-    await click('Копировать');
+    await click('Копировать для OBS');
+    await click('Kiku');
+    await type(container.querySelector<HTMLInputElement>('[aria-label="Twitch канал"]')!, 'latest');
+    await click('Копировать для OBS');
     await act(async () => second.reject(new Error('Current write denied')));
     const latestText = textarea().value;
     expect(new URL(latestText).searchParams.get('channel')).toBe('latest');
+    expect(new URL(latestText).searchParams.get('layoutTemplate')).toBe('kikuChat');
+    expect(new URL(writes[0]).searchParams.get('layoutTemplate')).toBe('catBubble');
     expect(new URL(writes[0]).searchParams.get('channel')).toBe('original');
     expect(new URL(writes[1]).searchParams.get('channel')).toBe('latest');
     await act(async () => first.reject(new Error('Old write denied')));
@@ -157,9 +160,9 @@ describe('editor transfer ownership', () => {
       return writes.length === 1 ? oldWrite.promise : Promise.resolve();
     } });
     await mount();
-    await click('Копировать');
-    await click('OBS');
-    await click('Export JSON');
+    await click('Копировать для OBS');
+    await click('Ещё');
+    await click('Экспорт JSON');
     expect(JSON.parse(writes[1])).toMatchObject({ channel: 'original', fontSize: 22 });
     expect(container.querySelector('[role="status"]')!.textContent).toBe('Экспорт JSON скопирован.');
     await act(async () => {
@@ -172,13 +175,40 @@ describe('editor transfer ownership', () => {
     expect(container.querySelector('[role="status"]')).toBeNull();
   });
 
+  it.each(['resolved', 'rejected'])('ignores %s clipboard feedback for a design that is no longer active', async outcome => {
+    const write = deferred<void>();
+    clipboard({ writeText: () => write.promise });
+    await mount();
+    await click('Копировать для OBS');
+    await click('Kiku');
+    expect(new URL(obsInput().value).searchParams.get('layoutTemplate')).toBe('kikuChat');
+    await act(async () => {
+      if (outcome === 'resolved') write.resolve();
+      else write.reject(new Error('Late write denied'));
+    });
+    expect(container.querySelector('dialog')).toBeNull();
+    expect(container.querySelector('[role="status"]')).toBeNull();
+    expect(button('Копировать для OBS').textContent).not.toContain('Скопировано');
+  });
+
+  it('clears a completed copy notice when the channel changes the URL', async () => {
+    clipboard({ writeText: async () => {} });
+    await mount();
+    await click('Копировать для OBS');
+    expect(button('Копировать для OBS').textContent).toContain('Скопировано');
+    await type(container.querySelector<HTMLInputElement>('[aria-label="Twitch канал"]')!, 'changed');
+    expect(new URL(obsInput().value).searchParams.get('channel')).toBe('changed');
+    expect(button('Копировать для OBS').textContent).not.toContain('Скопировано');
+    expect(container.querySelector('[role="status"]')).toBeNull();
+  });
+
   it('does not reopen a transfer dialog after a newer import has been dismissed', async () => {
     const oldWrite = deferred<void>();
     clipboard({ writeText: () => oldWrite.promise, readText: async () => '{}' });
     await mount();
-    await click('Копировать');
-    await click('OBS');
-    await click('Import JSON');
+    await click('Копировать для OBS');
+    await click('Ещё');
+    await click('Импорт JSON');
     await click('Закрыть окно');
     await act(async () => oldWrite.reject(new Error('Late write denied')));
     expect(container.querySelector('dialog')).toBeNull();
@@ -189,7 +219,7 @@ describe('editor transfer ownership', () => {
     const write = deferred<void>();
     clipboard({ writeText: () => write.promise });
     await mount();
-    await click('Копировать');
+    await click('Копировать для OBS');
     await act(async () => root.unmount());
     expect(vi.getTimerCount()).toBe(0);
     await act(async () => write.resolve());
@@ -199,7 +229,7 @@ describe('editor transfer ownership', () => {
   it('offers manual copy when the browser denies access to the clipboard object', async () => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, get() { throw new Error('denied'); } });
     await mount();
-    await click('Копировать');
+    await click('Копировать для OBS');
     expect(textarea().value).toBe(obsInput().value);
   });
 
@@ -223,10 +253,10 @@ describe('editor transfer ownership', () => {
     });
     clipboard(undefined);
     await mount();
-    if (kind === 'copy') await click('Копировать');
+    if (kind === 'copy') await click('Копировать для OBS');
     else {
-      await click('OBS');
-      await click('Import JSON');
+      await click('Ещё');
+      await click('Импорт JSON');
     }
     const field = textarea();
     expect(document.activeElement).toBe(field);

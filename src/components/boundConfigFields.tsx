@@ -8,12 +8,11 @@ type Update = <K extends keyof OverlayConfig>(key: K, value: OverlayConfig[K]) =
 /** Plain JSX factories: no extra component, DOM node, local state or generated ID. */
 export function bindConfigFields(config: OverlayConfig, update: Update) {
   return {
-    loginField(key: 'channel' | 'streamerName') {
-      const channel = key === 'channel';
+    mentionField() {
       return (
-        <Field label={channel ? 'Twitch канал' : 'Ник для упоминаний'} hint={channel ? 'без #' : undefined}>
-          <InputText value={config[key]} placeholder={channel ? 'например: xqc' : 'имя канала'}
-            onChange={value => update(key, value.toLowerCase().replace(/[^a-z0-9_]/gu, '').slice(0, 25))} />
+        <Field label="Ник для упоминаний">
+          <InputText value={config.streamerName} placeholder="имя канала"
+            onChange={value => update('streamerName', value.toLowerCase().replace(/[^a-z0-9_]/gu, '').slice(0, 25))} />
         </Field>
       );
     },

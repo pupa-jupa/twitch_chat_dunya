@@ -11,9 +11,9 @@ export function EventLabelControls(props: MessageMetaControlsProps) {
     {rangeField('eventLabelFontSize', 'Размер подписи события', 8, isKiku ? 16 : 24, 1, 'px')}
     {rangeField('eventLabelFontWeight', 'Жирность подписи события', 400, 900, 100)}
     {colorField('eventLabelColor', 'Цвет подписи события')}
-    {rangeField('eventLabelOpacity', 'Прозрачность подписи события', 0, 100, 1, '%')}
+    {rangeField('eventLabelOpacity', 'Непрозрачность подписи события', 0, 100, 1, '%')}
     {colorField('eventLabelBg', 'Подложка события')}
-    {rangeField('eventLabelBgOpacity', 'Прозрачность подложки события', 0, 100, 1, '%')}
+    {rangeField('eventLabelBgOpacity', 'Непрозрачность подложки события', 0, 100, 1, '%')}
     {colorField('eventLabelBorderColor', 'Цвет рамки подписи')}
     {rangeField('eventLabelBorderWidth', 'Толщина рамки подписи', 0, 3, 0.25, 'px')}
     {rangeField('eventLabelTextStrokeWidth', 'Обводка подписи', 0, 2, 0.1, 'px')}
@@ -31,7 +31,7 @@ export function TimestampControls(props: MessageMetaControlsProps) {
   return <>
     {rangeField('timestampFontSize', 'Размер времени', 8, 20, 1, 'px')}
     {colorField('timestampColor', 'Цвет времени')}
-    {rangeField('timestampOpacity', 'Прозрачность времени', 0, 100, 1, '%')}
+    {rangeField('timestampOpacity', 'Непрозрачность времени', 0, 100, 1, '%')}
   </>;
 }
 
@@ -41,6 +41,6 @@ export function RepeatBadgeControls(props: MessageMetaControlsProps) {
     {rangeField('repeatBadgeFontSize', 'Размер счётчика повторов', 8, 20, 1, 'px')}
     {colorField('repeatBadgeColor', 'Цвет счётчика повторов')}
     {colorField('repeatBadgeBg', 'Подложка счётчика')}
-    {rangeField('repeatBadgeBgOpacity', 'Прозрачность подложки счётчика', 0, 100, 1, '%')}
+    {rangeField('repeatBadgeBgOpacity', 'Непрозрачность подложки счётчика', 0, 100, 1, '%')}
   </>;
 }

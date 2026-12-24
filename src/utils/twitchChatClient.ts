@@ -4,14 +4,17 @@ import { parseIRCLine, readServerTime, toChatMessage } from './twitchIrc';
 
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
 export type TwitchSocket = Pick<WebSocket, 'readyState' | 'send' | 'close' | 'onopen' | 'onmessage' | 'onerror' | 'onclose'>;
-export interface TwitchChatOptions {
-  channel: string;
+interface HistoryOptions {
   maxMessages?: number;
   hideBots?: boolean;
   hideCommands?: boolean;
+}
+export interface TwitchChatOptions extends HistoryOptions {
+  channel: string;
+  secondary?: HistoryOptions;
   onMessage?: (message: ChatMessage) => void;
 }
-export interface TwitchChatSnapshot { messages: ChatMessage[]; status: ConnectionStatus }
+export interface TwitchChatSnapshot { messages: ChatMessage[]; secondaryMessages?: ChatMessage[]; status: ConnectionStatus }
 interface ClientDependencies {
   createSocket: (url: string) => TwitchSocket;
   now: () => number;
@@ -28,6 +31,15 @@ export function normalizeChannel(value: string): string | null {
 
 function messageLimit(value: number | undefined): number {
   return value !== undefined && Number.isFinite(value) ? Math.max(1, Math.min(MAX_MESSAGES, Math.floor(value))) : 50;
+}
+
+export function passesChatFilters(message: ChatMessage, { hideBots, hideCommands }: HistoryOptions) {
+  return !(hideBots && BOTS.includes(message.username.toLowerCase())) && !(hideCommands && message.message.startsWith('!'));
+}
+
+function trimHistory(messages: ChatMessage[], rules: HistoryOptions) {
+  const limit = messageLimit(rules.maxMessages);
+  return messages.length > limit ? messages.slice(-limit) : messages;
 }
 
 export function createTwitchChatClient(
@@ -60,14 +72,14 @@ export function createTwitchChatClient(
     lastPublished = snapshot;
     onChange(snapshot);
   };
-  const replaceHistory = (messages: ChatMessage[]) => {
+  const replaceHistory = (messages: ChatMessage[], secondaryMessages: ChatMessage[] | undefined = options.secondary ? [] : undefined) => {
     retainedIds.clear();
-    for (const { id } of messages) retainedIds.set(id, (retainedIds.get(id) ?? 0) + 1);
-    snapshot = { ...snapshot, messages };
+    const all = secondaryMessages ? messages.concat(secondaryMessages) : messages;
+    for (const { id } of all) retainedIds.set(id, (retainedIds.get(id) ?? 0) + 1);
+    snapshot = { status: snapshot.status, messages, secondaryMessages };
   };
-  const appendMessage = (message: ChatMessage) => {
-    const previous = snapshot.messages;
-    const firstKept = Math.max(0, previous.length + 1 - messageLimit(options.maxMessages));
+  const appendMessage = (previous: ChatMessage[], message: ChatMessage, rules: HistoryOptions) => {
+    const firstKept = Math.max(0, previous.length + 1 - messageLimit(rules.maxMessages));
     for (let index = 0; index < firstKept; index++) {
       const { id } = previous[index];
       const count = retainedIds.get(id) ?? 0;
@@ -76,8 +88,8 @@ export function createTwitchChatClient(
     }
     const messages = previous.slice(firstKept);
     messages.push(message);
-    retainedIds.set(message.id, 1);
-    snapshot = { ...snapshot, messages };
+    retainedIds.set(message.id, (retainedIds.get(message.id) ?? 0) + 1);
+    return messages;
   };
   const remember = (id: string) => {
     seenIds.add(id);
@@ -193,16 +205,25 @@ export function createTwitchChatClient(
           continue;
         }
         if (command === 'CLEARCHAT') {
-          const remaining = clears.onClear(snapshot.messages, params[1]?.toLowerCase(),
+          const { messages, secondaryMessages } = snapshot;
+          const all = secondaryMessages ? [...new Set(messages.concat(secondaryMessages))] : messages;
+          const remaining = clears.onClear(all, params[1]?.toLowerCase(),
             tags['target-user-id'], readServerTime(tags['tmi-sent-ts']), rememberRemoved);
-          if (remaining.length !== snapshot.messages.length) replaceHistory(remaining);
+          if (remaining.length === all.length) continue;
+          if (secondaryMessages) {
+            const kept = new Set(remaining);
+            replaceHistory(messages.filter(m => kept.has(m)), secondaryMessages.filter(m => kept.has(m)));
+          } else replaceHistory(remaining);
           continue;
         }
         if (command === 'CLEARMSG') {
           const id = tags['target-msg-id'];
           if (id) {
             rememberRemoved(id);
-            if (retainedIds.has(id)) replaceHistory(snapshot.messages.filter(message => message.id !== id));
+            if (retainedIds.has(id)) replaceHistory(
+              snapshot.messages.filter(message => message.id !== id),
+              snapshot.secondaryMessages?.filter(message => message.id !== id),
+            );
           }
           continue;
         }
@@ -214,10 +235,14 @@ export function createTwitchChatClient(
         markJoined();
         if (seenIds.has(message.id) || retainedIds.has(message.id)) continue;
         remember(message.id);
-        if (options.hideBots && BOTS.includes(message.username)) continue;
-        if (options.hideCommands && message.message.startsWith('!')) continue;
-        if (clears.rejects(message)) continue;
-        appendMessage(message);
+        const primary = passesChatFilters(message, options);
+        const secondary = options.secondary && passesChatFilters(message, options.secondary) ? options.secondary : undefined;
+        if ((!primary && !secondary) || clears.rejects(message)) continue;
+        snapshot = {
+          status: snapshot.status,
+          messages: primary ? appendMessage(snapshot.messages, message, options) : snapshot.messages,
+          secondaryMessages: secondary ? appendMessage(snapshot.secondaryMessages ?? [], message, secondary) : snapshot.secondaryMessages,
+        };
         try { options.onMessage?.(message); }
         catch (error) { observerFailure ??= { error }; }
       }
@@ -273,9 +298,11 @@ export function createTwitchChatClient(
       options = next;
       channel = nextChannel;
       if (disposed) return;
-      if (channelChanged) connect();
-      else if (snapshot.messages.length > messageLimit(next.maxMessages)) {
-        replaceHistory(snapshot.messages.slice(-messageLimit(next.maxMessages)));
+      if (channelChanged) return connect();
+      const messages = trimHistory(snapshot.messages, next);
+      const other = next.secondary ? trimHistory(snapshot.secondaryMessages ?? [], next.secondary) : undefined;
+      if (messages !== snapshot.messages || other !== snapshot.secondaryMessages) {
+        replaceHistory(messages, other);
         notify();
       }
     },
@@ -285,7 +312,7 @@ export function createTwitchChatClient(
       const base = snapshot;
       const messages = typeof next === 'function' ? next(base.messages) : next;
       if (base !== snapshot) return;
-      replaceHistory(messages.slice(-messageLimit(options.maxMessages)));
+      replaceHistory(messages.slice(-messageLimit(options.maxMessages)), snapshot.secondaryMessages);
       notify();
     },
   };

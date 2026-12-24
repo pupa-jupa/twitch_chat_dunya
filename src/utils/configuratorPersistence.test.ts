@@ -1,39 +1,54 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_CONFIG } from '../types/chat';
 import * as persistence from './configuratorPersistence';
-import { configuratorConfigReducer, type ConfiguratorThemeTransition } from './configuratorModel';
+import { configuratorConfigReducer, createEditorState, initialConfig, type EditorState } from './configuratorModel';
 
 afterEach(() => vi.useRealTimers());
+
+const key = 'twitch-chat-overlay.config.v4';
+const previous = 'twitch-chat-overlay.config.v3';
+
+function memoryStorage(values: Record<string, string> = {}) {
+  const data = new Map(Object.entries(values));
+  return {
+    getItem: (k: string) => data.get(k) ?? null,
+    setItem: vi.fn((k: string, v: string) => { data.set(k, v); }),
+  };
+}
+
+const cats = {
+  ...initialConfig('cats'), catSize: 118, catFloat: false, visualAssetPack: 'auroraLoft' as const,
+  bubbleSkinPreset: 'custom' as const, bubbleSkinCustomUrl: 'saved-bubble.png',
+};
+const kiku = {
+  ...initialConfig('kiku'), hideAfter: 81, kikuSceneMode: 'bubbles' as const, kikuNameplateWidth: 66,
+};
 
 describe('configurator clipboard and storage boundaries', () => {
   it('fills missing Kiku text fields without replacing explicitly saved original or custom values', () => {
     const config = { theme: 'kiku', textColor: '#ffffff', kikuNameplateWidth: 78, timestampOpacity: 72 };
-    const read = (data: unknown) => persistence.readSavedOverlayConfig({ getItem: () => JSON.stringify(data) });
+    const read = (data: unknown) => persistence.readSavedOverlayConfig(memoryStorage({ [previous]: JSON.stringify(data) }));
     for (const saved of [config, { config }]) {
       expect(read(saved)).toMatchObject({ ...config, usernameFontSize: 10.5, mentionColor: '#72316A' });
     }
-    expect(read({ theme: 'dark' }).mentionColor).toBe(DEFAULT_CONFIG.mentionColor);
+    expect(read({ theme: 'dark' }).mentionColor).toBe(initialConfig('cats').mentionColor);
   });
 
   it.each(['pagehide', 'hidden'] as const)('flushes the current workspace on %s before the debounce finishes', event => {
     vi.useFakeTimers();
-    const config = { ...DEFAULT_CONFIG, channel: 'latest_edit', theme: 'kiku' as const };
-    const snapshot = { ...DEFAULT_CONFIG, visualAssetPack: 'auroraLoft' as const, bubbleSkinCustomUrl: 'saved-bubble.png' };
-    let stored = '';
-    const storage = { getItem: () => stored, setItem: (_key: string, value: string) => { stored = value; } };
+    const config = { ...kiku, channel: 'latest_edit' };
+    const storage = memoryStorage();
     const page = new EventTarget();
     const visibility = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
     const autosave = persistence.startConfiguratorAutosave(
-      ({ config, savedBeforeKiku }) => persistence.saveOverlayConfig(storage, config, savedBeforeKiku), page, visibility,
+      ({ config, other }) => persistence.saveOverlayConfig(storage, config, other), page, visibility,
     );
-    autosave.schedule({ config, savedBeforeKiku: snapshot });
-    expect(stored).toBe('');
+    autosave.schedule({ config, other: cats });
+    expect(storage.getItem(key)).toBeNull();
     if (event === 'pagehide') page.dispatchEvent(new Event('pagehide'));
     else { visibility.visibilityState = 'hidden'; visibility.dispatchEvent(new Event('visibilitychange')); }
 
     const reloaded = persistence.readSavedConfiguratorState(storage);
-    expect(reloaded.config.channel).toBe('latest_edit');
-    expect(reloaded.savedBeforeKiku).toMatchObject({ visualAssetPack: 'auroraLoft', bubbleSkinCustomUrl: 'saved-bubble.png' });
+    expect(reloaded).toEqual({ config, other: { ...cats, channel: 'latest_edit' } });
     autosave.dispose();
   });
 
@@ -43,7 +58,7 @@ describe('configurator clipboard and storage boundaries', () => {
     const visibility = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
     let stored = '';
     const autosave = persistence.startConfiguratorAutosave(() => { stored = 'saved'; return true; }, page, visibility);
-    autosave.schedule({ config: DEFAULT_CONFIG, savedBeforeKiku: null });
+    autosave.schedule(createEditorState());
     autosave.dispose();
     page.dispatchEvent(new Event('pagehide'));
     visibility.visibilityState = 'hidden';
@@ -58,9 +73,9 @@ describe('configurator clipboard and storage boundaries', () => {
     const visibility = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
     const save = vi.fn(() => true);
     const autosave = persistence.startConfiguratorAutosave(save, page, visibility);
-    autosave.schedule({ config: DEFAULT_CONFIG, savedBeforeKiku: null });
+    autosave.schedule(createEditorState());
     vi.advanceTimersByTime(250);
-    const latest = { config: { ...DEFAULT_CONFIG, channel: 'latest' }, savedBeforeKiku: null };
+    const latest = { config: initialConfig('cats', 'latest'), other: initialConfig('kiku', 'latest') };
     autosave.schedule(latest);
     vi.advanceTimersByTime(250);
     expect(save).not.toHaveBeenCalled();
@@ -75,9 +90,9 @@ describe('configurator clipboard and storage boundaries', () => {
   it('does not overwrite another tab when a frame publishes an edit already saved on hide', () => {
     vi.useFakeTimers();
     const page = new EventTarget(), visibility = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
-    let current: ConfiguratorThemeTransition = { config: DEFAULT_CONFIG, savedBeforeKiku: null };
+    let current: EditorState = createEditorState();
     let stored = '';
-    const put = vi.fn((s: ConfiguratorThemeTransition) => { stored = s.config.channel; return true; });
+    const put = vi.fn((s: EditorState) => { stored = s.config.channel; return true; });
     const autosave = persistence.startConfiguratorAutosave(put, page, visibility, () => current);
     autosave.schedule(current);
     vi.advanceTimersByTime(300);
@@ -99,7 +114,7 @@ describe('configurator clipboard and storage boundaries', () => {
     const visibility = Object.assign(new EventTarget(), { visibilityState: 'hidden' as DocumentVisibilityState });
     const save = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
     const autosave = persistence.startConfiguratorAutosave(save, page, visibility);
-    const state = { config: DEFAULT_CONFIG, savedBeforeKiku: null };
+    const state = createEditorState();
     autosave.schedule(state);
     vi.advanceTimersByTime(300);
     expect(save).toHaveBeenCalledExactlyOnceWith(state);
@@ -109,24 +124,16 @@ describe('configurator clipboard and storage boundaries', () => {
     autosave.dispose();
   });
 
-  it('keeps imported operational fields and the pre-Kiku assets across a reload', () => {
-    const before = {
-      ...DEFAULT_CONFIG,
-      visualAssetPack: 'auroraLoft' as const,
-      bubbleSkinPreset: 'custom' as const,
-      bubbleSkinCustomUrl: 'saved-bubble.png',
-    };
-    const entered = configuratorConfigReducer({ config: before, savedBeforeKiku: null }, { type: 'theme', theme: 'kiku' });
-    const imported = configuratorConfigReducer(entered, { type: 'import', input: { channel: 'newchannel' } });
-    let stored = '';
-    const storage = { getItem: () => stored, setItem: (_key: string, value: string) => { stored = value; } };
-    expect(persistence.saveOverlayConfig(storage, imported.config, imported.savedBeforeKiku)).toBe(true);
+  it.each(['cats', 'kiku'] as const)('keeps both designs through import, save, reload and a switch back to %s', design => {
+    const state = design === 'cats' ? { config: cats, other: kiku } : { config: kiku, other: cats };
+    const storage = memoryStorage();
+    const imported = configuratorConfigReducer(state, { type: 'import', input: { channel: 'newchannel' } });
+    expect(persistence.saveOverlayConfig(storage, imported.config, imported.other)).toBe(true);
     const reloaded = persistence.readSavedConfiguratorState(storage);
-    const exited = configuratorConfigReducer(reloaded, { type: 'theme', theme: 'dark' });
-
-    expect(exited.config).toMatchObject({
-      channel: 'newchannel', visualAssetPack: 'auroraLoft', bubbleSkinPreset: 'custom', bubbleSkinCustomUrl: 'saved-bubble.png',
-    });
+    expect(reloaded).toEqual({ config: { ...state.config, channel: 'newchannel' }, other: { ...state.other, channel: 'newchannel' } });
+    const swapped = configuratorConfigReducer(reloaded, { type: 'select', design: design === 'cats' ? 'kiku' : 'cats' });
+    expect(swapped).toEqual({ config: reloaded.other, other: reloaded.config });
+    expect(configuratorConfigReducer(swapped, { type: 'select', design })).toEqual(imported);
   });
 
   it('reports unavailable or denied clipboard writes for the manual-copy UI', async () => {
@@ -138,13 +145,13 @@ describe('configurator clipboard and storage boundaries', () => {
   });
 
   it('loads a saved configuration and falls back safely for blocked or malformed storage', () => {
-    expect(persistence.readSavedOverlayConfig({ getItem: () => '{"channel":"saved_channel"}' }).channel).toBe('saved_channel');
-    expect(persistence.readSavedOverlayConfig({ getItem: () => '{bad' })).toEqual(DEFAULT_CONFIG);
-    expect(persistence.readSavedOverlayConfig({ getItem: () => { throw new Error('blocked'); } })).toEqual(DEFAULT_CONFIG);
+    expect(persistence.readSavedOverlayConfig(memoryStorage({ [previous]: '{"channel":"saved_channel"}' })).channel).toBe('saved_channel');
+    expect(persistence.readSavedOverlayConfig(memoryStorage({ [key]: '{bad' }))).toEqual(initialConfig('cats'));
+    expect(persistence.readSavedOverlayConfig({ getItem: () => { throw new Error('blocked'); } })).toEqual(initialConfig('cats'));
   });
 
   it('keeps the current edits when browser storage refuses a write', () => {
-    const config = { ...DEFAULT_CONFIG, channel: 'unsaved_channel' };
+    const config = initialConfig('cats', 'unsaved_channel');
     expect(persistence.saveOverlayConfig({ setItem: () => { throw new Error('quota exceeded'); } }, config)).toBe(false);
     expect(config.channel).toBe('unsaved_channel');
     let stored = '';
@@ -156,43 +163,107 @@ describe('configurator clipboard and storage boundaries', () => {
     const host = { get localStorage(): Storage { throw new Error('SecurityError'); } };
     expect(persistence.getBrowserStorage(host)).toBeUndefined();
   });
+});
 
-  it('restores the pre-Kiku assets after saving, reloading, and leaving Kiku', () => {
-    const config = {
-      ...DEFAULT_CONFIG,
-      visualAssetPack: 'auroraLoft' as const,
-      bubbleSkinPreset: 'custom' as const,
-      bubbleSkinCustomUrl: 'saved-bubble.png',
-    };
-    const entered = configuratorConfigReducer({ config, savedBeforeKiku: null }, { type: 'theme', theme: 'kiku' });
-    let stored = '';
-    const storage = { getItem: () => stored, setItem: (_key: string, value: string) => { stored = value; } };
-    persistence.saveOverlayConfig(storage, entered.config, entered.savedBeforeKiku);
-    const reloaded = persistence.readSavedConfiguratorState(storage);
-    const exited = configuratorConfigReducer(reloaded, { type: 'theme', theme: 'dark' });
-
-    expect(exited.config).toMatchObject({ visualAssetPack: 'auroraLoft', bubbleSkinPreset: 'custom', bubbleSkinCustomUrl: 'saved-bubble.png' });
-    expect(exited.savedBeforeKiku).toBeNull();
+describe('migration from v3 to a pair of designs', () => {
+  it('starts an empty store once and skips repeated writes of the same pair', () => {
+    const storage = memoryStorage();
+    const start = persistence.readConfiguratorStartup(storage);
+    expect(start.state).toEqual(createEditorState());
+    const save = persistence.createWorkspaceSaver(start);
+    expect(save(storage, start.state)).toBe('saved');
+    expect(save(storage, start.state)).toBe('saved');
+    expect(storage.setItem).toHaveBeenCalledExactlyOnceWith(key, JSON.stringify(start.state));
+    expect(persistence.readSavedConfiguratorState(storage)).toEqual(start.state);
   });
 
-  it('supports the legacy plain config without inventing a Kiku snapshot', () => {
-    const state = persistence.readSavedConfiguratorState({ getItem: () => '{"channel":"legacy"}' });
-    expect(state.config.channel).toBe('legacy');
-    expect(state.savedBeforeKiku).toBeNull();
+  it('fills partial v4 designs from their own defaults with the active channel', () => {
+    const config = { layoutTemplate: 'catBubble', channel: '@Owner', catSize: 72 };
+    const other = { theme: 'kiku', channel: 'stale', kikuNameplateWidth: 111 };
+    const storage = memoryStorage({ [key]: JSON.stringify({ config, other }) });
+    expect(persistence.readSavedConfiguratorState(storage)).toEqual({
+      config: { ...initialConfig('cats', 'owner'), catSize: 72 },
+      other: { ...initialConfig('kiku', 'owner'), kikuNameplateWidth: 111 },
+    });
   });
 
-  it.each([null, [], 'bad', { theme: 'unknown' }, { theme: 'kiku' }].map(savedBeforeKiku => ({ savedBeforeKiku })))('ignores an invalid pre-Kiku snapshot: $savedBeforeKiku', ({ savedBeforeKiku }) => {
-    const storage = { getItem: () => JSON.stringify({ config: { ...DEFAULT_CONFIG, theme: 'kiku' }, savedBeforeKiku }) };
-    const state = persistence.readSavedConfiguratorState(storage);
-    expect(state.config.theme).toBe('kiku');
-    expect(state.savedBeforeKiku).toBeNull();
+  it.each([
+    { config: { ...kiku, channel: 'stream' }, savedBeforeKiku: { ...cats, channel: 'old' } },
+    { config: { ...cats, channel: 'stream' }, savedBeforeKiku: null },
+  ])('migrates $config.theme without changing the old key and then prefers v4', envelope => {
+    const raw = JSON.stringify(envelope);
+    const storage = memoryStorage({ [previous]: raw });
+    const start = persistence.readConfiguratorStartup(storage);
+    const other = envelope.savedBeforeKiku ?? initialConfig('kiku');
+    expect(start.state).toEqual({ config: envelope.config, other: { ...other, channel: 'stream' } });
+    expect(storage.setItem).not.toHaveBeenCalled();
+    expect(persistence.createWorkspaceSaver(start)(storage, start.state)).toBe('saved');
+    expect(storage.getItem(previous)).toBe(raw);
+    expect(JSON.parse(storage.getItem(key)!)).toEqual(start.state);
+    storage.setItem(previous, '{"channel":"older"}');
+    expect(persistence.readSavedConfiguratorState(storage)).toEqual(start.state);
+  });
+
+  it.each([
+    { channel: 'legacy' },
+    { theme: 'dark', channel: ' #Legacy ', layoutTemplate: 'classicBubble', fontSize: 99, catSize: 39 },
+    { config: { theme: 'custom', layoutTemplate: 'smsBubble', channel: 'legacy', hideAfter: 777 } },
+  ])('recovers only the channel from old base layouts (%j)', data => {
+    const storage = memoryStorage({ [previous]: JSON.stringify(data) });
+    expect(persistence.readSavedConfiguratorState(storage)).toEqual({
+      config: initialConfig('cats', 'legacy'), other: initialConfig('kiku', 'legacy'),
+    });
+  });
+
+  it.each([null, [], 'bad', { theme: 'unknown' }, { theme: 'kiku' }, { layoutTemplate: 'smsBubble' }]
+    .map(savedBeforeKiku => ({ savedBeforeKiku })))('ignores an unusable old snapshot: $savedBeforeKiku', ({ savedBeforeKiku }) => {
+    const storage = memoryStorage({ [previous]: JSON.stringify({ config: kiku, savedBeforeKiku }) });
+    expect(persistence.readSavedConfiguratorState(storage)).toEqual({ config: kiku, other: initialConfig('cats') });
+  });
+
+  it('checks a newer v3 revision and a competing v4 migration before replacing anything', () => {
+    const storage = memoryStorage({ [previous]: JSON.stringify(cats) });
+    const start = persistence.readConfiguratorStartup(storage);
+    const draft = configuratorConfigReducer(start.state, { type: 'select', design: 'kiku' });
+    const save = persistence.createWorkspaceSaver(start);
+    const newer = JSON.stringify({ ...cats, catSize: 42 });
+    storage.setItem(previous, newer);
+    expect(save(storage, draft)).toBe('conflict');
+    expect(storage.getItem(key)).toBeNull();
+    const remote = JSON.stringify({ config: cats, other: kiku });
+    storage.setItem(key, remote);
+    expect(save(storage, draft, true)).toBe('changed-again');
+    expect(storage.getItem(key)).toBe(remote);
+    expect(save(storage, draft, true)).toBe('saved');
+    expect(persistence.readSavedConfiguratorState(storage)).toEqual(draft);
+    expect(storage.getItem(previous)).toBe(newer);
+  });
+
+  it('applies explicit startup fields to the selected design and preserves the other tab’s later edits', () => {
+    const storage = memoryStorage({ [key]: JSON.stringify({ config: cats, other: kiku }) });
+    const start = persistence.readConfiguratorStartup(storage, { theme: 'kiku', channel: 'url', hideAfter: 7 });
+    expect(start.state).toEqual({ config: { ...kiku, channel: 'url', hideAfter: 7 }, other: { ...cats, channel: 'url' } });
+    const remote = JSON.stringify({ config: cats, other: { ...kiku, hideAfter: 28 } });
+    storage.setItem(key, remote);
+    expect(persistence.createWorkspaceSaver(start)(storage, start.state)).toBe('conflict');
+    expect(storage.getItem(key)).toBe(remote);
   });
 });
 
 describe('workspace revisions in a stale editing tab', () => {
-  it.each(['[]', 'null', '42', '{"config":null,"savedBeforeKiku":{"channel":"kept"}}'])(
+  it.each([
+    '', '[]', 'null', '42', '{"config":null,"savedBeforeKiku":{"channel":"kept"}}',
+    '{"config":{"theme":"kiku"}}', '{"theme":"kiku","other":{"layoutTemplate":"catBubble"}}',
+    '{"config":{"theme":"kiku"},"other":{"theme":"kiku"}}',
+    '{"config":{"theme":"kiku","layoutTemplate":"catBubble"},"other":{"layoutTemplate":"catBubble"}}',
+    '{"config":{"layoutTemplate":"catBubble"},"other":{"theme":"dark","layoutTemplate":"kikuChat"}}',
+    '{"config":{"theme":"custom","layoutTemplate":null},"other":{"theme":"kiku"}}',
+    '{"config":{"theme":"kiku"},"other":{"theme":"unknown","layoutTemplate":"catBubble"}}',
+    '{"config":{"layoutTemplate":"smsBubble"},"other":{"theme":"kiku"}}',
+    '{"config":{"layoutTemplate":"catBubble"},"other":null}',
+  ])(
     'preserves an unreadable workspace shape until recovery is confirmed (%s)', raw => {
-      const storage = { getItem: () => raw, setItem: vi.fn() };
+      const storage = memoryStorage({ [key]: raw, [previous]: JSON.stringify(cats) });
       const start = persistence.readConfiguratorStartup(storage);
       expect(persistence.createWorkspaceSaver(start)(storage, start.state)).toBe('damaged');
       expect(start.storedValue).toBe(raw);
@@ -201,37 +272,36 @@ describe('workspace revisions in a stale editing tab', () => {
   );
 
   it('reports a failed conditional save when another tab has edited the workspace', () => {
-    const storage = { getItem: () => 'newer', setItem: vi.fn() };
-    expect(persistence.saveOverlayConfig(storage, DEFAULT_CONFIG, null, 'older')).toBe(false);
+    const storage = memoryStorage({ [key]: 'newer' });
+    expect(persistence.saveOverlayConfig(storage, cats, kiku, 'older')).toBe(false);
     expect(storage.setItem).not.toHaveBeenCalled();
   });
 
-  const key = 'twitch-chat-overlay.config.v3';
   function fixture() {
-    let raw: string | null = JSON.stringify({ channel: 'first' });
-    const storage = { getItem: () => raw, setItem: vi.fn((_key: string, value: string) => { raw = value; }) };
+    const storage = memoryStorage({ [key]: JSON.stringify({ config: cats, other: kiku }) });
     const start = persistence.readConfiguratorStartup(storage);
     return { storage, start, save: persistence.createWorkspaceSaver(start) };
   }
 
   it('does not split the foreign or draft Kiku envelopes, even when replacing after a second external save', () => {
     const { storage, start, save } = fixture();
-    const draft = configuratorConfigReducer(start.state, { type: 'theme', theme: 'kiku' });
-    const remote = JSON.stringify({ config: { theme: 'light', channel: 'remote' }, savedBeforeKiku: null });
+    const draft = configuratorConfigReducer(start.state, { type: 'select', design: 'kiku' });
+    const remote = JSON.stringify({ config: cats, other: { ...kiku, hideAfter: 54 } });
     storage.setItem(key, remote);
     expect(save(storage, draft)).toBe('conflict');
-    expect(storage.getItem()).toBe(remote);
-    const changedAgain = JSON.stringify({ config: { channel: 'newest' }, savedBeforeKiku: null });
+    expect(storage.getItem(key)).toBe(remote);
+    const changedAgain = JSON.stringify({ config: { ...cats, catSize: 92 }, other: kiku });
     storage.setItem(key, changedAgain);
     expect(save(storage, draft, true)).toBe('changed-again');
-    expect(storage.getItem()).toBe(changedAgain);
+    expect(storage.getItem(key)).toBe(changedAgain);
     expect(save(storage, draft, true)).toBe('saved');
     expect(persistence.readSavedConfiguratorState(storage)).toEqual(draft);
   });
 
-  it.each([null, JSON.stringify({ config: { channel: 'saved_before_read_failed' }, savedBeforeKiku: null })])(
+  it.each([null, JSON.stringify({ config: cats, other: kiku })])(
     'checks recovered storage before a normal edit after startup read failed', recovered => {
-      const storage = { getItem: vi.fn().mockImplementationOnce(() => { throw Error('read temporarily denied'); }).mockReturnValue(recovered), setItem: vi.fn() };
+      const storage = memoryStorage(recovered === null ? {} : { [key]: recovered });
+      vi.spyOn(storage, 'getItem').mockImplementationOnce(() => { throw Error('read temporarily denied'); });
       const start = persistence.readConfiguratorStartup(storage);
       const save = persistence.createWorkspaceSaver(start);
       const draft = { ...start.state, config: { ...start.state.config, fontFamily: 'Georgia' } };
@@ -247,9 +317,9 @@ describe('workspace revisions in a stale editing tab', () => {
   it('preserves malformed source until an explicit replacement and retries a refused write', () => {
     const source = '{"channel":"первый"\n';
     let raw = source, deny = true;
-    const storage = { getItem: () => raw, setItem: vi.fn((_k: string, value: string) => {
+    const storage = { getItem: (k: string) => k === key ? raw : null, setItem: vi.fn((k: string, value: string) => {
       if (deny) throw Error('quota');
-      raw = value;
+      if (k === key) raw = value;
     }) };
     const start = persistence.readConfiguratorStartup(storage), save = persistence.createWorkspaceSaver(start);
     const draft = { ...start.state, config: { ...start.state.config, channel: 'draft' } };
@@ -269,12 +339,14 @@ describe('workspace revisions in a stale editing tab', () => {
 
   it('does not replace a repaired workspace until its new revision has been explicitly confirmed, even for an untouched draft', () => {
     let raw = '{broken';
-    const storage = { getItem: () => raw, setItem: vi.fn((_k: string, value: string) => { raw = value; }) };
+    const storage = { getItem: (k: string) => k === key ? raw : null, setItem: vi.fn((k: string, value: string) => {
+      if (k === key) raw = value;
+    }) };
     const start = persistence.readConfiguratorStartup(storage), save = persistence.createWorkspaceSaver(start);
-    raw = '{"channel":"repaired"}';
+    raw = JSON.stringify({ config: cats, other: kiku });
     expect(save(storage, start.state, true)).toBe('damaged-changed');
     expect(save(storage, start.state)).toBe('damaged-changed');
-    raw = '{"channel":"repaired_again"}';
+    raw = JSON.stringify({ config: kiku, other: cats });
     expect(save(storage, start.state, true)).toBe('damaged-changed');
     expect(storage.setItem).not.toHaveBeenCalled();
     expect(start.storedValue).toBe('{broken');
@@ -285,7 +357,7 @@ describe('workspace revisions in a stale editing tab', () => {
   it('acknowledges an identical full envelope from another tab without rewriting it', () => {
     const { storage, start, save } = fixture();
     const newest = { ...start.state, config: { ...start.state.config, channel: 'same' } };
-    persistence.saveOverlayConfig(storage, newest.config);
+    persistence.saveOverlayConfig(storage, newest.config, newest.other);
     storage.setItem.mockClear();
     expect(save(storage, newest)).toBe('saved');
     expect(storage.setItem).not.toHaveBeenCalled();

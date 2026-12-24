@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useState } from 'react';
+import { act, useState, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG, type OverlayConfig } from '../types/chat';
@@ -30,8 +30,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-function Harness({ initial = {}, atomic = true, actions = false }: {
-  initial?: Partial<OverlayConfig>; atomic?: boolean; actions?: boolean;
+function Harness({ initial = {}, atomic = true, page }: {
+  initial?: Partial<OverlayConfig>; atomic?: boolean; page?: ComponentProps<typeof KikuSettingsPanel>['page'];
 }) {
   const [config, setConfig] = useState(() => ({
     ...applyThemePreset(DEFAULT_CONFIG, 'kiku'),
@@ -41,7 +41,6 @@ function Harness({ initial = {}, atomic = true, actions = false }: {
   }));
   const [selected, setSelected] = useState<KikuEditTarget>('chat');
   const [editing, setEditing] = useState(false);
-  const [action, setAction] = useState('');
   const effective = resolveEffectiveOverlayConfig(config);
   return <>
     <KikuSettingsPanel config={effective}
@@ -49,12 +48,8 @@ function Harness({ initial = {}, atomic = true, actions = false }: {
       onPatch={atomic ? patch => setConfig(current => ({ ...current, ...patch })) : undefined}
       onSceneModeChange={mode => setConfig(current => applyKikuSceneMode(current, mode))}
       editing={editing} onEditingChange={setEditing} selectedTarget={selected} onSelectTarget={setSelected}
-      onExit={actions ? () => setAction('exit') : undefined}
-      onCopyUrl={actions ? () => setAction('copy') : undefined}
-      onOpen={actions ? () => setAction('open') : undefined}
-      onExportJson={actions ? () => setAction('export') : undefined}
-      onImportJson={actions ? () => setAction('import') : undefined} />
-    <output data-state>{JSON.stringify({ config: effective, raw: config, selected, editing, action })}</output>
+      page={page} />
+    <output data-state>{JSON.stringify({ config: effective, raw: config, selected, editing })}</output>
   </>;
 }
 
@@ -62,7 +57,7 @@ async function mount(props: Parameters<typeof Harness>[0] = {}) {
   await act(async () => root.render(<Harness {...props} />));
 }
 
-function state(): { config: OverlayConfig; raw: OverlayConfig; selected: KikuEditTarget; editing: boolean; action: string } {
+function state(): { config: OverlayConfig; raw: OverlayConfig; selected: KikuEditTarget; editing: boolean } {
   return JSON.parse(container.querySelector('[data-state]')!.textContent!);
 }
 
@@ -111,34 +106,36 @@ async function select(label: string, value: string) {
 }
 
 describe('Kiku scene and composition controls', () => {
-  it('normalizes channel and mention logins independently, including their length limit', async () => {
-    await mount();
-    await input('Twitch канал', '#Mixed-Channel!');
+  it('normalizes mention logins independently of the shared channel', async () => {
+    await mount({ page: 'chat', initial: { channel: 'mixedchannel' } });
+    expect(() => control('Twitch канал')).toThrow('Missing');
     await input('Ник для упоминаний', '@Streamer.Name_1');
     expect(state().config).toMatchObject({ channel: 'mixedchannel', streamerName: 'streamername_1' });
-    await input('Twitch канал', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ12345');
-    expect(state().config.channel).toBe('abcdefghijklmnopqrstuvwxy');
-    expect(state().config.streamerName).toBe('streamername_1');
+    await input('Ник для упоминаний', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ12345');
+    expect(state().config.streamerName).toBe('abcdefghijklmnopqrstuvwxy');
   });
 
   it('switches scene dimensions and offers only the composition controls available in that scene', async () => {
     await mount();
     expect(state().config).toMatchObject({ previewCanvasWidth: 950, previewCanvasHeight: 790 });
-    expect(control('Прозрачность рамки', 'range')).toBeTruthy();
+    expect(control('Непрозрачность рамки', 'range')).toBeTruthy();
     await click('Рамка и чат');
-    await click('Комната 1920×1080');
+    await click('Комната');
     expect(state().config).toMatchObject({ kikuSceneMode: 'room', previewCanvasWidth: 1920, previewCanvasHeight: 1080 });
     expect(container.querySelector('[aria-label="Рамка и чат: X"]')).toBeNull();
     expect(control<HTMLInputElement>('Область чата: X').value).toBe('0');
+    await mount({ page: 'layout' });
     expect(container.querySelector('[aria-label="Слои сцены"]')).toBeNull();
-    expect([...container.querySelectorAll('select')].some(element => element.getAttribute('aria-labelledby') &&
-      document.getElementById(element.getAttribute('aria-labelledby')!)?.textContent === 'Якорь чата')).toBe(false);
-    await click('Только баблы');
+    await mount();
+    expect(container.querySelector('[role="group"][aria-label="Положение чата"]')).toBeNull();
+    await click('Только облачка');
     expect(state().config).toMatchObject({ kikuSceneMode: 'bubbles', previewCanvasWidth: 500, previewCanvasHeight: 790 });
-    await select('Якорь чата', 'bottom-right');
+    await click('Справа снизу');
+    expect(button('Справа снизу').getAttribute('aria-pressed')).toBe('true');
     expect(state().config.chatAnchor).toBe('bottom-right');
-    await click('Прозрачный чат');
+    await click('С рамкой');
     expect(state().config).toMatchObject({ previewCanvasWidth: 950, previewCanvasHeight: 790, chatAnchor: 'bottom-right' });
+    await mount({ page: 'layout' });
     expect(container.querySelector('section[aria-label="Слои сцены"]')).not.toBeNull();
   });
 
@@ -198,10 +195,12 @@ describe('Kiku scene and composition controls', () => {
   });
 
   it('selects layers through the panel and enables editing without moving their coordinates', async () => {
-    await mount();
+    await mount({ page: 'layout' });
     await click('Выбрать слой: Лапка');
     expect(state()).toMatchObject({ selected: 'paw', editing: true });
+    await mount();
     expect(control<HTMLInputElement>('Лапка: X').value).toBe('0');
+    await mount({ page: 'layout' });
     await click('Плашка имени: выше');
     expect(state()).toMatchObject({ selected: 'nameplate', editing: true,
       config: { kikuNameplateOffsetX: 15, kikuNameplateOffsetY: -10, kikuCardLayerOrder: 'roleMarker,nameplate,paw,body' } });
@@ -210,39 +209,39 @@ describe('Kiku scene and composition controls', () => {
 
 describe('Kiku message and appearance settings', () => {
   it.each([
-    ['Размер текста', '16.5', 'fontSize', 16.5],
-    ['Размер имени', '9.25', 'usernameFontSize', 9.25],
-    ['Ширина плашки имени', '120', 'kikuNameplateWidth', 120],
-    ['Скрывать через', '45', 'hideAfter', 45],
-    ['Макс. сообщений', '12', 'maxMessages', 12],
-    ['Сила свечения', '1.7', 'textGlowIntensity', 1.7],
-    ['Обводка текста', '0.8', 'messageTextStrokeWidth', 0.8],
-    ['Прозрачность текста', '60', 'messageTextOpacity', 60],
-    ['Прозрачность рамки', '65', 'kikuFrameOpacity', 65],
-    ['Прозрачность оформления карточек', '70', 'kikuDecorationOpacity', 70],
-    ['Время показа событий', '2.5', 'eventDurationMultiplier', 2.5],
-    ['Длительность анимации', '460', 'animationSpeed', 460],
-  ] as const)('applies %s to its intended configuration field', async (label, value, key, expected) => {
-    await mount();
+    ['Размер текста', '16.5', 'fontSize', 16.5, 'text'],
+    ['Размер имени', '9.25', 'usernameFontSize', 9.25, 'text'],
+    ['Ширина плашки имени', '120', 'kikuNameplateWidth', 120, 'text'],
+    ['Скрывать через', '45', 'hideAfter', 45, 'chat'],
+    ['Макс. сообщений', '12', 'maxMessages', 12, 'chat'],
+    ['Сила свечения', '1.7', 'textGlowIntensity', 1.7, 'effects'],
+    ['Обводка текста', '0.8', 'messageTextStrokeWidth', 0.8, 'effects'],
+    ['Непрозрачность текста', '60', 'messageTextOpacity', 60, 'effects'],
+    ['Непрозрачность рамки', '65', 'kikuFrameOpacity', 65, 'appearance'],
+    ['Непрозрачность карточек', '70', 'kikuDecorationOpacity', 70, 'appearance'],
+    ['Время показа событий', '2.5', 'eventDurationMultiplier', 2.5, 'chat'],
+    ['Длительность анимации', '460', 'animationSpeed', 460, 'effects'],
+  ] as const)('applies %s to its intended configuration field', async (label, value, key, expected, page) => {
+    await mount({ page });
     await range(label, value);
     expect(state().config[key]).toBe(expected);
     expect(control<HTMLInputElement>(label, 'range').value).toBe(value);
   });
 
   it('keeps emote-only size within 42 px after increasing the base emote size', async () => {
-    await mount();
-    await range('Множитель emote-only', '2.3');
+    await mount({ page: 'text' });
+    await range('Увеличение одиночных эмоутов', '2.3');
     expect(state().config.emoteOnlyScale).toBe(2.3);
     await range('Размер эмоутов', '24');
     expect(state().config).toMatchObject({ emoteSize: 24, emoteOnlyScale: 1.75 });
-    expect(control<HTMLInputElement>('Множитель emote-only', 'range').max).toBe('1.75');
-    expect(control<HTMLInputElement>('Множитель emote-only', 'range').value).toBe('1.75');
+    expect(control<HTMLInputElement>('Увеличение одиночных эмоутов', 'range').max).toBe('1.75');
+    expect(control<HTMLInputElement>('Увеличение одиночных эмоутов', 'range').value).toBe('1.75');
     await click('Показывать эмоуты');
     expect(state().config.showEmotes).toBe(false);
   });
 
   it('retains timestamp and repeat-badge appearance when their controls are toggled off and on', async () => {
-    await mount({ initial: { showTimestamp: false, enableSpamCollapse: false } });
+    await mount({ page: 'chat', initial: { showTimestamp: false, enableSpamCollapse: false } });
     await click('Показывать время');
     await range('Размер времени', '15');
     await click('Показывать время');
@@ -259,52 +258,55 @@ describe('Kiku message and appearance settings', () => {
   });
 
   it('applies flow, filtering, link replacement and motion selections independently', async () => {
-    await mount({ initial: { hideBots: false, hideCommands: false, priorityMode: false, collapseSameUser: false, reducedMotion: false } });
+    await mount({ page: 'chat', initial: { hideBots: false, hideCommands: false, priorityMode: false, collapseSameUser: false, reducedMotion: false } });
     await select('Направление', 'bottom-to-top');
     await select('Ссылки', 'replace');
     await input('Текст замены ссылки', '[link]');
+    for (const label of ['Скрывать ботов', 'Скрывать команды (!)', 'Приоритет событий и ролей', 'Объединять сообщения автора']) await click(label);
+    await mount({ page: 'effects' });
     await select('Появление', 'bounceIn');
     await select('Исчезновение', 'shrinkOut');
-    for (const label of ['Скрывать ботов', 'Скрывать команды (!)', 'Приоритет событий и ролей', 'Объединять сообщения автора', 'Уменьшить движение']) await click(label);
+    await click('Уменьшить движение');
     expect(state().config).toMatchObject({ direction: 'bottom-to-top', linkHandling: 'replace', linkReplacement: '[link]',
       animationIn: 'bounceIn', animationOut: 'shrinkOut', hideBots: true, hideCommands: true, priorityMode: true,
       collapseSameUser: true, reducedMotion: true });
   });
 
+  it('keeps the palette in sync with text controls and omits unrelated backgrounds', async () => {
+    await mount({ page: 'palette' });
+    expect(() => control('Фон сообщения')).toThrow('Missing');
+    expect(() => control('Подложка имени')).toThrow('Missing');
+    const text = await input('Цвет текста', '#abc', 'text');
+    await act(async () => { text.focus(); text.blur(); });
+    await mount({ page: 'text' });
+    expect(control<HTMLInputElement>('Цвет текста', 'text').value).toBe('#aabbcc');
+  });
+
   it('changes text, name, mention and event appearance through the real shared controls', async () => {
-    await mount({ initial: { nicknameGradient: false, enableShimmer: false, enableSubStyles: false, enableBitsStyles: false, highlightMentions: false } });
-    await select('Выравнивание текста', 'right');
+    await mount({ page: 'text', initial: { nicknameGradient: false, enableShimmer: false, enableSubStyles: false, enableBitsStyles: false, highlightMentions: false } });
+    await click('Справа');
+    expect(button('Справа').getAttribute('aria-pressed')).toBe('true');
     await select('Акцент в тексте', 'firstWord');
-    await select('Вид подписи события', 'text');
-    for (const label of ['Градиент имени', 'Блик на карточках', 'Подписи подписок и подарков', 'Подписи Bits', 'Подсвечивать упоминания']) await click(label);
-    for (const [label, value] of [
-      ['Цвет текста', '#123456'], ['Цвет имени', '#345678'], ['Второй цвет имени', '#567890'],
-      ['Цвет обводки', '#789abc'], ['Цвет упоминания', '#abcdef'], ['Цвет подписи события', '#fedcba'],
-    ]) {
+    const color = async (label: string, value: string) => {
       const element = await input(label, value, 'text');
       await act(async () => { element.focus(); element.blur(); });
-    }
+    };
+    await color('Цвет текста', '#123456');
+    await color('Цвет имени', '#345678');
+    await mount({ page: 'effects' });
+    await click('Градиент имени');
+    await click('Блик на карточках');
+    await color('Второй цвет имени', '#567890');
+    await color('Цвет обводки', '#789abc');
+    await mount({ page: 'chat' });
+    await select('Вид подписи события', 'text');
+    for (const label of ['Подписи подписок и подарков', 'Подписи Bits', 'Подсвечивать упоминания']) await click(label);
+    await color('Цвет упоминания', '#abcdef');
+    await color('Цвет подписи события', '#fedcba');
     await range('Размер подписи события', '15');
     expect(state().config).toMatchObject({ textAlign: 'right', bodyEmphasis: 'firstWord', eventLabelMode: 'text', nicknameGradient: true,
       enableShimmer: true, enableSubStyles: true, enableBitsStyles: true, highlightMentions: true,
       textColor: '#123456', customUsernameColor: '#345678', usernameGradientEnd: '#567890', messageTextStrokeColor: '#789abc',
       mentionColor: '#abcdef', eventLabelColor: '#fedcba', eventLabelFontSize: 15 });
-  });
-
-  it('routes each available OBS action to its corresponding consumer action', async () => {
-    await mount({ actions: true });
-    for (const [label, action] of [['Другие темы', 'exit'], ['Copy URL', 'copy'], ['Открыть', 'open'], ['Export JSON', 'export'], ['Import JSON', 'import']]) {
-      await click(label);
-      expect(state().action).toBe(action);
-    }
-  });
-
-  it('navigates to the section selected by the Kiku navigation buttons', async () => {
-    await mount();
-    const section = container.querySelector<HTMLElement>('#kiku-section-effects')!;
-    const scroll = vi.fn();
-    Object.defineProperty(section, 'scrollIntoView', { configurable: true, value: scroll });
-    await click('Эффекты', container.querySelector('nav')!);
-    expect(scroll).toHaveBeenCalledWith({ block: 'start' });
   });
 });

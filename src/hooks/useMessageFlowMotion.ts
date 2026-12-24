@@ -8,6 +8,8 @@ import {
 } from '../utils/messageFlowMotion';
 
 interface MessageFlowMotionOptions {
+  measureRoot?: string;
+  measureCards?: (container: HTMLElement, cards: HTMLElement[], targets: Set<HTMLElement>) => () => void;
   layoutKey: string;
   layoutRevision: number;
   entryDurationMs: number;
@@ -52,11 +54,28 @@ export function useMessageFlowMotion(
   };
 
   useLayoutEffect(() => {
+    const list = containerRef.current;
+    if (!options.measureCards || !list) return;
+    const refresh = () => remeasureRef.current?.(true);
+    list.addEventListener('scroll', refresh);
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', refresh);
+      document.fonts?.addEventListener('loadingdone', refresh);
+    }
+    return () => {
+      list.removeEventListener('scroll', refresh);
+      window.removeEventListener('resize', refresh);
+      document.fonts?.removeEventListener('loadingdone', refresh);
+    };
+  }, [Boolean(options.measureCards), options.measureRoot]);
+
+  useLayoutEffect(() => {
     const measure = (resized = false) => {
       const container = containerRef.current;
       const hidden = document.visibilityState === 'hidden';
-      if (!container || options.reducedMotion ||
-        (options.entryDurationMs <= 0 && (options.exitDurationMs ?? options.layoutDurationMs) <= 0)) {
+      const animate = !options.reducedMotion &&
+        (options.entryDurationMs > 0 || (options.exitDurationMs ?? options.layoutDurationMs) > 0);
+      if (!container || (!animate && !options.measureCards) || (hidden && options.measureCards)) {
         if (observedRef.current) reset();
         return;
       }
@@ -76,6 +95,7 @@ export function useMessageFlowMotion(
       const observation = observedRef.current;
       const elements = hidden ? null : Array.from(container.children).filter(isMessageElement);
       const elementSet = elements && new Set(elements);
+      const apply = elements && elementSet && options.measureCards?.(container, elements, elementSet);
       for (const element of observation.elements) {
         if (elementSet ? !elementSet.has(element) : element.parentElement !== container || !isMessageElement(element)) {
           observation.observer?.unobserve?.(element);
@@ -86,11 +106,12 @@ export function useMessageFlowMotion(
         if (previousLayoutKeyRef.current !== null) clearGeometry();
         return;
       }
-      for (const element of elements) {
+      for (const element of elementSet) {
         if (!observation.elements.has(element)) observation.observer?.observe(element);
       }
       observation.elements = elementSet;
-      if (resumingRef.current) return;
+      if (!animate && previousLayoutKeyRef.current !== null) clearGeometry();
+      if (resumingRef.current || !animate) return apply?.();
 
       const nextRects = new Map<string, MessageFlowPoint>();
       for (const element of elements) nextRects.set(element.dataset.chatMessageId!, getLayoutPoint(element));
@@ -99,7 +120,7 @@ export function useMessageFlowMotion(
         const previous = previousRectsRef.current.get(id);
         const next = nextRects.get(id)!;
         return !previous || (previous.top === next.top && previous.left === next.left);
-      })) return;
+      })) return apply?.();
 
       const layoutKeyChanged = previousLayoutKeyRef.current !== options.layoutKey;
       const revisionChanged = previousRevisionRef.current !== options.layoutRevision;
@@ -148,6 +169,7 @@ export function useMessageFlowMotion(
         displacements.push({ element, ...delta });
       }
 
+      apply?.();
       for (const [element, animation] of cancellations) {
         animation.cancel();
         activeAnimationsRef.current.delete(element);

@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import { KikuSettingsPanel } from './KikuSettingsPanel';
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -197,30 +197,9 @@ describe('Kiku live chat rendering', () => {
     expect(html).toContain('preserveAspectRatio="xMaxYMax meet"');
   });
 
-  it('offers Kiku as a new theme without replacing Kawaii', () => {
-    const options = (configuratorModule as unknown as {
-      CONFIGURATOR_THEME_OPTIONS?: Array<{ value: string; label: string }>;
-    }).CONFIGURATOR_THEME_OPTIONS;
-
-    expect(options).toBeDefined();
-    expect(options!).toContainEqual({ value: 'kiku', label: 'Kiku' });
-    expect(options!).toContainEqual({ value: 'kawaii', label: 'Kawaii' });
-  });
-
-  it('keeps the useful Kiku size and color controls available in the configurator', () => {
-    const KikuSettings = (configuratorModule as unknown as {
-      KikuSettings?: ComponentType<{
-        config: ReturnType<typeof kikuConfig>;
-        onUpdate: (key: keyof ReturnType<typeof kikuConfig>, value: unknown) => void;
-        onSceneModeChange: (mode: 'transparent' | 'room' | 'bubbles') => void;
-      }>;
-    }).KikuSettings;
-
-    expect(KikuSettings).toBeDefined();
-    if (!KikuSettings) throw new Error('KikuSettings is not exported');
-    const Settings = KikuSettings;
+  it('keeps the Kiku typography and emote limits on the text page', () => {
     const html = renderToStaticMarkup(
-      <Settings config={kikuConfig()} onUpdate={() => undefined} onSceneModeChange={() => undefined} />,
+      <KikuSettingsPanel page="text" config={kikuConfig()} onUpdate={() => undefined} onSceneModeChange={() => undefined} />,
     );
 
     expect(html).toContain('Размер текста');
@@ -229,14 +208,12 @@ describe('Kiku live chat rendering', () => {
     expect(html).toContain('Цвет текста');
     expect(html).toContain('Цвет имени');
     expect(html).toContain('Ширина плашки имени');
-    expect(html).toContain('Только баблы');
     const nameSizeInput = html.match(/<input\b[^>]*type="range"[^>]*min="6"[^>]*max="18"[^>]*step="0\.25"[^>]*>/u)?.[0];
     expect(nameSizeInput).toBeDefined();
     expect(nameSizeInput).toContain('value="10.5"');
     expect(nameSizeInput).toContain('aria-labelledby=');
     expect(html).toContain('min="60"');
     expect(html).toContain('max="180"');
-    expect(html.includes('950 × 790')).toBe(true);
     expect(html).not.toContain('Размер бейджей');
   });
 

@@ -33,6 +33,86 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); });
 
 describe('Twitch chat session', () => {
+  it('matches two standalone histories through filtering, overflow, moderation, retries and limit changes for fresh IDs', () => {
+    const cats = { maxMessages: 3, hideBots: true, hideCommands: true };
+    const kiku = { maxMessages: 8, hideBots: false, hideCommands: false };
+    const accepted: string[] = [];
+    const both = setup({ ...cats, secondary: kiku, onMessage: m => accepted.push(m.id) });
+    const left = setup(cats), right = setup(kiku);
+    const sessions = [both, left, right];
+    const compare = () => {
+      const snap = both.client.getSnapshot();
+      expect(snap.messages).toEqual(left.client.getSnapshot().messages);
+      expect(snap.secondaryMessages).toEqual(right.client.getSnapshot().messages);
+    };
+    const play = (...frames: string[]) => {
+      for (const { sockets } of sessions) sockets.at(-1)!.receive(frames.join('\r\n'));
+      compare();
+    };
+    play(privmsg('one'), privmsg('two', '2', 'bob'), privmsg('three', '3', 'bob'), privmsg('four'));
+    const shared = both.client.getSnapshot();
+    expect(shared.messages[0]).toBe(shared.secondaryMessages![1]);
+    expect(accepted).toEqual(['one', 'two', 'three', 'four']);
+    play('@target-msg-id=four :srv CLEARMSG #test :4', privmsg('four'));
+    expect(both.client.getSnapshot().messages.map(m => m.id)).toEqual(['two', 'three']);
+    play(...Array.from({ length: 2200 }, (_, i) => privmsg('blocked' + i, i % 2 ? '!help' : 'notice', 'nightbot')));
+    expect(both.client.getSnapshot().messages).toHaveLength(2);
+    play(privmsg('latest'), privmsg('from_bot', 'abc', 'nightbot'), privmsg('command', '!test'));
+    play('@target-msg-id=command :srv CLEARMSG #test :!test');
+    play(':srv CLEARCHAT #test :bob');
+    play('@tmi-sent-ts=12;target-user-id=9 :srv CLEARCHAT #test :alice',
+      '@id=late;tmi-sent-ts=11;user-id=9 :new!n@host PRIVMSG #test :old',
+      '@id=after;tmi-sent-ts=13;user-id=9 :new!n@host PRIVMSG #test :new');
+    play(':srv RECONNECT');
+    vi.advanceTimersByTime(1100);
+    for (const { sockets } of sessions) { expect(sockets).toHaveLength(2); sockets[1].open(); }
+    play(privmsg('latest'), privmsg('last'), privmsg('extra', 'hey', 'nightbot'));
+    both.client.updateOptions({ channel: 'test', ...kiku, secondary: cats });
+    left.client.updateOptions({ channel: 'test', ...kiku });
+    right.client.updateOptions({ channel: 'test', ...cats });
+    compare();
+    play(privmsg('visible'), privmsg('supplied', '!x'));
+    play(':srv CLEARCHAT #test');
+    play(privmsg('restart'));
+    for (const { client } of sessions) client.updateOptions({ channel: 'next', ...cats, secondary: kiku });
+    compare();
+    for (const { client } of sessions) client.dispose();
+  });
+
+  it.each([true, false])('protects a retained ID in either view even after deduplication eviction (first hides %s)', hideCommands => {
+    const { client, sockets: [socket] } = setup({
+      maxMessages: 1, hideCommands, secondary: { maxMessages: 1, hideCommands: !hideCommands },
+    });
+    socket.receive(privmsg('kept'));
+    socket.receive(Array.from({ length: 2100 }, (_, i) => privmsg(String(i), '!skip')).join('\r\n'));
+    const before = client.getSnapshot();
+    expect(before.messages[0].id).toBe(hideCommands ? 'kept' : '2099');
+    expect(before.secondaryMessages![0].id).toBe(hideCommands ? '2099' : 'kept');
+    socket.receive(privmsg('kept'));
+    expect(client.getSnapshot()).toBe(before);
+    socket.receive('@target-msg-id=kept :srv CLEARMSG #test :Hello');
+    const after = client.getSnapshot();
+    expect([...after.messages, ...after.secondaryMessages!].map(m => m.id)).toEqual(['2099']);
+    socket.receive(privmsg('kept'));
+    expect(client.getSnapshot()).toBe(after);
+    client.dispose();
+  });
+
+  it('moderates shared undated rows once and resets both views on channel change', () => {
+    const { client, sockets: [socket] } = setup({ secondary: { hideBots: true } });
+    socket.receive('@tmi-sent-ts=10 :srv CLEARCHAT #test :alice');
+    socket.receive(privmsg('after'));
+    socket.receive('@tmi-sent-ts=10 :srv CLEARCHAT #test');
+    expect(client.getSnapshot().messages.map(m => m.id)).toEqual(['after']);
+    expect(client.getSnapshot().secondaryMessages).toEqual(client.getSnapshot().messages);
+    socket.receive('@tmi-sent-ts=11 :srv CLEARCHAT #test :alice');
+    expect(client.getSnapshot()).toMatchObject({ messages: [], secondaryMessages: [] });
+    socket.receive(privmsg('again'));
+    client.updateOptions({ channel: 'next', secondary: { hideCommands: true } });
+    expect(client.getSnapshot()).toMatchObject({ messages: [], secondaryMessages: [] });
+    client.dispose();
+  });
+
   it('finishes moderation and PING before propagating an observer failure', () => {
     const { client, sockets: [socket] } = setup({ onMessage: () => { throw Error('observer'); } });
     expect(() => socket.receive([privmsg('one'), ':srv CLEARCHAT #test', 'PING :server'].join('\r\n'))).toThrow('observer');

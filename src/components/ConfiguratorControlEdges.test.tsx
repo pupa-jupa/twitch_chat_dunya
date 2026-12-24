@@ -133,7 +133,7 @@ describe('color draft boundaries', () => {
     expect(value()).toBe('rgba(12,34,56,0.4)');
     expect(text.value).toBe('rgba(12,34,56,0.4)');
     expect(updates()).toEqual([]);
-    expect(input('color').value).toBe('#000000');
+    expect(input('color').value).toBe('#0c2238');
   });
 
   it.each(['blur', 'Enter'])('settles a queued valid color followed by an invalid draft consistently on %s', async finish => {
@@ -198,7 +198,7 @@ describe('color draft boundaries', () => {
     await act(async () => root.render(<ColorConsumer />));
     await act(async () => container.querySelector('button')!.click());
     expect(input('text').value).toBe('rebeccapurple');
-    expect(input('color').value).toBe('#000000');
+    expect(input('color').value).toBe('#663399');
     expect(updates()).toEqual([]);
   });
 
@@ -227,7 +227,7 @@ describe('color draft boundaries', () => {
     await frame();
     expect(value()).toBe('rebeccapurple');
     expect(input('text').value).toBe('rebeccapurple');
-    expect(input('color').value).toBe('#000000');
+    expect(input('color').value).toBe('#663399');
     expect(updates()).toEqual([]);
   });
 });
@@ -335,10 +335,10 @@ describe('range interaction boundaries', () => {
 });
 
 describe.each([
-  { field: 'fontSize' as const, imported: 60, min: 10, max: 32, step: 1, native: '32' },
-  { field: 'lineHeight' as const, imported: 0.75, min: 1, max: 2.5, step: 0.1, native: '1' },
-  { field: 'letterSpacing' as const, imported: -2, min: 0, max: 5, step: 0.5, native: '0' },
-])('imported $field outside the editor range', ({ field, imported, min, max, step, native }) => {
+  { field: 'fontSize' as const, imported: 60, min: 10, max: 32, step: 1 },
+  { field: 'lineHeight' as const, imported: 0.75, min: 1, max: 2.5, step: 0.1 },
+  { field: 'letterSpacing' as const, imported: -2, min: 0, max: 5, step: 0.5 },
+])('imported $field outside the editor range', ({ field, imported, min, max, step }) => {
   function ImportedConsumer() {
     const [config, setConfig] = useState(() => normalizeOverlayConfig({ [field]: imported }));
     return <><InputRange value={config[field]} min={min} max={max} step={step}
@@ -349,7 +349,8 @@ describe.each([
   it.each(['blur', 'keyup', 'pointerup', 'pointercancel'])('preserves the imported value on %s without any edit', async finish => {
     await act(async () => root.render(<ImportedConsumer />));
     const range = input('range');
-    expect(range.value).toBe(native);
+    expect(range.valueAsNumber).toBe(imported);
+    expect(range.getAttribute('aria-valuetext')).toBe(String(imported));
     expect(range.parentElement!.textContent).toBe(String(imported));
     await act(async () => {
       range.focus();

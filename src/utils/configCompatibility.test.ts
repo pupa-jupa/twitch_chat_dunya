@@ -162,6 +162,7 @@ describe('config compatibility matrix', () => {
       'bentoPriority',
       'smsBubble',
       'kikuChat',
+      'catBubble',
     ];
 
     for (const stylePack of stylePacks) {

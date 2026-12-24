@@ -24,12 +24,11 @@ function decodeFamily(family: string): string {
     .replace(/\s+/gu, ' ').toLowerCase();
 }
 
-export function useChatFonts({ fontFamily }: OverlayConfig, editor = false): void {
+export function useChatFonts({ fontFamily }: OverlayConfig): void {
   useEffect(() => {
     const selected = new Set(
       (fontFamily.match(/(?:\\[\s\S]|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|[^,'"\\])+/gu) ?? []).map(decodeFamily),
     );
-    if (editor) selected.add('inter');
     const fonts = remoteFonts.filter(({ family }) => selected.has(family.toLowerCase()));
     if (fonts.length === 0) return;
 
@@ -54,5 +53,5 @@ export function useChatFonts({ fontFamily }: OverlayConfig, editor = false): voi
     requestFonts();
     window.addEventListener('online', requestFonts);
     return () => window.removeEventListener('online', requestFonts);
-  }, [fontFamily, editor]);
+  }, [fontFamily]);
 }

@@ -122,6 +122,14 @@ export const DEMO_MESSAGES: ChatMessage[] = [
     [], { isAction: true }, 5000),
 ];
 
+const CAT_DEMO_MESSAGES: ChatMessage[] = [
+  make('cat_rose', 'frombebe', 'frombebe', '#ff8ca7', 'ЧУВААААК', []),
+  make('cat_pearl', 'aoihinodevt', 'AoiHinodeVT', '#ff7347', 'Такая милахааа',
+    [{ type: 'broadcaster', version: '1' }], { isBroadcaster: true }),
+  make('cat_peach', '4ouhuk53', '4ouhuk53', '#ffb388', 'ЧУВАААААААК', []),
+  make('cat_mint', 'q03b5q', 'q03b5q', '#6ddbc6', '+250 бб', []),
+];
+
 const SIMULATION_POOL: DemoTemplate[] = [
   ['pogmaster9000', 'PogMaster9000', '#FF4500', 'PogChamp PogChamp PogChamp', []],
   ['kappaking', 'KappaKing', '#DAA520', 'Kappa / Kappa / Kappa', []],
@@ -155,6 +163,11 @@ const EVENTS: Record<NonNullable<SystemEventType>, DemoTemplate> = {
 };
 
 let sequence = 0;
+
+export function makeCatDemo(): ChatMessage[] {
+  const timestamp = Date.now();
+  return CAT_DEMO_MESSAGES.map(m => ({ ...m, id: `${m.id}_${sequence++}`, timestamp }));
+}
 
 export function getRandomDemoMessage(): ChatMessage {
   const template = SIMULATION_POOL[Math.floor(Math.random() * SIMULATION_POOL.length)];

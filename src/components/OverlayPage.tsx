@@ -33,7 +33,7 @@ export function OverlayPage({ config }: Props) {
   );
 }
 
-export function parseConfigFromSearch(search: string | URLSearchParams): OverlayConfig {
+export function readConfigFields(search: string | URLSearchParams) {
   const params = typeof search === 'string' ? new URLSearchParams(search) : search;
   const explicitConfig: Partial<OverlayConfig> = {};
   const explicit = explicitConfig as Record<string, unknown>;
@@ -52,6 +52,11 @@ export function parseConfigFromSearch(search: string | URLSearchParams): Overlay
     }
   }
 
+  return explicitConfig;
+}
+
+export function parseConfigFromSearch(search: string | URLSearchParams): OverlayConfig {
+  const explicitConfig = readConfigFields(search);
   let config = { ...DEFAULT_CONFIG };
   if (isConfigEnumValue('theme', explicitConfig.theme)) config = applyThemePreset(config, explicitConfig.theme!);
   if (isConfigEnumValue('sceneProfile', explicitConfig.sceneProfile)) config = applySceneProfile(config, explicitConfig.sceneProfile!);

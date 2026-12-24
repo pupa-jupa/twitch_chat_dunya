@@ -29,6 +29,43 @@ function renderCards(messages: ChatMessage[], patch: Partial<OverlayConfig> = {}
 }
 
 describe('overlay message pipeline', () => {
+  it.each(['beforeName', 'right', 'aboveName'] as const)('places a requested badge %s inside the cat name cloud', badgePosition => {
+    const [card] = renderCards([message('viewer', { badges: [{ type: 'vip', version: '1' }] })], {
+      layoutTemplate: 'catBubble', badgePosition, showBadges: true,
+    });
+    const name = card.querySelector('.cat-name')!;
+    const badge = name.querySelector('img[alt="vip"]')!;
+    const token = name.querySelector('.chat-username-token')!;
+    expect(badge).not.toBeNull();
+    if (badgePosition === 'aboveName') expect(name.querySelector(':scope > div')?.contains(badge)).toBe(true);
+    else expect((badgePosition === 'right' ? token.nextElementSibling : token.previousElementSibling)?.contains(badge)).toBe(true);
+  });
+
+  it.each([false, true])('respects both cloud opacities independently of role styling (moderator=%s)', isMod => {
+    const [card] = renderCards([message('first', { isMod })], {
+      layoutTemplate: 'catBubble', usernamePill: false, usernamePillOpacity: 23, messageBgOpacity: 83,
+    });
+    const background = (selector: string) => card.querySelector<HTMLElement>(selector)?.style.background;
+    expect(background('.cat-name')).toContain('0.23');
+    expect(background('.cat-speech')).toContain('0.83');
+  });
+
+  it('keeps the cat, name, Unicode emote and event details together even in a long message', () => {
+    const tail = 'ОченьДлинноеСлово'.repeat(22);
+    const [card] = renderCards([message('emote', {
+      message: '😸 Kappa ' + tail, displayName: '<Мурчалкин>', systemEvent: 'bits', bitsAmount: 120,
+      emotes: [{ id: '25', positions: [{ start: 2, end: 6 }] }], isAction: true,
+    })], { layoutTemplate: 'catBubble', showTimestamp: true });
+    expect(card.querySelectorAll('.cat-head')).toHaveLength(1);
+    expect(card.querySelector('.cat-name')?.textContent).toBe('<Мурчалкин>');
+    const body = card.querySelector('.cat-speech')!;
+    expect(body.textContent).toContain('😸');
+    expect(body.textContent).toContain(tail);
+    expect(body.querySelector('img[alt="Kappa"]')).not.toBeNull();
+    expect(body.querySelector('[data-message-event-label]')?.textContent).toContain('120 Bits');
+    expect(body.querySelector('[data-message-timestamp]')).not.toBeNull();
+  });
+
   it('prepares a custom skin once for the whole set of rows and not for an absent skin layer', () => {
     const asset = '  https://example.invalid/custom-bubble.webp  ';
     const messages = Array.from({ length: 8 }, (_, index) => message(String(index)));
@@ -227,6 +264,219 @@ describe('overlay connection ownership', () => {
     vi.restoreAllMocks();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it('alternates individual cats and keeps each side through arrivals, removal and overflow', async () => {
+    const render = async (ids: string[], catSide: OverlayConfig['catSide'] = 'alternate') => {
+      await act(async () => root.render(<ChatOverlay
+        config={{ ...config, layoutTemplate: 'catBubble', maxMessages: 3, catSide }}
+        isPreview externalMessages={ids.map(id => message(id, { message: 'мяу' }))} />));
+      return [...container.querySelectorAll('[data-chat-message-id]')].reverse().map(card =>
+        [card.getAttribute('data-chat-message-id'), card.querySelector('[data-cat-side]')?.getAttribute('data-cat-side')]);
+    };
+    expect(await render(['a', 'b', 'c'])).toEqual([['a', 'left'], ['b', 'right'], ['c', 'left']]);
+    const cat = container.querySelector('[data-chat-message-id="b"] .cat-head');
+    expect(await render(['a', 'b', 'c', 'd'])).toEqual([['b', 'right'], ['c', 'left'], ['d', 'right']]);
+    expect(container.querySelector('[data-chat-message-id="b"] .cat-head')).toBe(cat);
+    expect(await render(['b', 'd', 'e'])).toEqual([['b', 'right'], ['d', 'right'], ['e', 'left']]);
+    expect(await render(['b', 'd', 'e'], 'left')).toEqual([['b', 'left'], ['d', 'left'], ['e', 'left']]);
+    expect(await render(['b', 'd', 'e'], 'right')).toEqual([['b', 'right'], ['d', 'right'], ['e', 'right']]);
+    expect(await render(['b', 'd', 'e'])).toEqual([['b', 'right'], ['d', 'right'], ['e', 'left']]);
+    expect(await render([])).toEqual([]);
+    expect(await render(['first'])).toEqual([['first', 'left']]);
+    expect(Socket.instances).toHaveLength(0);
+  });
+
+  it('places cats in arrival order even if priority, filters or the history limit change', async () => {
+    const all = ['a', 'b', 'c', 'd', 'e'].map(id => message(id, { isSubscriber: id === 'c' }));
+    const render = async (limit: number, priorityMode = true) => {
+      await act(async () => root.render(<ChatOverlay isPreview externalMessages={all}
+        config={{ ...config, layoutTemplate: 'catBubble', maxMessages: limit, priorityMode }} />));
+      return [...container.querySelectorAll<HTMLElement>('[data-cat-side]')].map(row =>
+        row.closest<HTMLElement>('[data-chat-message-id]')!.dataset.chatMessageId! + row.dataset.catSide);
+    };
+    expect(await render(4)).toEqual(['cright', 'eright', 'dleft', 'bleft']);
+    expect(await render(5, false)).toEqual(['eright', 'dleft', 'cright', 'bleft', 'aright']);
+    expect(await render(5)).toEqual(['cright', 'eright', 'dleft', 'bleft', 'aright']);
+  });
+
+  it('keeps cat expiry tied to delivery across motion and event settings', async () => {
+    vi.useFakeTimers();
+    const messages = [message('a')];
+    const render = (patch: Partial<OverlayConfig>) => act(async () => root.render(
+      <ChatOverlay externalMessages={messages} config={{ ...config, layoutTemplate: 'catBubble',
+        animationOut: 'none', hideAfter: 1, ...patch }} />,
+    ));
+    await render({});
+    await act(async () => vi.advanceTimersByTime(650));
+    await render({ animationSpeed: 137 });
+    await act(async () => vi.advanceTimersByTime(350));
+    expect(container.querySelector('.cat-head')).toBeNull();
+    await render({ reducedMotion: false, animationOut: 'fadeOut', eventDurationMultiplier: 5 });
+    expect(container.querySelector('.cat-head')).toBeNull();
+    await render({ hideAfter: 0 });
+    expect(container.querySelector('.cat-head')).toBeTruthy();
+  });
+
+  it('resizes oversized cat cards when content or available height changes and releases the observer', async () => {
+    const disconnect = vi.fn();
+    const observe = vi.fn();
+    let resize!: () => void;
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { resize = callback; }
+      observe = observe;
+      disconnect = disconnect;
+    });
+    await act(async () => root.render(<ChatOverlay config={{ ...config, layoutTemplate: 'catBubble' }}
+      isPreview externalMessages={[message('long', { message: 'мяу'.repeat(160) })]} />));
+    const viewport = container.querySelector<HTMLElement>('.cat-viewport')!;
+    const row = container.querySelector<HTMLElement>('.cat-row')!;
+    const list = container.querySelector<HTMLElement>('.cat-list')!;
+    const shell = container.querySelector<HTMLElement>('[data-chat-message-id]')!;
+    expect(observe).toHaveBeenCalledWith(list);
+    expect(observe).toHaveBeenCalledWith(row);
+    let top = 0, available = 400;
+    Object.defineProperty(list, 'clientHeight', { get: () => available });
+    Object.defineProperty(shell, 'offsetTop', { get: () => top });
+    Object.defineProperty(viewport, 'clientHeight', { get: () => available });
+    Object.defineProperty(row, 'offsetHeight', { value: 800 });
+    shell.style.transform = 'translateY(575px)';
+    resize();
+    expect(viewport.hasAttribute('data-cropped')).toBe(false);
+    expect(row.style.scale).toBe('0.5');
+    top = -35;
+    resize();
+    expect(viewport.hasAttribute('data-cropped')).toBe(true);
+    top = 35;
+    resize();
+    expect(viewport.hasAttribute('data-cropped')).toBe(true);
+    top = 0;
+    available = 900;
+    resize();
+    expect(viewport.hasAttribute('data-cropped')).toBe(false);
+    expect(row.style.scale).toBe('');
+    await act(async () => root.render(null));
+    expect(disconnect).toHaveBeenCalled();
+    top = -200;
+    available = 300;
+    resize();
+    expect(viewport.hasAttribute('data-cropped')).toBe(false);
+    expect(row.style.scale).toBe('');
+  });
+
+  it('clears measured scale and clipping when switching the same message from cats to SMS', async () => {
+    const messages = [message('same', { message: 'Ж'.repeat(490) })];
+    const render = (layoutTemplate: OverlayConfig['layoutTemplate']) => act(async () =>
+      root.render(<ChatOverlay config={{ ...config, layoutTemplate }} isPreview externalMessages={messages} />));
+    await render('catBubble');
+    container.querySelector<HTMLElement>('.cat-row')!.style.scale = '.5';
+    container.querySelector('.cat-viewport')!.setAttribute('data-cropped', '');
+    await render('smsBubble');
+    expect(container.querySelector<HTMLElement>('.chat-message-flow-content')!.style.scale).toBe('');
+    expect(container.querySelector('[data-cropped]')).toBeNull();
+  });
+
+  it('keeps full history without ResizeObserver and sizes cards on a window resize', async () => {
+    vi.stubGlobal('ResizeObserver', undefined);
+    const messages = Array.from({ length: 8 }, (_, i) => message(String(i)));
+    await act(async () => root.render(<ChatOverlay isPreview externalMessages={messages}
+      config={{ ...config, layoutTemplate: 'catBubble', maxMessages: 8, reducedMotion: true }} />));
+    expect(container.querySelectorAll('.cat-row')).toHaveLength(8);
+    const row = container.querySelector<HTMLElement>('.cat-row')!;
+    const viewport = row.parentElement!;
+    let height = 200;
+    Object.defineProperty(container.querySelector('.cat-list')!, 'clientHeight', { get: () => height });
+    Object.defineProperty(viewport, 'clientHeight', { get: () => height });
+    Object.defineProperty(row, 'offsetHeight', { value: 400 });
+    window.dispatchEvent(new Event('resize'));
+    expect(row.style.scale).toBe('0.5');
+    height = 400;
+    window.dispatchEvent(new Event('resize'));
+    expect(row.style.scale).toBe('');
+    await act(async () => root.render(null));
+    height = 100;
+    window.dispatchEvent(new Event('resize'));
+    expect(row.style.scale).toBe('');
+  });
+
+  it('keeps the DOM bounded across expiry, reveals a longer event and refills on resize', async () => {
+    vi.useFakeTimers();
+    let height = 450, active = 0, peak = 0;
+    let resize!: () => void;
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(function (this: Element) {
+      return this.matches('.cat-list') ? height : 100;
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(100);
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+      return 100 * [...this.parentElement!.children].indexOf(this);
+    });
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { resize = callback; active++; }
+      observe(element: Element) {
+        if (element.matches('.cat-list')) peak = Math.max(peak, element.childElementCount);
+      }
+      disconnect() { active--; }
+    });
+    const render = (messages: ChatMessage[]) => act(async () => root.render(<ChatOverlay isPreview
+      config={{ ...config, layoutTemplate: 'catBubble', maxMessages: 200, animationOut: 'none',
+        hideAfter: 1, eventDurationMultiplier: 3 }} externalMessages={messages} />));
+    const batch = (prefix: string) => Array.from({ length: 200 }, (_, i) => message(prefix + i));
+    const seen = () => [...container.querySelectorAll('.cat-viewport:not([data-cropped])')].map(el =>
+      el.closest<HTMLElement>('[data-chat-message-id]')?.dataset.chatMessageId);
+    const messages = batch('a');
+    messages[0].systemEvent = 'raid';
+    await render(messages);
+    expect(seen()).toEqual(['a199', 'a198', 'a197', 'a196']);
+    expect(peak).toBeLessThanOrEqual(8);
+    await act(async () => vi.advanceTimersByTime(1100));
+    expect(seen()).toEqual(['a0']);
+    await act(async () => vi.advanceTimersByTime(1900));
+    expect(seen()).toEqual([]);
+    await render(batch('b'));
+    expect(peak).toBeLessThanOrEqual(8);
+    expect(seen()).toHaveLength(4);
+    height = 1610;
+    await act(async () => resize());
+    expect(seen()).toHaveLength(16);
+    await render([]);
+    peak = 0;
+    height = 450;
+    await render(batch('c'));
+    expect(peak).toBeLessThanOrEqual(8);
+    expect(seen()).toHaveLength(4);
+    height = 250;
+    await act(async () => resize());
+    expect(seen()).toHaveLength(2);
+    expect(active).toBe(1);
+    await render([]);
+    await act(async () => root.render(null));
+    expect(active).toBe(0);
+  });
+
+  it.each(['top-to-bottom', 'bottom-to-top'] as const)('hides a partial Kiku card and restores it on resize (%s)', async direction => {
+    const cards = [message('older'), message('latest')];
+    let height = 160;
+    vi.stubGlobal('ResizeObserver', undefined);
+    await act(async () => root.render(<ChatOverlay config={{ ...config, theme: 'kiku', layoutTemplate: 'kikuChat', direction,
+      animationIn: 'none', animationOut: 'none', reducedMotion: true }} externalMessages={cards}/>));
+    const list = container.querySelector('.kiku-message-list')!;
+    const [first, last] = list.children;
+    Object.defineProperty(list, 'clientHeight', { get: () => height });
+    for (const [index, node] of [first, last].entries()) {
+      Object.defineProperty(node, 'offsetHeight', { value: 120 });
+      Object.defineProperty(node, 'offsetTop', { get: () => direction === 'top-to-bottom' ? index * 120 : height - (index + 1) * 120 });
+    }
+    await act(async () => { window.dispatchEvent(new Event('resize')); });
+    expect(first.hasAttribute('data-kiku-clipped')).toBe(false);
+    expect(last.hasAttribute('data-kiku-clipped')).toBe(true);
+    height = 60;
+    await act(async () => { window.dispatchEvent(new Event('resize')); });
+    expect((first.firstElementChild as HTMLElement).style.scale).toBe('0.5');
+    expect(first.hasAttribute('data-kiku-clipped')).toBe(false);
+    height = 245;
+    await act(async () => { window.dispatchEvent(new Event('resize')); });
+    expect(last.hasAttribute('data-kiku-clipped')).toBe(false);
+    expect((first.firstElementChild as HTMLElement).style.scale).toBe('');
   });
 
   it('moves the Kiku scene without rebuilding each card and still applies card edits', async () => {

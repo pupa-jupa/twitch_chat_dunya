@@ -79,16 +79,93 @@ async function edit(input: HTMLInputElement, text: string) {
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
-function channel() { return container.querySelector<HTMLInputElement>('[placeholder="например: xqc"]')!; }
+function channel() { return container.querySelector<HTMLInputElement>('[aria-label="Twitch канал"]')!; }
 async function submit(text: string, keyboard = true) {
   const input = container.querySelector<HTMLInputElement>('[aria-label="Тестовое сообщение"]')!;
   await edit(input, text);
   if (keyboard) await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
-  else await click('Enter');
+  else await click('Отправить');
+}
+async function inject(label: string) {
+  await click('Тестовые события');
+  await click(label);
 }
 async function pauseAndClear() { await click('Пауза'); await click('Очистить'); }
 
 describe('general editor start and demo workflows', () => {
+  it('keeps a paused cat preview available to edit without disabling live expiry', async () => {
+    window.history.replaceState({}, '', '/editor?channel=test&hideAfter=2&reducedMotion=true');
+    await mount();
+    await click('Котики');
+    await click('Пауза');
+    await act(async () => vi.advanceTimersByTime(5000));
+    expect(cards()).toHaveLength(4);
+    for (const card of cards()) {
+      expect(card.querySelectorAll('.cat-head')).toHaveLength(1);
+      expect(card.querySelector('.cat-name')?.textContent).toBeTruthy();
+      expect(card.querySelector('.cat-speech')?.textContent).toBeTruthy();
+    }
+    expect(obs().searchParams.get('hideAfter')).toBe('2');
+    expect(PreviewSocket.instances).toHaveLength(0);
+    await click('Живой');
+    expect(PreviewSocket.instances).toHaveLength(1);
+    const socket = PreviewSocket.instances[0];
+    await act(async () => {
+      socket.open();
+      socket.receive('@id=a;display-name=Alice :alice!a@host PRIVMSG #test :мяу\r\n@id=b;display-name=Alice :alice!a@host PRIVMSG #test :мяу\r\n');
+    });
+    expect(cards()).toHaveLength(2);
+    expect(container.querySelectorAll('.cat-head')).toHaveLength(2);
+    await act(async () => vi.advanceTimersByTime(2100));
+    expect(cards()).toHaveLength(0);
+    await click('Демо');
+    expect(cards()).toHaveLength(4);
+  });
+
+  it('keeps expired cards hidden when reselecting the active design and restarts the demo on reset', async () => {
+    window.history.replaceState({}, '', '/editor?channel=test&hideAfter=1&reducedMotion=true');
+    await mount();
+    await click('Котики');
+    await act(async () => vi.advanceTimersByTime(1100));
+    expect(cards()).toHaveLength(0);
+    await click('Котики');
+    expect(cards()).toHaveLength(0);
+    await click('Ещё');
+    await click('Сбросить оформление');
+    await click('Сбросить «Котики»');
+    expect(cards()).toHaveLength(4);
+    expect(obs().searchParams.get('channel')).toBe('test');
+  });
+
+  it('keeps custom messages, pause and clear actions local to each design', async () => {
+    await mount();
+    await pauseAndClear();
+    await submit('Проверка своей реплики');
+    await click('Kiku');
+    await pauseAndClear();
+    await submit('Только Kiku');
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0].textContent).toContain('Только Kiku');
+    await click('Котики');
+    expect(button('Старт').disabled).toBe(false);
+    await click('Котики');
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0].querySelector('.cat-speech')?.textContent).toBe('Проверка своей реплики');
+  });
+
+  it.each([false, true])('keeps the cat spacing within reach of its slider after switching away (%s)', async change => {
+    await mount();
+    await click('Котики');
+    if (change) {
+      await click('Kiku');
+      await click('Котики');
+    }
+    await click('Чат');
+    const gap = [...container.querySelectorAll<HTMLInputElement>('input[type="range"]')].find(input =>
+      document.getElementById(input.getAttribute('aria-labelledby')!)?.textContent === 'Расстояние');
+    expect(gap?.value).toBe(obs().searchParams.get('messageGap'));
+  });
+
   it('connects to the selected channel immediately but waits for live channel edits to settle', async () => {
     await mount();
     await click('Живой');
@@ -126,13 +203,13 @@ describe('general editor start and demo workflows', () => {
     expect(PreviewSocket.instances[2].readyState).toBe(3);
   });
 
-  it.each([null, JSON.stringify({ config: { channel: 'existing' }, savedBeforeKiku: null })])(
+  it.each([null, JSON.stringify({ config: { theme: 'custom', channel: 'existing' }, other: { theme: 'kiku' } })])(
     'does not overwrite another tab before the initial autosave when starting with %s', async initial => {
       window.history.replaceState({}, '', '/editor');
-      const key = 'twitch-chat-overlay.config.v3';
+      const key = 'twitch-chat-overlay.config.v4';
       if (initial !== null) window.localStorage.setItem(key, initial);
       await mount();
-      const newer = JSON.stringify({ config: { channel: 'newer_tab' }, savedBeforeKiku: null });
+      const newer = JSON.stringify({ config: { theme: 'custom', channel: 'newer_tab' }, other: { theme: 'kiku' } });
       window.localStorage.setItem(key, newer);
       await act(async () => window.dispatchEvent(new Event('pagehide')));
       await act(async () => vi.advanceTimersByTime(300));
@@ -143,7 +220,7 @@ describe('general editor start and demo workflows', () => {
       expect(window.localStorage.getItem(key)).toBe(newer);
       expect(channel().value).toBe('explicit_edit');
       expect(container.textContent).toContain('Ваш черновик не сохранён');
-      const newest = JSON.stringify({ config: { channel: 'another_save' }, savedBeforeKiku: null });
+      const newest = JSON.stringify({ config: { theme: 'custom', channel: 'another_save' }, other: { theme: 'kiku' } });
       window.localStorage.setItem(key, newest);
       await click('Заменить сохранённые настройки');
       expect(window.localStorage.getItem(key)).toBe(newest);
@@ -178,8 +255,7 @@ describe('general editor start and demo workflows', () => {
 
   it('keeps an edited mention login within the same limit used by import and reload', async () => {
     await mount();
-    await click('Поведение');
-    await click('Фильтры');
+    await click('Чат');
     const toggle = container.querySelector<HTMLButtonElement>('[aria-label="Подсвечивать упоминания"]')!;
     if (toggle.getAttribute('aria-checked') === 'false') await act(async () => toggle.click());
     const mention = container.querySelector<HTMLInputElement>('[placeholder="имя канала"]')!;
@@ -188,38 +264,71 @@ describe('general editor start and demo workflows', () => {
     expect(obs().searchParams.get('streamerName')).toBe('abcdefghijklmnopqrstuvwxy');
   });
 
-  it.each([
-    ['Clean OBS', 'gameplay', 'softStudio', 'none', 'classicBubble', 'vertical'],
-    ['Broadcast', 'gameplay', 'sterileBroadcast', 'sterileBroadcast', 'compactLine', 'vertical'],
-    ['Cozy art', 'chatting', 'pastelCloud', 'porcelainTea', 'smsBubble', 'vertical'],
-    ['Minimal', 'gameplay', 'editorialInk', 'neutral', 'compactLine', 'vertical'],
-    ['Ticker', 'horizontal', 'lofiDusk', 'vibe', 'compactLine', 'inline'],
-  ])('applies %s as one coherent preset to the exported configuration', async (label, scene, style, assets, layout, layoutStyle) => {
+  it('exports exactly the two available designs with their own layout and the shared channel', async () => {
     await mount();
-    await click(label, container.querySelector('aside')!);
-    const params = obs().searchParams;
-    expect(params.get('theme')).toBe('custom');
-    expect(params.get('sceneProfile')).toBe(scene);
-    expect(params.get('stylePack')).toBe(style);
-    expect(params.get('visualAssetPack')).toBe(assets);
-    expect(params.get('layoutTemplate')).toBe(layout);
-    expect(params.get('layoutStyle')).toBe(layoutStyle);
-    expect(params.get('channel')).toBe('test');
-    expect(button(label, container.querySelector('aside')!).getAttribute('aria-pressed')).toBe('true');
+    const choices = container.querySelector('[aria-label="Оформление чата"]')!;
+    expect([...choices.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Котики', 'Kiku']);
+    for (const [label, theme, layout] of [['Kiku', 'kiku', 'kikuChat'], ['Котики', 'custom', 'catBubble']]) {
+      await click(label, choices);
+      const params = obs().searchParams;
+      expect(params.get('theme')).toBe(theme);
+      expect(params.get('layoutTemplate')).toBe(layout);
+      expect(params.get('layoutStyle')).toBe('vertical');
+      expect(params.get('channel')).toBe('test');
+      expect(button(label, choices).getAttribute('aria-pressed')).toBe('true');
+      expect(choices.querySelectorAll('[aria-pressed="true"]')).toHaveLength(1);
+    }
   });
 
-  it('clears the selected recipe after a manual edit and retains the recipe styling across tabs', async () => {
+  it('restores open sections, scroll position and the unsent draft independently for each design', async () => {
     await mount();
-    const aside = container.querySelector('aside')!;
-    await click('Broadcast', aside);
+    const panel = () => container.querySelector<HTMLElement>('.inspector-body')!;
+    const draft = () => container.querySelector<HTMLInputElement>('[aria-label="Тестовое сообщение"]')!;
+    await click('Чат');
+    await click('События');
+    await edit(draft(), 'Кошачий текст');
+    await act(async () => {
+      panel().scrollTop = 375;
+      panel().dispatchEvent(new Event('scroll'));
+    });
+    await click('Kiku');
+    await click('Чат');
+    expect(panel().scrollTop).toBe(0);
+    expect(draft().value).toBe('');
+    await edit(draft(), 'Для Kiku');
+    await click('Котики');
+    expect(button('События').getAttribute('aria-expanded')).toBe('true');
+    expect(panel().scrollTop).toBe(375);
+    expect(draft().value).toBe('Кошачий текст');
+    await click('Текст');
+    expect(panel().scrollTop).toBe(0);
+    await click('Чат');
+    expect(panel().scrollTop).toBe(375);
+    await click('Kiku');
+    expect(draft().value).toBe('Для Kiku');
+  });
+
+  it('restores each inspector page, zoom and background independently after switching designs', async () => {
+    await mount();
+    await click('Текст');
+    await click('Хромакей');
+    await click('Увеличить предпросмотр');
+    await click('Kiku');
+    await click('Только облачка');
+    await click('Эффекты');
+    await click('Прозрачность');
+    await click('Уменьшить предпросмотр');
     await edit(channel(), 'edited_channel');
-    expect(button('Broadcast', aside).getAttribute('aria-pressed')).toBe('false');
-    await click('Стиль', aside);
-    await click('Ассеты', aside);
-    await click('Старт', aside);
+    await click('Котики');
+    expect(button('Текст').getAttribute('aria-pressed')).toBe('true');
+    expect(button('Хромакей').getAttribute('aria-pressed')).toBe('true');
+    expect(button('Вписать предпросмотр').textContent).toBe('125%');
     expect(channel().value).toBe('edited_channel');
-    expect(obs().searchParams.get('visualAssetPack')).toBe('sterileBroadcast');
-    expect(obs().searchParams.get('messageStylePreset')).toBe('classic');
+    await click('Kiku');
+    expect(button('Эффекты').getAttribute('aria-pressed')).toBe('true');
+    expect(button('Прозрачность').getAttribute('aria-pressed')).toBe('true');
+    expect(button('Вписать предпросмотр').textContent).toBe('75%');
+    expect(obs().searchParams.get('kikuSceneMode')).toBe('bubbles');
   });
 
   it('trims a manually submitted message, renders Unicode emotes and ignores an empty submission', async () => {
@@ -233,14 +342,14 @@ describe('general editor start and demo workflows', () => {
     expect(container.querySelector<HTMLInputElement>('[aria-label="Тестовое сообщение"]')!.value).toBe('');
     await submit('   ');
     expect(cards()).toHaveLength(1);
-    expect(button('Enter').disabled).toBe(true);
+    expect(button('Отправить').disabled).toBe(true);
   });
 
   it('keeps the spam sample free of randomly assigned privileges', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.21);
     await mount();
     await pauseAndClear();
-    await click('Спам');
+    await inject('Спам');
     expect(cards()[0].textContent).toContain('SpamBot');
     expect(cards()[0].querySelector('img[alt="moderator"]')).toBeNull();
   });
@@ -249,7 +358,7 @@ describe('general editor start and demo workflows', () => {
     await mount();
     await pauseAndClear();
     if (kind === 'typed') { await submit('first', false); await submit('second', false); }
-    else { await click('Мод'); await click('Спам'); }
+    else { await inject('Модератор'); await inject('Спам'); }
     expect(cards()).toHaveLength(2);
     expect(new Set(cards().map(card => card.dataset.chatMessageId)).size).toBe(2);
     if (kind === 'typed') {
@@ -259,22 +368,24 @@ describe('general editor start and demo workflows', () => {
   });
 
   it.each([
-    ['Саб', 'sub'], ['Ресаб', 'resub'], ['Гифт', 'giftsub'],
-    ['Гифт×10', 'massgift'], ['Bits', 'bits'], ['Рейд', 'raid'],
+    ['Подписка', 'sub'], ['Продление подписки', 'resub'], ['Подарок', 'giftsub'],
+    ['10 подарков', 'massgift'], ['Bits', 'bits'], ['Рейд', 'raid'],
   ])('injects the %s event as the requested card type', async (label, event) => {
     await mount();
     await pauseAndClear();
-    await click(label);
+    await inject(label);
     expect(cards()).toHaveLength(1);
     expect(cards()[0].querySelector('[data-message-event-label]')?.getAttribute('data-message-event-label')).toBe(event);
   });
 
-  it('pauses demo scheduling while hidden and resumes from a fresh interval when visible', async () => {
+  it.each([['Котики', 5500], ['Kiku', 1500]] as const)('pauses %s scheduling while hidden and resumes from a fresh interval', async (design, delay) => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    if (design === 'Kiku') window.history.replaceState({}, '', '/editor?theme=kiku&hideAfter=0&enableSpamCollapse=false');
     await mount();
+    expect(button(design).getAttribute('aria-pressed')).toBe('true');
     await click('Очистить');
-    await act(async () => vi.advanceTimersByTime(1499));
+    await act(async () => vi.advanceTimersByTime(delay - 1));
     expect(cards()).toHaveLength(0);
     await act(async () => vi.advanceTimersByTime(1));
     expect(cards()).toHaveLength(1);
@@ -284,7 +395,7 @@ describe('general editor start and demo workflows', () => {
     expect(cards()).toHaveLength(1);
     visibility.mockReturnValue('visible');
     await act(async () => document.dispatchEvent(new Event('visibilitychange')));
-    await act(async () => vi.advanceTimersByTime(1500));
+    await act(async () => vi.advanceTimersByTime(delay));
     expect(cards()).toHaveLength(2);
     await click('Пауза');
     await act(async () => vi.advanceTimersByTime(10_000));
@@ -293,6 +404,66 @@ describe('general editor start and demo workflows', () => {
 });
 
 describe('general preview and application boundaries', () => {
+  it('retains the live history needed by the other design across smaller limits, filters and moderation', async () => {
+    window.history.replaceState({}, '', '/editor');
+    localStorage.setItem('twitch-chat-overlay.config.v4', JSON.stringify({
+      config: { theme: 'kiku', channel: 'test', maxMessages: 8, hideCommands: false, hideBots: false, hideAfter: 0, enableSpamCollapse: false, collapseSameUser: false },
+      other: { layoutTemplate: 'catBubble', maxMessages: 3, hideCommands: true, hideBots: true, hideAfter: 0 },
+    }));
+    await mount();
+    await click('Живой');
+    const socket = PreviewSocket.instances[0];
+    const ids = () => cards().map(n => n.dataset.chatMessageId);
+    const line = (i: number, sender = 'v' + i, body = 'text ' + i) =>
+      `@id=m${i};display-name=${sender} :${sender}!a@host PRIVMSG #test :${body}\r\n`;
+    await act(async () => {
+      socket.open();
+      socket.receive([1, 2, 3, 4, 5, 6].map(i => line(i)).join(''));
+    });
+    expect(ids()).toEqual(['m6', 'm5', 'm4', 'm3', 'm2', 'm1']);
+    await click('Котики');
+    expect(ids()).toEqual(['m6', 'm5', 'm4']);
+    await act(async () => socket.receive(line(7, 'nightbot') + line(8, 'tester', '!help')));
+    expect(ids()).toEqual(['m6', 'm5', 'm4']);
+    await click('Kiku');
+    expect(ids()).toEqual(['m8', 'm7', 'm6', 'm5', 'm4', 'm3', 'm2', 'm1']);
+    await click('Котики');
+    await act(async () => socket.receive('@target-msg-id=m3 :tmi.twitch.tv CLEARMSG #test :text 3\r\n'));
+    await click('Kiku');
+    expect(ids()).toEqual(['m8', 'm7', 'm6', 'm5', 'm4', 'm2', 'm1']);
+    await act(async () => socket.receive('@target-msg-id=m6 :tmi.twitch.tv CLEARMSG #test :text 6\r\n'));
+    await click('Котики');
+    expect(ids()).toEqual(['m5', 'm4']);
+    await act(async () => socket.receive(Array.from({ length: 201 }, (_, i) => line(100 + i, 'viewer', '!ping')).join('')));
+    expect(ids()).toEqual(['m5', 'm4']);
+    await click('Kiku');
+    expect(ids()).toEqual(['m300', 'm299', 'm298', 'm297', 'm296', 'm295', 'm294', 'm293']);
+    expect(PreviewSocket.instances).toHaveLength(1);
+    await act(async () => socket.receive(':tmi.twitch.tv CLEARCHAT #test\r\n'));
+    await click('Котики');
+    expect(ids()).toEqual([]);
+  });
+
+  it('does not restart a live message lifetime by switching designs', async () => {
+    window.history.replaceState({}, '', '/editor?channel=test&hideAfter=2&reducedMotion=true');
+    await mount();
+    await click('Живой');
+    const socket = PreviewSocket.instances[0];
+    await act(async () => {
+      socket.open();
+      socket.receive('@id=age;tmi-sent-ts=1700000000000 :eve!a@host PRIVMSG #test :Two seconds\r\n');
+    });
+    expect(cards()).toHaveLength(1);
+    await act(async () => vi.advanceTimersByTime(1400));
+    await click('Kiku');
+    await act(async () => vi.advanceTimersByTime(700));
+    expect(cards()).toHaveLength(1);
+    await click('Котики');
+    expect(cards()).toHaveLength(0);
+    await click('Kiku');
+    expect(cards()).toHaveLength(1);
+  });
+
   it('switches between live and demo sources with one connection and preserves the demo history', async () => {
     await mount();
     await pauseAndClear();
@@ -309,6 +480,11 @@ describe('general preview and application boundaries', () => {
     });
     expect(socket.sent).toContain('JOIN #test');
     expect(cards()[0].textContent).toContain('Live only');
+    await click('Kiku');
+    expect(cards()[0].textContent).toContain('Live only');
+    expect(PreviewSocket.instances).toHaveLength(1);
+    expect(socket.readyState).toBe(1);
+    await click('Котики');
     await click('Демо');
     expect(socket.readyState).toBe(3);
     expect(cards()).toHaveLength(1);
@@ -342,12 +518,35 @@ describe('general preview and application boundaries', () => {
     const original = obs().href;
     await click('Хромакей');
     expect(button('Хромакей').getAttribute('aria-pressed')).toBe('true');
-    expect([...container.querySelectorAll<HTMLElement>('.configurator-preview div')].some(element => element.style.backgroundColor === 'rgb(0, 177, 64)')).toBe(true);
+    expect(container.querySelector('.configurator-preview [data-backdrop="chroma"]')).not.toBeNull();
     await click('Прозрачность');
     expect(button('Хромакей').getAttribute('aria-pressed')).toBe('false');
     expect(button('Прозрачность').getAttribute('aria-pressed')).toBe('true');
     expect(obs().href).toBe(original);
   });
+
+  it.each([['Ещё', 'Импорт JSON'], ['Тестовые события', 'Модератор']])(
+    'closes the %s menu on Escape and outside focus without executing an action', async (label, action) => {
+      await mount();
+      const before = cards().map(row => row.dataset.chatMessageId);
+      await click(label);
+      const trigger = button(label);
+      expect(trigger.getAttribute('aria-expanded')).toBe('true');
+      await act(async () => {
+        const item = button(action);
+        item.focus();
+        item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      });
+      expect(document.activeElement).toBe(trigger);
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+      await click(label);
+      await act(async () => channel().focus());
+      expect(document.activeElement).toBe(channel());
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+      expect(cards().map(row => row.dataset.chatMessageId)).toEqual(before);
+      expect(container.querySelector('dialog')).toBeNull();
+    },
+  );
 
   it('warns about unavailable autosave while retaining current edits and the usable OBS URL', async () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
@@ -361,10 +560,12 @@ describe('general preview and application boundaries', () => {
 
   it.each(['button', 'cancel', 'backdrop'])('dismisses the OBS help dialog through %s', async how => {
     await mount();
-    await click('README');
+    await click('Ещё');
+    await click('Как подключить OBS');
     const dialog = container.querySelector('dialog')!;
     expect(dialog.open).toBe(true);
-    expect(dialog.textContent).toContain('Browser Source');
+    expect(dialog.textContent).toContain('источник «Браузер»');
+    expect(dialog.textContent).toContain('400 × 600 px');
     await act(async () => {
       if (how === 'button') button('Закрыть окно', dialog).click();
       else if (how === 'cancel') dialog.dispatchEvent(new Event('cancel', { bubbles: true }));

@@ -31,7 +31,7 @@ afterEach(async () => {
 
 function button(text: string) {
   const found = [...container.querySelectorAll<HTMLButtonElement>('button')]
-    .find(element => element.textContent?.replace(/[▲▼]/g, '').trim() === text);
+    .find(element => (element.getAttribute('aria-label') ?? element.textContent?.replace(/[▲▼]/g, '').trim()) === text);
   if (!found) throw new Error(`Missing button ${text}`);
   return found;
 }
@@ -68,28 +68,36 @@ async function toggle(label: string) {
   await act(async () => found.click());
 }
 function preview() { return container.querySelector<HTMLElement>('.configurator-preview')!; }
-function message(id: string) { return preview().querySelector<HTMLElement>(`[data-chat-message-id="${id}"]`)!; }
-function bubble(id = 'demo_4') { return message(id).querySelector<HTMLElement>('.message-content-layer')!.parentElement!; }
+function message(name: string) {
+  const token = [...preview().querySelectorAll('.chat-username-token')].find(node => node.textContent === name);
+  if (!token) throw new Error(`Missing message by ${name}`);
+  return token.closest<HTMLElement>('[data-chat-message-id]')!;
+}
+function bubble(name = 'q03b5q') { return message(name).querySelector<HTMLElement>('.cat-speech')!; }
+async function eventMessage(label: string) {
+  await click('Тестовые события');
+  await click(label);
+}
 function ids() { return [...preview().querySelectorAll<HTMLElement>('[data-chat-message-id]')].map(element => element.dataset.chatMessageId); }
 function params() { return new URL(control('URL для OBS Browser Source').value).searchParams; }
 async function mount(query = '') {
-  window.history.replaceState({}, '', `/editor?theme=dark&hideAfter=0&enableParticles=false&maxMessages=20&${query}`);
+  window.history.replaceState({}, '', `/editor?layoutTemplate=catBubble&hideAfter=0&enableParticles=false&maxMessages=20&${query}`);
   await act(async () => root.render(<ConfiguratorV2 onLaunchOverlay={config => launched.push(config)} />));
   await click('Пауза');
   await act(async () => vi.advanceTimersByTime(32));
 }
 
-describe('remaining ordinary configurator layout and behavior workflows', () => {
+describe('cat layout and behavior workflows', () => {
   it.each([
     ['right', 'right', '-39px', 'top', '50%'],
     ['top-right', 'right', '-14px', 'top', '-14px'],
     ['bottom-left', 'left', '-14px', 'bottom', '-14px'],
   ])('moves message decorations to %s without moving the frame decoration', async (position, edge, edgeOffset, axis, offset) => {
     await mount('messageDecorationPreset=cozyMug&messageDecorationSize=50&chatFrameDecorationPreset=pearlDots&chatFrameDecorationPosition=top-left');
-    await click('Ассеты');
-    const scope = await section('Message decoration');
+    await click('Вид');
+    const scope = await section('Украшение сообщения');
     await change('Позиция', position, scope);
-    const image = message('demo_4').querySelector<HTMLElement>('.message-decoration-asset')!;
+    const image = message('4ouhuk53').querySelector<HTMLElement>('.message-decoration-asset')!;
     expect(image.style.getPropertyValue(edge)).toBe(edgeOffset);
     expect(image.style.getPropertyValue(edge === 'left' ? 'right' : 'left')).toBe('');
     expect(image.style.getPropertyValue(axis)).toBe(offset);
@@ -103,8 +111,8 @@ describe('remaining ordinary configurator layout and behavior workflows', () => 
   ])('moves the single frame decoration to %s while preserving message history', async (position, edge, axis, offset, transform) => {
     await mount('chatFrameDecorationPreset=pearlDots');
     const before = ids();
-    await click('Ассеты');
-    await change('Позиция', position, await section('Frame decoration'));
+    await click('Холст');
+    await change('Позиция', position, await section('Украшение рамки'));
     const images = preview().querySelectorAll<HTMLElement>('.chat-frame-decoration-asset');
     expect(images).toHaveLength(1);
     expect(images[0].style.getPropertyValue(edge)).toBe('0px');
@@ -116,14 +124,17 @@ describe('remaining ordinary configurator layout and behavior workflows', () => 
 
   it('toggles hero emphasis and shimmer independently on event and role cards', async () => {
     await mount('eventCardTemplate=hero&heroEvents=true&enableShimmer=true&enableSubStyles=true');
-    await click('Поведение');
-    expect(bubble('demo_1').classList.contains('event-card-hero-active')).toBe(true);
-    expect(bubble('demo_1').classList.contains('special-card-shimmer')).toBe(true);
+    await eventMessage('Подписка');
+    await click('Чат');
+    await section('События');
+    expect(bubble('NewSubscriber').classList.contains('event-card-hero-active')).toBe(true);
+    expect(bubble('NewSubscriber').classList.contains('special-card-shimmer')).toBe(true);
     expect(bubble().classList.contains('special-card-shimmer')).toBe(false);
-    await toggle('Hero для важных событий');
-    expect(bubble('demo_1').classList.contains('event-card-hero-active')).toBe(false);
-    expect(bubble('demo_1').classList.contains('event-card-hero')).toBe(true);
-    await toggle('Shimmer');
+    await toggle('Выделять важные события');
+    expect(bubble('NewSubscriber').classList.contains('event-card-hero-active')).toBe(false);
+    expect(bubble('NewSubscriber').classList.contains('event-card-hero')).toBe(true);
+    await click('Эффекты');
+    await toggle('Блик на карточках');
     expect(preview().querySelector('.special-card-shimmer')).toBeNull();
     expect(params().get('heroEvents')).toBe('false');
     expect(params().get('enableShimmer')).toBe('false');
@@ -131,38 +142,43 @@ describe('remaining ordinary configurator layout and behavior workflows', () => 
 
   it('enables rainbow borders for a role without a premium card and preserves ordinary styling', async () => {
     await mount('enableRainbowBorder=false&enableModStyles=false');
-    await click('Поведение');
+    await eventMessage('Модератор');
+    await click('Эффекты');
     await toggle('Радужная рамка');
-    expect(bubble('demo_2').classList.contains('rainbow-border-active')).toBe(true);
+    expect(bubble('Moderator').classList.contains('rainbow-border-active')).toBe(true);
     expect(bubble().classList.contains('rainbow-border-active')).toBe(false);
     expect(params().get('enableRainbowBorder')).toBe('true');
-    await toggle('Акцент модераторов');
-    expect(bubble('demo_2').classList.contains('mod-card')).toBe(true);
-    expect(bubble('demo_2').classList.contains('rainbow-border-active')).toBe(false);
+    await click('Чат');
+    await section('Подсветка ролей');
+    await toggle('Подсветка модераторов');
+    expect(bubble('Moderator').style.background).toBe('rgba(255, 104, 46, 0.58)');
+    expect(bubble('Moderator').classList.contains('rainbow-border-active')).toBe(false);
   });
 
   it('switches staggered reveal for existing messages without duplicating or replacing them', async () => {
     await mount('revealSequence=whole');
     const before = ids();
-    await click('Поведение');
-    await section('Анимации');
-    await change('Reveal sequence', 'staggered');
+    await click('Эффекты');
+    await change('Порядок появления', 'staggered');
     expect(bubble().classList.contains('message-staggered-reveal')).toBe(true);
-    expect(bubble('demo_1').classList.contains('message-staggered-reveal')).toBe(true);
+    expect(bubble('AoiHinodeVT').classList.contains('message-staggered-reveal')).toBe(true);
     expect(params().get('revealSequence')).toBe('staggered');
-    await change('Reveal sequence', 'whole');
+    await change('Порядок появления', 'whole');
     expect(preview().querySelector('.message-staggered-reveal')).toBeNull();
     expect(ids()).toEqual(before);
   });
 
   it('orders events before broadcaster, moderator and ordinary messages then restores chronological history', async () => {
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(960);
     await mount('priorityMode=false');
-    const chronological = ['demo_8', 'demo_7', 'demo_6', 'demo_5', 'demo_4', 'demo_3', 'demo_2', 'demo_1'];
-    expect(ids()).toEqual(chronological);
-    await click('Поведение');
-    await section('Фильтры');
+    await eventMessage('Модератор');
+    await eventMessage('Подписка');
+    const chronological = ids();
+    const author = (name: string) => message(name).dataset.chatMessageId;
+    expect(chronological).toEqual(['NewSubscriber', 'Moderator', 'q03b5q', '4ouhuk53', 'AoiHinodeVT', 'frombebe'].map(author));
+    await click('Чат');
     await toggle('Приоритет событий/ролей');
-    expect(ids()).toEqual(['demo_7', 'demo_6', 'demo_3', 'demo_1', 'demo_5', 'demo_2', 'demo_8', 'demo_4']);
+    expect(ids()).toEqual(['NewSubscriber', 'AoiHinodeVT', 'Moderator', 'q03b5q', '4ouhuk53', 'frombebe'].map(author));
     expect(params().get('priorityMode')).toBe('true');
     await toggle('Приоритет событий/ролей');
     expect(ids()).toEqual(chronological);
@@ -170,83 +186,87 @@ describe('remaining ordinary configurator layout and behavior workflows', () => 
 
   it('scales emote-only messages without scaling emotes embedded in ordinary text', async () => {
     await mount('emoteSize=28&emoteOnlyScale=1&enableSpamCollapse=false');
+    await change('Тестовое сообщение', 'Смотрю ResidentSleeper');
+    await click('Отправить');
     await change('Тестовое сообщение', 'LUL');
-    await click('Enter');
+    await click('Отправить');
     await act(async () => vi.advanceTimersByTime(32));
-    await click('Поведение');
+    await click('Чат');
     await section('Эмоуты и бейджи');
-    await change('Множитель emote-only', '2');
+    await change('Увеличение одиночных эмоутов', '2');
     const emoteOnly = preview().querySelector<HTMLElement>('.message-emote-only')!;
-    expect(emoteOnly.querySelector<HTMLImageElement>('img[alt="LUL"]')!.style.height).toBe('56px');
-    expect(message('demo_4').querySelector<HTMLImageElement>('img[alt="ResidentSleeper"]')!.style.height).toBe('28px');
+    expect(emoteOnly.querySelector<HTMLImageElement>('img[alt="LUL"]')!.style.maxHeight).toBe('56px');
+    expect(preview().querySelector<HTMLImageElement>('img[alt="ResidentSleeper"]')!.style.maxHeight).toBe('28px');
     expect(params().get('emoteOnlyScale')).toBe('2');
   });
 
-  it('switches templates and layout styles with a single frame and unchanged message history', async () => {
+  it('changes sides and direction with one frame and unchanged message history', async () => {
     await mount('chatFrameDecorationPreset=pearlDots');
     const before = ids();
-    await click('OBS');
-    await change('Шаблон', 'streamerCard');
-    expect(bubble().classList.contains('message-template-streamer-card')).toBe(true);
-    await change('Стиль разметки', 'inline');
-    expect(message('demo_4').parentElement!.style.gap).toBe('2px');
-    await change('Стиль разметки', 'bento');
-    expect(message('demo_4').parentElement!.style.flexWrap).toBe('wrap');
-    expect(message('demo_4').style.width).toBe('calc(50% - 4px)');
-    await change('Шаблон', 'bentoPriority');
-    expect(message('demo_1').style.width).toBe('100%');
-    expect(message('demo_5').style.width).toBe('100%');
-    expect(message('demo_4').style.width).toBe('calc(50% - 4px)');
-    await change('Шаблон', 'classicBubble');
-    await change('Стиль разметки', 'vertical');
-    expect(message('demo_4').parentElement!.style.flexDirection).toBe('column-reverse');
+    const sides = () => [...preview().querySelectorAll<HTMLElement>('[data-cat-side]')].map(r => r.dataset.catSide);
+    const original = sides();
+    expect(original).toEqual(['right', 'left', 'right', 'left']);
+    await click('Справа');
+    expect(sides()).toEqual(Array(4).fill('right'));
+    await click('Слева');
+    expect(sides()).toEqual(Array(4).fill('left'));
+    await click('По очереди');
+    expect(sides()).toEqual(original);
+    await click('Чат');
+    await change('Направление', 'top-to-bottom');
+    expect(message('q03b5q').parentElement!.style.flexDirection).toBe('column');
+    await change('Направление', 'bottom-to-top');
+    expect(message('q03b5q').parentElement!.style.flexDirection).toBe('column-reverse');
     expect(ids()).toEqual(before);
     expect(preview().querySelectorAll('.chat-frame-decoration-asset')).toHaveLength(1);
-    expect(params().get('layoutTemplate')).toBe('classicBubble');
+    expect(params().get('layoutTemplate')).toBe('catBubble');
     expect(params().get('layoutStyle')).toBe('vertical');
   });
 
-  it('applies density to typography and padding and restores the original normal values', async () => {
+  it('applies density to the responsive font and restores its original size', async () => {
     await mount('density=normal&fontSize=20&messagePadding=10&contrastGuard=false');
-    await click('OBS');
+    const row = bubble().closest<HTMLElement>('.cat-row')!;
+    const fontSize = () => Number(row.style.fontSize.match(/\* ([\d.]+)/)?.[1]);
+    expect(fontSize()).toBe(20);
+    await click('Холст');
     await change('Плотность', 'compact');
-    expect(parseFloat(bubble().style.fontSize)).toBeCloseTo(15.2);
-    expect(parseFloat(bubble().style.paddingTop)).toBeCloseTo(4.56);
-    expect(parseFloat(bubble().style.paddingLeft)).toBeCloseTo(7.6);
+    expect(fontSize()).toBeCloseTo(15.2);
     await change('Плотность', 'relaxed');
-    expect(parseFloat(bubble().style.fontSize)).toBeCloseTo(23.6);
+    expect(fontSize()).toBeCloseTo(23.6);
     expect(params().get('density')).toBe('relaxed');
     await change('Плотность', 'normal');
-    expect(bubble().style.fontSize).toBe('20px');
-    expect(bubble().style.padding).toBe('6px 10px');
+    expect(fontSize()).toBe(20);
+    expect(params().get('messagePadding')).toBe('10');
   });
 
   it('immediately limits the paused preview and restores retained messages when the limit increases', async () => {
     await mount();
-    await click('OBS');
+    const original = ids();
+    expect(original).toHaveLength(4);
+    await click('Чат');
     await change('Макс. сообщений', '3');
-    expect(ids()).toEqual(['demo_8', 'demo_7', 'demo_6']);
+    expect(ids()).toEqual(original.slice(0, 3));
     expect(params().get('maxMessages')).toBe('3');
     await change('Макс. сообщений', '20');
-    expect(ids()).toEqual(['demo_8', 'demo_7', 'demo_6', 'demo_5', 'demo_4', 'demo_3', 'demo_2', 'demo_1']);
+    expect(ids()).toEqual(original);
   });
 
   it('launches the edited effective configuration represented by the OBS URL, including frame border color', async () => {
-    await mount();
-    await click('OBS');
-    await change('Шаблон', 'bentoPriority');
-    await change('Плотность', 'relaxed');
+    await mount('channel=layout');
+    await click('Чат');
     await change('Макс. сообщений', '5');
+    await click('Холст');
+    await change('Плотность', 'relaxed');
     await section('Контейнер чата');
-    await change('Frame style', 'solid');
-    await change('Frame border', '#123456', undefined, 'text');
-    const frame = message('demo_8').parentElement!.parentElement!;
+    await change('Стиль рамки', 'solid');
+    await change('Цвет рамки контейнера', '#123456', undefined, 'text');
+    const frame = message('q03b5q').parentElement!.parentElement!;
     expect(frame.style.borderColor).toBe('rgb(18, 52, 86)');
     const exported = params();
     expect(exported.get('chatFrameBorderColor')).toBe('#123456');
-    await click('Open');
+    await click('Открыть оверлей');
     expect(launched).toHaveLength(1);
-    expect(launched[0]).toMatchObject({ layoutTemplate: 'bentoPriority', density: 'relaxed', maxMessages: 5, chatFrameStyle: 'solid', chatFrameBorderColor: '#123456' });
+    expect(launched[0]).toMatchObject({ layoutTemplate: 'catBubble', density: 'relaxed', maxMessages: 5, chatFrameStyle: 'solid', chatFrameBorderColor: '#123456' });
     for (const [key, value] of exported) {
       if (key === 'mode') { expect(value).toBe('overlay'); continue; }
       expect(String(launched[0][key as keyof OverlayConfig]), key).toBe(value);

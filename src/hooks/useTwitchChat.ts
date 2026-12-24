@@ -24,7 +24,8 @@ export function useTwitchChat(options: TwitchChatOptions) {
 
   useLayoutEffect(() => {
     clientRef.current?.updateOptions(options);
-  }, [options.channel, options.maxMessages, options.hideBots, options.hideCommands, options.onMessage]);
+  }, [options.channel, options.maxMessages, options.hideBots, options.hideCommands, options.onMessage,
+    Boolean(options.secondary), options.secondary?.maxMessages, options.secondary?.hideBots, options.secondary?.hideCommands]);
 
   const connect = useCallback(() => clientRef.current?.connect(), []);
   const disconnect = useCallback(() => clientRef.current?.disconnect(), []);

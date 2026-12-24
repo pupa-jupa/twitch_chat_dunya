@@ -1,18 +1,23 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { BOTS, DEFAULT_CONFIG, ChatMessage, OverlayConfig } from '../types/chat';
+import { DEFAULT_CONFIG, ChatMessage, OverlayConfig } from '../types/chat';
+import { passesChatFilters } from '../utils/twitchChatClient';
 import { useTwitchChat } from '../hooks/useTwitchChat';
 import { ChatMessageItem, getMessageAnimationDurationMs, sliceMessageEmotes } from './ChatMessage';
+import { useCatWindow } from '../hooks/useCatWindow';
+import { catPalette } from './CatHead';
 import { formatCustomBubbleBackground, getChatFrameDecorationStyle, getChatFrameDecorationUrl } from '../utils/chatSkinAssets';
 import { getAnchorStyle, getFrameStyle } from '../utils/overlayConfigTools';
 import { KikuFrame } from './KikuFrame';
 import { useAssetDrag } from '../hooks/useAssetDrag';
 import { useMessageFlowMotion } from '../hooks/useMessageFlowMotion';
+import { placeCats } from '../utils/catChat';
 import type { KikuCompositionEditor } from '../utils/kikuComposition';
 
 interface Props {
   config: OverlayConfig;
   isPreview?: boolean;
   externalMessages?: ChatMessage[];
+  liveArrivals?: WeakMap<ChatMessage, number>;
   onUpdateConfig?: (patch: Partial<OverlayConfig>) => void;
   previewScale?: number;
   kikuEditor?: KikuCompositionEditor;
@@ -145,7 +150,27 @@ export function shouldAutoScrollChat(config: OverlayConfig): boolean {
   return config.direction === 'bottom-to-top' || config.layoutTemplate === 'kikuChat';
 }
 
-function ChatOverlayComponent({ config, isPreview = false, externalMessages, onUpdateConfig, previewScale = 1, kikuEditor }: Props) {
+function measureKikuCards(list: HTMLElement, cards: HTMLElement[], targets: Set<HTMLElement>) {
+  targets.add(list);
+  const height = list.clientHeight;
+  const start = list.scrollTop;
+  const rows = cards.map((card, index) => {
+    const top = card.offsetTop - start;
+    const size = card.offsetHeight;
+    const inner = card.firstElementChild as HTMLElement;
+    const clipped = index > 0 && (top < -1 || top + size > height + 1);
+    return { card, clipped, inner, scale: !index && size > height ? String(height / size) : '' };
+  });
+  return () => {
+    if (!height) return;
+    for (const { card, clipped, inner, scale } of rows) {
+      card.toggleAttribute('data-kiku-clipped', clipped);
+      inner.style.scale = scale;
+    }
+  };
+}
+
+function ChatOverlayComponent({ config, isPreview = false, externalMessages, liveArrivals, onUpdateConfig, previewScale = 1, kikuEditor }: Props) {
   const { messages: ownMessages, status } = useTwitchChat({
     channel: isPreview || externalMessages !== undefined ? '' : config.channel,
     maxMessages: config.maxMessages,
@@ -156,14 +181,14 @@ function ChatOverlayComponent({ config, isPreview = false, externalMessages, onU
   const inputMessages = externalMessages ?? ownMessages;
   const { hideBots, hideCommands, maxMessages, enableSpamCollapse, collapseSameUser, priorityMode } = config;
   const previousDisplay = useRef<DisplayMessage[]>([]);
-  const displayMessages = useMemo(() => {
-    const rawMessages = inputMessages.filter(message =>
-      !(hideBots && BOTS.includes(message.username.toLowerCase())) &&
-      !(hideCommands && message.message.startsWith('!')),
-    ).slice(-maxMessages);
+  const cats = config.layoutTemplate === 'catBubble';
+  const kiku = config.layoutTemplate === 'kikuChat';
+  const previousSides = useRef<ReturnType<typeof placeCats>>(undefined);
+  const { displayMessages, catSides } = useMemo(() => {
+    const rawMessages = inputMessages.filter(message => passesChatFilters(message, config)).slice(-maxMessages);
     const spamCollapsed = collapseSpamMessages(rawMessages, enableSpamCollapse);
-    const userCollapsed = collapseSameUserMessages(spamCollapsed, collapseSameUser);
-    const ordered = [...userCollapsed];
+    const ordered = collapseSameUserMessages(spamCollapsed, collapseSameUser);
+    const catSides = cats ? placeCats(ordered, previousSides.current) : undefined;
     if (priorityMode) ordered.sort((a, b) => priorityScore(a) - priorityScore(b));
     ordered.reverse();
     const byId = new Map(previousDisplay.current.map(message => [message.id, message]));
@@ -171,24 +196,29 @@ function ChatOverlayComponent({ config, isPreview = false, externalMessages, onU
       const previous = byId.get(message.id);
       return previous && sameDisplayMessage(previous, message) ? previous : message;
     });
-    return display.length === previousDisplay.current.length &&
+    const displayMessages = display.length === previousDisplay.current.length &&
       display.every((message, index) => message === previousDisplay.current[index]) ? previousDisplay.current : display;
-  }, [inputMessages, hideBots, hideCommands, maxMessages, enableSpamCollapse, collapseSameUser, priorityMode]);
+    return { displayMessages, catSides };
+  }, [inputMessages, hideBots, hideCommands, maxMessages, enableSpamCollapse, collapseSameUser, priorityMode, cats]);
   const needsCustomSkin = displayMessages.length > 0 && config.layoutTemplate !== 'kikuChat' && config.bubbleSkinPreset === 'custom';
   const customBubbleBackground = useMemo(() =>
     needsCustomSkin ? formatCustomBubbleBackground(config.bubbleSkinCustomUrl) : undefined,
   [needsCustomSkin, config.bubbleSkinCustomUrl]);
 
-  useLayoutEffect(() => { previousDisplay.current = displayMessages; }, [displayMessages]);
+  useLayoutEffect(() => {
+    previousDisplay.current = displayMessages;
+    previousSides.current = catSides;
+  }, [displayMessages, catSides]);
 
   const previousTiming = useRef<{ policy: string; starts: Map<string, number> } | null>(null);
-  const lifetimePolicy = JSON.stringify([config.hideAfter, config.animationOut, config.animationSpeed, config.reducedMotion, config.eventDurationMultiplier]);
+  const lifetimePolicy = cats ? `cats-${config.hideAfter}`
+    : JSON.stringify([config.hideAfter, config.animationOut, config.animationSpeed, config.reducedMotion, config.eventDurationMultiplier]);
   const lifetimeStarts = useMemo(() => {
     const previous = previousTiming.current;
     const starts = previous?.policy === lifetimePolicy ? previous.starts : undefined;
     const now = Date.now();
-    return new Map(inputMessages.map(message => [message.id, starts?.get(message.id) ?? now]));
-  }, [inputMessages, lifetimePolicy]);
+    return new Map(inputMessages.map(message => [message.id, liveArrivals?.get(message) ?? starts?.get(message.id) ?? now]));
+  }, [inputMessages, lifetimePolicy, liveArrivals]);
   useLayoutEffect(() => {
     previousTiming.current = { policy: lifetimePolicy, starts: lifetimeStarts };
   }, [lifetimePolicy, lifetimeStarts]);
@@ -226,10 +256,14 @@ function ChatOverlayComponent({ config, isPreview = false, externalMessages, onU
     flowLayoutDurationRef.current = durationMs;
     setFlowLayoutRevision(revision => revision + 1);
   }, []);
-  const onFlowLayoutChange = !config.reducedMotion && (entryDurationMs > 0 || exitDurationMs > 0)
+  const onFlowLayoutChange = cats || kiku || (!config.reducedMotion && (entryDurationMs > 0 || exitDurationMs > 0))
     ? noteFlowLayoutChange : undefined;
 
+  const isBento = config.layoutStyle === 'bento' || config.layoutTemplate === 'bentoPriority';
+  const { cards: mountedMessages, measure } = useCatWindow(displayMessages, config, lifetimeStarts);
   useMessageFlowMotion(containerRef, {
+    measureCards: kiku && displayMessages.length ? measureKikuCards : measure,
+    measureRoot: kiku ? config.kikuSceneMode : undefined,
     layoutKey: flowLayoutKey,
     layoutRevision: flowLayoutRevision,
     entryDurationMs,
@@ -237,13 +271,13 @@ function ChatOverlayComponent({ config, isPreview = false, externalMessages, onU
     exitDurationMs,
     reducedMotion: config.reducedMotion,
     onVisibilityChange: setDocumentVisible,
-    entryDirection: entryDurationMs > 0 && config.layoutTemplate === 'kikuChat' && config.animationIn === 'slideUp' ? config.direction : undefined,
+    entryDirection: entryDurationMs > 0 && (kiku || cats) && config.animationIn === 'slideUp' ? config.direction : undefined,
   });
 
-  const isBento = config.layoutStyle === 'bento' || config.layoutTemplate === 'bentoPriority';
   const isInline = config.layoutStyle === 'inline';
 
-  const flexStyle: React.CSSProperties = isBento
+  const gap = isInline ? '2px' : cats ? `calc(var(--cat-unit) * ${config.messageGap})` : `${config.messageGap}px`;
+  const flexStyle: React.CSSProperties & { '--cat-gap'?: string } = isBento
     ? {
         display: 'flex',
         flexDirection: 'row',
@@ -257,16 +291,18 @@ function ChatOverlayComponent({ config, isPreview = false, externalMessages, onU
     : {
         display: 'flex',
         flexDirection: isBottomToTop ? 'column-reverse' : 'column',
-        gap: isInline ? '2px' : `${config.messageGap}px`,
+        gap,
+        '--cat-gap': cats ? gap : undefined,
         width: '100%',
         height: '100%',
       };
 
   const cardConfig = useCardConfig(config);
-  const cards = displayMessages.map(message => (
+  const cards = mountedMessages.map(message => (
     <ChatMessageItem
       key={message.id}
       message={message}
+      catRight={catSides?.right.get(message.id)}
       lifetimeStartedAt={lifetimeStarts.get(message.id)}
       documentVisible={documentVisible}
       config={cardConfig}
@@ -279,7 +315,7 @@ function ChatOverlayComponent({ config, isPreview = false, externalMessages, onU
     />
   ));
 
-  if (config.layoutTemplate === 'kikuChat') {
+  if (kiku) {
     return (
       <KikuFrame config={config} onUpdateConfig={onUpdateConfig} previewScale={previewScale} kikuEditor={kikuEditor}>
         <div
@@ -336,11 +372,13 @@ function ChatOverlayComponent({ config, isPreview = false, externalMessages, onU
       <div
         style={{
           ...getFrameStyle(config),
+          containerType: cats ? 'size' : undefined,
           position: 'relative',
           display: 'flex',
           flexDirection: isBottomToTop ? 'column-reverse' : 'column',
         }}
       >
+        {cats && catPalette}
         {chatFrameDecorationUrl && (
           <img
             src={chatFrameDecorationUrl}
@@ -356,6 +394,9 @@ function ChatOverlayComponent({ config, isPreview = false, externalMessages, onU
         )}
         <div
           ref={containerRef}
+          className={cats ? 'cat-list' : undefined}
+          data-cat-anchor={cats && !isBento ? config.chatAnchor : undefined}
+          data-chat-direction={cats ? config.direction : undefined}
           style={{
             ...flexStyle,
             position: 'relative',
@@ -366,37 +407,6 @@ function ChatOverlayComponent({ config, isPreview = false, externalMessages, onU
           {cards}
         </div>
 
-        {isPreview && displayMessages.length === 0 && (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              height: '100%',
-              flexDirection: 'column',
-              gap: 8,
-              opacity: 0.4,
-              color: '#888',
-              fontSize: 13,
-              textAlign: 'center',
-              pointerEvents: 'none',
-            }}
-          >
-            {config.channel ? (
-              <>
-                <span style={{ fontSize: 28 }}>💬</span>
-                <span>Ожидание сообщений в чате<br />
-                  <strong>{config.channel}</strong>
-                </span>
-              </>
-            ) : (
-              <>
-                <span style={{ fontSize: 28 }}>📺</span>
-                <span>Введите имя Twitch-канала<br />чтобы увидеть превью</span>
-              </>
-            )}
-          </div>
-        )}
       </div>
     </div>
   );

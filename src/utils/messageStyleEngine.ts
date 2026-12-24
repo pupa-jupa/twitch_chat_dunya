@@ -12,6 +12,8 @@ interface ResolveStyleOptions {
 }
 
 export interface ResolvedMessageStyle {
+  roleColor?: string;
+  roleNameBackground?: string;
   bubbleStyle: CSSProperties;
   usernameStyle: CSSProperties;
   bodyStyle: CSSProperties;
@@ -90,6 +92,14 @@ export function applyMessageStylePreset(config: OverlayConfig, preset: MessageSt
   };
 }
 
+function catRoleColor(config: OverlayConfig, message: ChatMessage) {
+  if (config.roleStyleIntensity === 'off') return;
+  if (message.isBroadcaster && config.enableBroadcasterStyle) return config.broadcasterHighlightColor;
+  if (!message.isBroadcaster && message.isMod && (config.enableModStyles || config.highlightMods)) return config.modHighlightColor;
+  if (message.isVip && config.highlightVips) return config.vipHighlightColor;
+  if (message.isSubscriber && config.highlightSubs) return config.subHighlightColor;
+}
+
 export function resolveMessageStyle(
   config: OverlayConfig,
   message: ChatMessage,
@@ -99,8 +109,12 @@ export function resolveMessageStyle(
   const isSpecialCard = options.isSpecialCard ?? false;
   const usernameColor = correctColor(options.usernameColorOverride ?? resolveUsernameColor(config, message), config.usernameColorCorrection);
   const textShadow = resolveTextShadow(config);
-  const effectiveBg = resolveEffectiveBackground(config, message, isSpecialCard);
-  const background = resolveBubbleBackground(config, effectiveBg);
+  const cat = config.layoutTemplate === 'catBubble';
+  const roleColor = cat ? catRoleColor(config, message) : undefined;
+  const intensity = config.roleStyleIntensity === 'low' ? 0.6 : config.roleStyleIntensity === 'high' ? 1.5 : 1;
+  const background = roleColor && config.bubbleBackgroundMode !== 'none'
+    ? hexToRgba(roleColor, config.messageBgOpacity / 100 * intensity)
+    : resolveBubbleBackground(config, resolveEffectiveBackground(config, message, isSpecialCard || cat));
   const useNameGradient = options.forceUsernameGradient ?? config.nicknameGradient;
   const densityScale = config.density === 'compact' ? 0.76 : config.density === 'relaxed' ? 1.18 : 1;
   const hasVisibleBubble = config.bubbleBackgroundMode !== 'none';
@@ -185,6 +199,8 @@ export function resolveMessageStyle(
   };
 
   return {
+    roleColor,
+    roleNameBackground: roleColor && hexToRgba(roleColor, config.usernamePillOpacity / 100 * intensity),
     bubbleStyle,
     usernameStyle,
     bodyStyle,

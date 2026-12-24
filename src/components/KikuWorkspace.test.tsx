@@ -1,5 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { initialConfig } from '../utils/configuratorModel';
+import { KikuSettingsPanel } from './KikuSettingsPanel';
 import { ConfiguratorV2 } from './ConfiguratorV2';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -10,29 +12,36 @@ function renderWorkspace() {
 }
 
 describe('Kiku workspace', () => {
-  it('provides channel, composition, typography, behavior, effects and export on one page', () => {
+  it('opens the Kiku scene in the same editor without legacy themes or recipes', () => {
     const html = renderWorkspace();
-    for (const control of [
-      'Twitch канал', 'Режим сцены', 'Размер текста', 'Размер имени', 'Ширина плашки имени',
-      'Показывать эмоуты', 'Показывать время', 'Скрывать ботов', 'Скрывать команды (!)',
-      'Появление', 'Исчезновение', 'Уменьшить движение', 'Сила свечения',
-      'Блик на карточках', 'Редактировать композицию', 'Export JSON', 'Import JSON',
-      'Порядок слоёв', 'На передний план', 'Слои сцены', 'Подписи событий',
-      'Размер подписи события', 'Подложка события', 'Свечение подписи', 'Размер счётчика повторов',
-    ]) {
-      expect(html.includes(control), `Kiku workspace is missing ${control}`).toBe(true);
+    for (const label of ['Котики', 'Kiku', 'Twitch канал', 'Сцена', 'Текст', 'Цвета', 'Чат', 'Эффекты', 'Слои',
+      'С рамкой', 'Комната', 'Только облачка', 'Редактировать композицию']) {
+      expect(html.includes(label), label).toBe(true);
     }
-    expect(html.includes('Настройки Kiku')).toBe(true);
-    expect(html.includes('>Поведение</button>')).toBe(false);
-    expect(html.includes('Точная настройка и диагностика')).toBe(false);
+    for (const label of ['Другие темы', 'Kawaii', 'Clean OBS', 'Готовые сочетания', 'Размер имени', 'Скрывать ботов']) {
+      expect(html.includes(label), label).toBe(false);
+    }
+    expect(html.includes('data-kiku-stage="transparent"')).toBe(true);
   });
 
-  it('never offers generic readability controls or conflicting emote sizes in Kiku', () => {
-    const html = renderWorkspace();
-    expect(html.includes('Readability mode')).toBe(false);
-    expect(html.includes('Contrast guard')).toBe(false);
-    expect(html.includes('Preview width')).toBe(false);
-    const emoteRange = /<input[^>]*type="range"[^>]*min="14"[^>]*max="24"[^>]*>/gu;
-    expect([...html.matchAll(emoteRange)]).toHaveLength(1);
+  it('keeps controls on the right page and offers a single emote size', () => {
+    const pages = {
+      palette: ['Цвет текста', 'Цвет имени', 'Цвет времени', 'Цвет упоминания'],
+      text: ['Размер текста', 'Размер имени', 'Ширина плашки имени', 'Показывать эмоуты'],
+      chat: ['Показывать время', 'Скрывать ботов', 'Скрывать команды (!)', 'Подписи событий',
+        'Размер подписи события', 'Подложка события', 'Свечение подписи', 'Размер счётчика повторов'],
+      effects: ['Появление', 'Исчезновение', 'Уменьшить движение', 'Сила свечения', 'Блик на карточках'],
+      layout: ['На передний план', 'Слои сцены'],
+    };
+    const html = (Object.keys(pages) as (keyof typeof pages)[]).map(page => {
+      const content = renderToStaticMarkup(<KikuSettingsPanel page={page} config={initialConfig('kiku')}
+        onUpdate={() => undefined} onSceneModeChange={() => undefined} />);
+      for (const label of pages[page]) expect(content.includes(label), page + ' / ' + label).toBe(true);
+      return content;
+    }).join('');
+    for (const legacy of ['Readability mode', 'Contrast guard', 'Preview width', 'Twitch канал']) {
+      expect(html.includes(legacy), legacy).toBe(false);
+    }
+    expect([...html.matchAll(/<input[^>]*type="range"[^>]*min="14"[^>]*max="24"[^>]*>/gu)]).toHaveLength(1);
   });
 });

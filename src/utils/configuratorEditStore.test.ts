@@ -1,12 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_CONFIG } from '../types/chat';
 import { createConfiguratorEditStore } from './configuratorEditStore';
-import { configuratorConfigReducer, type ConfiguratorConfigAction } from './configuratorModel';
+import { configuratorConfigReducer, createEditorState, type ConfiguratorConfigAction } from './configuratorModel';
 
 function fixture() {
   const callbacks: FrameRequestCallback[] = [];
   const cancel = vi.fn();
-  const initial = { config: DEFAULT_CONFIG, savedBeforeKiku: null };
+  const initial = createEditorState();
   const edits = createConfiguratorEditStore(initial, fn => callbacks.push(fn) - 1, cancel);
   return { edits, callbacks, cancel, initial };
 }
@@ -53,13 +52,32 @@ describe('ordered edit ownership', () => {
     offC();
   });
 
-  it('matches the original pure reducer for every prefix of four edit/external/frame operations', () => {
+  it('commits pending edits to their original design even if the frame arrives after a switch and reset', () => {
+    const { edits, callbacks, initial } = fixture();
+    const notify = vi.fn();
+    edits.subscribe(notify);
+    edits.range(() => edits.dispatch(radius(17)));
+    edits.dispatch({ type: 'select', design: 'kiku' });
+    const cats = { ...initial.config, messageBorderRadius: 17 };
+    expect(edits.getSnapshot()).toEqual({ config: initial.other, other: cats });
+    edits.range(() => edits.dispatch({ type: 'update', update: c => ({ ...c, fontSize: 18, channel: 'twitch' }) }));
+    callbacks[0](16);
+    expect(edits.getSnapshot().config).toBe(initial.other);
+    edits.dispatch({ type: 'reset' });
+    callbacks[1](32);
+    expect(edits.getSnapshot()).toEqual({
+      config: { ...initial.other, channel: 'twitch' }, other: { ...cats, channel: 'twitch' },
+    });
+    expect(notify).toHaveBeenCalledTimes(2);
+  });
+
+  it('matches the pure reducer for every prefix of four edit/external/frame operations', () => {
     const actions = [
       { paced: true, action: radius(1) }, { paced: true, action: radius(2) },
       { paced: true, action: { type: 'update', update: c => ({ ...c, maxMessages: 23 }) } },
       { paced: false, action: { type: 'import', input: { messageBorderRadius: 1 } } },
-      { paced: false, action: { type: 'theme', theme: 'kiku' } },
-      { paced: false, action: { type: 'theme', theme: 'dark' } },
+      { paced: false, action: { type: 'select', design: 'kiku' } },
+      { paced: false, action: { type: 'select', design: 'cats' } },
       { paced: false, action: null },
     ] satisfies { paced: boolean; action: ConfiguratorConfigAction | null }[];
     let steps = 0;
@@ -77,7 +95,10 @@ describe('ordered edit ownership', () => {
         if (edits.current().config.messageBorderRadius !== oracle.config.messageBorderRadius ||
             edits.current().config.maxMessages !== oracle.config.maxMessages ||
             edits.current().config.theme !== oracle.config.theme ||
-            edits.current().savedBeforeKiku?.messageBorderRadius !== oracle.savedBeforeKiku?.messageBorderRadius ||
+            edits.current().other.messageBorderRadius !== oracle.other.messageBorderRadius ||
+            edits.current().other.maxMessages !== oracle.other.maxMessages ||
+            edits.getSnapshot().other.messageBorderRadius !== view.other.messageBorderRadius ||
+            edits.getSnapshot().other.maxMessages !== view.other.maxMessages ||
             edits.getSnapshot().config.messageBorderRadius !== view.config.messageBorderRadius ||
             edits.getSnapshot().config.maxMessages !== view.config.maxMessages ||
             edits.getSnapshot().config.theme !== view.config.theme)

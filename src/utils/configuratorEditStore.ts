@@ -1,8 +1,8 @@
-import { configuratorConfigReducer, type ConfiguratorConfigAction, type ConfiguratorThemeTransition } from './configuratorModel';
+import { configuratorConfigReducer, type ConfiguratorConfigAction, type EditorState } from './configuratorModel';
 
 /** The reducer runs in input order. A frame publishes a snapshot, never a delayed write. */
 export function createConfiguratorEditStore(
-  initial: ConfiguratorThemeTransition,
+  initial: EditorState,
   request: (fn: FrameRequestCallback) => number = fn => requestAnimationFrame(fn),
   cancel: (id: number) => void = id => cancelAnimationFrame(id),
 ) {

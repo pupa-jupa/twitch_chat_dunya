@@ -27,12 +27,30 @@ afterEach(async () => {
 });
 
 function button(text: string) {
-  const found = [...container.querySelectorAll<HTMLButtonElement>('button')].find(element => element.textContent?.trim() === text);
+  const found = [...container.querySelectorAll<HTMLButtonElement>('button')].find(element => element.textContent?.trim() === text || element.getAttribute('aria-label') === text);
   if (!found) throw new Error(`Missing button ${text}`);
   return found;
 }
 
 describe('Kiku workspace interactions', () => {
+  it('opens each page in place and retains the layer selected for editing', async () => {
+    await act(async () => root.render(<ConfiguratorV2 onLaunchOverlay={() => {}} />));
+    const channel = container.querySelector('[aria-label="Twitch канал"]');
+    const stage = container.querySelector('[data-kiku-stage]');
+    expect(stage).toBeTruthy();
+    expect(channel).toBeTruthy();
+    for (const [page, label] of [['Текст', 'Размер имени'], ['Цвета', 'Цвет времени'], ['Чат', 'Скрывать ботов'], ['Эффекты', 'Блик на карточках'], ['Слои', 'Слои сцены']]) {
+      await act(async () => button(page).click());
+      expect(container.textContent).toContain(label);
+      expect(container.querySelector('[data-kiku-stage]')).toBe(stage);
+      expect(container.querySelector('[aria-label="Twitch канал"]')).toBe(channel);
+    }
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Выбрать слой: Лапка"]')!.click());
+    await act(async () => button('Сцена').click());
+    expect(container.querySelector('[data-kiku-edit-target="paw"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(container.querySelector('[aria-label="Лапка: X"]')).toBeTruthy();
+  });
+
   it('restores auto-hidden cards for editing without changing the exported hide timer', async () => {
     await act(async () => root.render(<ConfiguratorV2 onLaunchOverlay={() => {}} />));
     await act(async () => button('Пауза').click());
@@ -50,7 +68,7 @@ describe('Kiku workspace interactions', () => {
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Редактировать композицию"]')!.click());
     await act(async () => button('Рамка и чат').click());
     expect(container.querySelector('[data-kiku-edit-target="frame"]')!.getAttribute('aria-pressed')).toBe('true');
-    await act(async () => button('Комната 1920×1080').click());
+    await act(async () => button('Комната').click());
     expect(container.querySelector('[data-kiku-edit-target="frame"]')).toBeNull();
     expect(container.querySelector('[data-kiku-edit-target="chat"]')!.getAttribute('aria-pressed')).toBe('true');
   });

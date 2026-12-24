@@ -4,6 +4,17 @@ import { CONFIG_ENUMS } from '../types/configEnums';
 import { normalizeCssColor, normalizeOverlayConfig } from './normalizeOverlayConfig';
 
 describe('imported and stored overlay config', () => {
+  it('migrates only the unused legacy cat moderator default and keeps explicit colors intact', () => {
+    const legacy = { layoutTemplate: 'catBubble', enableModStyles: true, highlightMods: false, modHighlightColor: '#001f0d' };
+    const migrated = normalizeOverlayConfig(legacy);
+    expect(migrated.modHighlightColor).toBe('#ff682e');
+    expect(normalizeOverlayConfig(migrated)).toEqual(migrated);
+    expect(normalizeOverlayConfig({ ...legacy, highlightMods: true }).modHighlightColor).toBe('#001f0d');
+    expect(normalizeOverlayConfig({ ...legacy, modHighlightColor: '#123abc' }).modHighlightColor).toBe('#123abc');
+    expect(normalizeOverlayConfig({ ...legacy, broadcasterHighlightColor: '#ff682e' }).modHighlightColor).toBe('#001f0d');
+    expect(normalizeOverlayConfig({ modHighlightColor: '#001f0d' }, migrated).modHighlightColor).toBe('#001f0d');
+  });
+
   it('makes malformed text stable across URL encoding and rejects broken asset paths', () => {
     const config = normalizeOverlayConfig({ fontFamily: 'A\uD800B', linkReplacement: '🙂\uDC00', bubbleSkinCustomUrl: 'x\uDFFF.png' });
     expect(config).toMatchObject({ fontFamily: 'A�B', linkReplacement: '🙂�', bubbleSkinCustomUrl: '' });

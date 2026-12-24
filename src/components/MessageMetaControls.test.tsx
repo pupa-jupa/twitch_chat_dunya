@@ -49,7 +49,7 @@ describe('metadata controls', () => {
     await act(async () => { root.render(<><TimestampControls config={config} onUpdate={() => undefined} /><RepeatBadgeControls config={config} onUpdate={() => undefined} /></>); });
     expect(field('Размер времени').value).toBe('14');
     expect(field('Цвет времени').value).toBe('#123456');
-    expect(field('Прозрачность времени').value).toBe('95');
+    expect(field('Непрозрачность времени').value).toBe('95');
     expect(field('Размер счётчика повторов').value).toBe('13');
     expect(field('Подложка счётчика').value).toBe('#654321');
   });

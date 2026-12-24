@@ -11,14 +11,17 @@
 | `src/assets/chat-skins/asset-contact-sheet.png` | Обзор декораций | Не импортируется |
 | `src/assets/chat-skins/generated/*` | Шесть наборов с sheets и экспортированными slots | По три WebP из каждого pack |
 | `src/assets/chat-skins/generated/manifest.json` | Имена файлов и размеры экспортов | Документирует assets; не управляет imports |
-| `src/assets/kiku/kiku-room.webp` | Готовый фон комнаты | `KikuStage.tsx` |
-| `src/assets/kiku/kiku-overlay-vectors.svg` | Рамка и украшения | `KikuFrame.tsx` |
+| `src/assets/dusk.svg` | Векторный фон «Закат», нарисованный для студии | Только предпросмотр через `studio.css` |
+| `src/assets/kiku/kiku-room.webp` | Готовый фон комнаты | `KikuStage.tsx` и миниатюра в `StudioArt.tsx` |
+| `src/assets/kiku/kiku-overlay-vectors.svg` | Рамка и украшения | `KikuFrame.tsx` и миниатюра в `StudioArt.tsx` |
 | `src/assets/kiku/kiku-message-vectors.svg` | Source для производных SVG | Генератор и asset tests |
 | `src/assets/kiku/kiku-message-base.svg` | Основная графика карточек | `KikuMessage.tsx` |
 | `src/assets/kiku/kiku-message-paws.svg` | Графика лапок | `KikuMessage.tsx` |
 | `src/assets/kiku/kiku-message-flowers.svg` | Нижние правые цветочки с листьями и стеблем | `KikuMessage.tsx` |
 
 Обычные bubble presets `cozyMug`, `neutralLinen`, `vibeWave`, `botanicalLeaf` рисуются CSS. `BunnyEars.tsx` рисует декорацию inline SVG без отдельного raster asset.
+
+В шаблоне «Котики» [cat.svg](../src/assets/cat.svg) содержит три области по 120 × 104. В них расположены голова, мордочка и глаза. [CatHead.tsx](../src/components/CatHead.tsx) один раз готовит семь вариантов окраса из фиксированной палитры. Логин зрителя определяет индекс окраса. [catMessage.css](../src/components/catMessage.css) совмещает области через позицию фона и отдельно анимирует каждую. При изменении размеров SVG проверьте `aspect-ratio`, `background-size`, положение глаз и моргание. Графика котиков и шрифт Comfortaa входят в HTML.
 
 Встроенные наборы импортируются статически. Выбор одного pack или Kiku `bubbles` скрывает ненужную графику при рендере, но не исключает её bytes из единого HTML. Добавление pack увеличивает сборку.
 

@@ -7,14 +7,8 @@ const assetDragSource = readFileSync(new URL('../hooks/useAssetDrag.ts', import.
 const configuratorSource = readFileSync(new URL('../components/ConfiguratorV2.tsx', import.meta.url), 'utf8');
 
 describe('owned resource cleanup', () => {
-  it('tracks both message visibility timers and disposes drag sessions', () => {
-    expect(chatMessageSource).toContain('hideTimerRef');
-    expect(chatMessageSource).toContain('visibilityTimerRef');
-    expect(chatMessageSource).toContain('clearVisibilityTimers');
-    expect(chatMessageSource).toContain('useAssetDrag(');
-  });
-
   it('shares capture, cancellation and teardown between frame and card decorations', () => {
+    expect(chatMessageSource).toContain('useAssetDrag(');
     expect(chatOverlaySource).toContain('useAssetDrag(');
     expect(assetDragSource).toContain('startPointerDragSession');
     expect(assetDragSource).toContain('onLostPointerCapture');

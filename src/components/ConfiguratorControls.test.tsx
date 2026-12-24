@@ -107,6 +107,7 @@ describe('configurator controls in React DOM', () => {
     await act(async () => { text.focus(); text.blur(); });
     expect(container.querySelector('output')!.textContent).toBe('rgba(12,34,56,0.4)');
     const picker = container.querySelector<HTMLInputElement>('input[type="color"]')!;
+    expect(picker.value).toBe('#0c2238');
     await act(async () => { inputValue(picker, '#123456'); picker.dispatchEvent(new Event('pointerup', { bubbles: true })); });
     expect(container.querySelector('output')!.textContent).toBe('#123456');
   });

@@ -375,7 +375,7 @@ export function buildConfigDiagnostics(config: OverlayConfig): ConfigDiagnostic[
     diagnostics.push({
       type: 'readability',
       severity: 'warning',
-      message: `Font size ${config.fontSize}px is below the readable minimum ${config.minReadableFontSize}px.`,
+      message: `Размер шрифта ${config.fontSize} px меньше выбранного минимума ${config.minReadableFontSize} px.`,
     });
   }
 
@@ -388,7 +388,7 @@ export function buildConfigDiagnostics(config: OverlayConfig): ConfigDiagnostic[
     diagnostics.push({
       type: 'contrast',
       severity: 'danger',
-      message: 'Transparent messages need shadow or text outline for noisy OBS scenes.',
+      message: 'Добавьте тень или обводку, чтобы текст без фона было легче читать на пёстрой сцене.',
     });
   }
 
@@ -396,15 +396,15 @@ export function buildConfigDiagnostics(config: OverlayConfig): ConfigDiagnostic[
     diagnostics.push({
       type: 'performance',
       severity: 'info',
-      message: 'Blur, animated gradients, and particles can cost more in OBS Browser Source.',
+      message: 'Размытие, движение градиента и частицы могут увеличить нагрузку в OBS.',
     });
   }
 
-  if (config.previewCanvasWidth > 700 && config.layoutStyle !== 'inline') {
+  if (config.theme !== 'kiku' && config.previewCanvasWidth > 700 && config.layoutStyle !== 'inline') {
     diagnostics.push({
       type: 'layout',
       severity: 'info',
-      message: 'Wide preview sizes usually work best with compact inline layout.',
+      message: 'На широком холсте проверьте длину строк. В разделе «Чат» можно ограничить ширину сообщения.',
     });
   }
 
@@ -417,7 +417,7 @@ export function buildConfigDiagnostics(config: OverlayConfig): ConfigDiagnostic[
     diagnostics.push({
       type: 'url',
       severity: 'warning',
-      message: 'Large uploaded assets are embedded in the OBS URL. Prefer small WebP files or hosted URLs for production scenes.',
+      message: 'Встроенные картинки удлиняют ссылку OBS. Уменьшите их размер или укажите ссылки на изображения.',
     });
   }
 

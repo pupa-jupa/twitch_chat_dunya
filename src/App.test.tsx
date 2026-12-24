@@ -70,13 +70,13 @@ async function unmount() {
 }
 
 async function click(text: string) {
-  const button = [...container.querySelectorAll('button')].find(node => node.textContent?.trim() === text);
+  const button = [...container.querySelectorAll('button')].find(node => (node.getAttribute('aria-label') ?? node.textContent?.trim()) === text);
   if (!button) throw new Error(`Missing button ${text}`);
   await act(async () => button.click());
 }
 
 async function editChannel(text: string) {
-  const input = container.querySelector<HTMLInputElement>('[placeholder="например: xqc"]');
+  const input = container.querySelector<HTMLInputElement>('[aria-label="Twitch канал"]');
   if (!input) throw new Error('Missing channel input');
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
@@ -149,9 +149,9 @@ describe('App browser entry points', () => {
     expect(googleFonts()).toHaveLength(1);
   });
 
-  it('requests Inter for the editor even if its preview uses a system font', async () => {
+  it('uses system fonts for the editor without an unrelated remote font request', async () => {
     await mount('/editor?fontFamily=Georgia');
-    expect(googleFonts().map(link => new URL(link.href).searchParams.get('family'))).toEqual(['Inter:wght@300;400;500;600;700;800']);
+    expect(googleFonts()).toEqual([]);
   });
 
   it('keeps quoted family stacks and retries a failed stylesheet on reconnecting to the network', async () => {
@@ -177,8 +177,8 @@ describe('App browser entry points', () => {
 
   it.each(['/editor', '/editor?mode=unknown', '/editor?mode=Overlay'])('opens the usable editor for %s without a live chat connection', async url => {
     await mount(url);
-    expect(container.querySelector('h1')?.textContent).toBe('TwitchChatOverlay');
-    expect(container.querySelector('[placeholder="например: xqc"]')).not.toBeNull();
+    expect(container.querySelector('h1')?.textContent).toBe('Студия чата');
+    expect(container.querySelector('[aria-label="Twitch канал"]')).not.toBeNull();
     const obsUrl = container.querySelector<HTMLInputElement>('[aria-label="URL для OBS Browser Source"]');
     expect(obsUrl).not.toBeNull();
     expect(obsUrl!.readOnly).toBe(true);
@@ -220,9 +220,61 @@ describe('App browser entry points', () => {
     expect(BrowserSocket.instances).toHaveLength(0);
   });
 
+  it('imports an editor link once, keeping unrelated search fields and the hash on refresh', async () => {
+    await mount('/editor?tracking=123&theme=kiku&kikuSceneMode=room&channel=violet#keep', true);
+    await act(async () => vi.advanceTimersByTime(301));
+    expect(window.location.search).toBe('?tracking=123');
+    expect(window.location.hash).toBe('#keep');
+    await click('Котики');
+    await editChannel('new_channel');
+    await act(async () => window.dispatchEvent(new Event('pagehide')));
+    await unmount();
+    root = createRoot(container);
+    await mount(window.location.href);
+    const input = container.querySelector<HTMLInputElement>('[aria-label="URL для OBS Browser Source"]')!;
+    expect(new URL(input.value).searchParams.get('layoutTemplate')).toBe('catBubble');
+    expect(new URL(input.value).searchParams.get('channel')).toBe('new_channel');
+    await click('Kiku');
+    expect(new URL(input.value).searchParams.get('kikuSceneMode')).toBe('room');
+  });
+
+  it('retains the original URL as a recovery path when startup save fails', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
+    await mount('/editor?channel=violet&catSize=90');
+    await act(async () => vi.advanceTimersByTime(301));
+    expect(window.location.search).toBe('?channel=violet&catSize=90');
+  });
+
+  it.each(['theme=kiku&layoutTemplate=catBubble', 'theme=custom&layoutTemplate=kikuChat', 'layoutTemplate=typo'])(
+    'preserves both profiles on opening an inconsistent editor link (%s)', async selectors => {
+      const key = 'twitch-chat-overlay.config.v4';
+      localStorage.setItem(key, JSON.stringify({
+        config: { theme: 'kiku', hideAfter: 41, channel: 'stay' }, other: { layoutTemplate: 'catBubble', catSize: 113 },
+      }));
+      await mount('/editor?' + selectors + '&channel=wrong&hideAfter=2&tracking=ok#keep');
+      await act(async () => vi.advanceTimersByTime(301));
+      expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({
+        config: { theme: 'kiku', hideAfter: 41, channel: 'stay' }, other: { layoutTemplate: 'catBubble', catSize: 113 },
+      });
+      expect(container.textContent).toContain('Настройки из ссылки не применены');
+      await click('Убрать параметры');
+      expect(window.location.search).toBe('?tracking=ok');
+      expect(window.location.hash).toBe('#keep');
+    },
+  );
+
+  it('extracts the Twitch channel from a retired editor link without installing the old look', async () => {
+    await mount('/editor?channel=legacy&theme=dark&fontSize=52');
+    const input = container.querySelector<HTMLInputElement>('[aria-label="URL для OBS Browser Source"]')!;
+    const params = new URL(input.value).searchParams;
+    expect(params.get('layoutTemplate')).toBe('catBubble');
+    expect(params.get('fontSize')).toBe('17');
+    expect(params.get('channel')).toBe('legacy');
+  });
+
   it('opens a new overlay tab with the latest editor config and current base URL', async () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
-    await mount('/editor?channel=original&fontSize=22&theme=dark&tracking=discard#preview');
+    await mount('/editor?channel=original&fontSize=22&layoutTemplate=catBubble&tracking=discard#preview');
     await click('Открыть оверлей');
     expect(open).toHaveBeenCalledTimes(1);
     expect(new URL(String(open.mock.calls[0][0])).searchParams.get('channel')).toBe('original');
@@ -240,7 +292,8 @@ describe('App browser entry points', () => {
     expect(url.searchParams.get('mode')).toBe('overlay');
     expect(url.searchParams.get('channel')).toBe('latest_channel');
     expect(url.searchParams.get('fontSize')).toBe('22');
-    expect(url.searchParams.get('theme')).toBe('dark');
+    expect(url.searchParams.get('theme')).toBe('custom');
+    expect(url.searchParams.get('layoutTemplate')).toBe('catBubble');
     expect(url.searchParams.has('old')).toBe(false);
     expect(url.searchParams.has('tracking')).toBe(false);
     expect(container.querySelector('h1')).not.toBeNull();
