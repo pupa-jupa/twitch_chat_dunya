@@ -1,0 +1,188 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="pearl-pet bunny" style="--aurora1:#ffe39b;--aurora2:#baaeff;--fur:#ffc6eb" viewBox="0 0 120 104" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <radialGradient id="fur" cx=".5" cy=".46" r=".59">
+      <stop offset="0" stop-color="#b55f9a" stop-opacity="0.67"/>
+      <stop offset="0.31" stop-color="#b55f9a" stop-opacity="0.53"/>
+      <stop offset="0.61" stop-color="#ffc6eb" stop-opacity="0.59"/>
+      <stop offset="0.83" stop-color="#ffc6eb" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#fff6f3" stop-opacity="0.66"/>
+    </radialGradient>
+    <radialGradient id="cheek" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="white" stop-opacity="1"/>
+      <stop offset="0.46" stop-color="white" stop-opacity="0.86"/>
+      <stop offset="1" stop-color="#ffc6eb" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ear" x2="0.8" y2="1">
+      <stop offset="0" stop-color="white" stop-opacity="0.55"/>
+      <stop offset="0.27" stop-color="#ffc6eb" stop-opacity="0.77"/>
+      <stop offset="1" stop-color="#b55f9a" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="rim" x1=".3" x2=".6" y2="1">
+      <stop offset="0" stop-color="white" stop-opacity="0.72"/>
+      <stop offset="0.34" stop-color="#ffc6eb" stop-opacity="0.36"/>
+      <stop offset="0.7" stop-color="white" stop-opacity="0.91"/>
+      <stop offset="1" stop-color="#ffc6eb" stop-opacity="0.55"/>
+    </linearGradient>
+    <linearGradient id="halo" x1="0" x2="1" y1=".1" y2=".75" class="prism">
+      <stop offset="0" stop-color="#ffe39b" stop-opacity="0.8"/>
+      <stop offset="0.27" stop-color="white" stop-opacity="0.03"/>
+      <stop offset="0.52" stop-color="#baaeff" stop-opacity="0.83"/>
+      <stop offset="0.7" stop-color="#ffc6eb" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#ffe39b" stop-opacity="0.77"/>
+    </linearGradient>
+    <linearGradient id="sugar" x2="0.8" y2="1">
+      <stop offset="0" stop-color="white" stop-opacity="0.02"/>
+      <stop offset="0.3" stop-color="white" stop-opacity="0.57"/>
+      <stop offset="0.54" stop-color="white" stop-opacity="0.08"/>
+      <stop offset="0.75" stop-color="#ffe39b" stop-opacity="0.48"/>
+      <stop offset="1" stop-color="white" stop-opacity="0.1"/>
+    </linearGradient>
+    <linearGradient id="flash" x2="1" y2=".24">
+      <stop offset="0" stop-color="#ffe39b" stop-opacity="0"/>
+      <stop offset="0.28" stop-color="#ffe39b" stop-opacity="0.12"/>
+      <stop offset="0.45" stop-color="white" stop-opacity="0.58"/>
+      <stop offset="0.62" stop-color="#baaeff" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#baaeff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="iris" x1="0" x2="1" y2=".35">
+      <stop offset="0" stop-color="#c05ab5" stop-opacity="1"/>
+      <stop offset="0.3" stop-color="#ffe39b" stop-opacity="1"/>
+      <stop offset="0.56" stop-color="#c05ab5" stop-opacity="1"/>
+      <stop offset="1" stop-color="#baaeff" stop-opacity="1"/>
+    </linearGradient>
+    <linearGradient id="pupil" x2=".1" y2="1">
+      <stop offset="0" stop-color="#1c142b" stop-opacity="1"/>
+      <stop offset="0.74" stop-color="#542148" stop-opacity="1"/>
+      <stop offset="1" stop-color="#c05ab5" stop-opacity="1"/>
+    </linearGradient>
+    <radialGradient id="pink" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#ff7398" stop-opacity="0.8"/>
+      <stop offset="0.58" stop-color="#ff88a0" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#ffadbf" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="frost" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="white" stop-opacity="0.8"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="mask">
+      <path d="M16 62C18 40 36 29 60 29C84 29 103 42 104 62C113 87 90 98 60 98C29 98 8 88 16 62Z"/>
+    </clipPath>
+    <clipPath id="hole">
+      <path d="M45 52C39 49 27 54 27 65Q27 78 39 78Q52 78 51 64Q51 55 45 52Z"/>
+    </clipPath>
+  </defs>
+  <g class="earUp">
+    <path d="M31 48C31 33 23 7 37 4C51 1 57 23 54 42Z" fill="url(#fur)" stroke="url(#rim)" stroke-width="2.3"/>
+    <g class="haze">
+      <path d="M31 48C31 33 23 7 37 4C51 1 57 23 54 42Z" fill="url(#halo)"/>
+    </g>
+    <path d="M39 36Q29 7 39 9Q47 11 48 34Z" fill="url(#ear)"/>
+    <path d="M36 11Q39 6 43 12" fill="none" stroke="white" stroke-width="2.3" opacity="0.8"/>
+  </g>
+  <g class="earOver">
+    <path d="M63 40C64 11 79 1 96 9C102 12 113 24 108 31Q102 39 92 27Q84 16 82 44Z" fill="url(#fur)" stroke="url(#rim)" stroke-width="2.3"/>
+    <g class="haze">
+      <path d="M63 40C64 11 79 1 96 9C102 12 113 24 108 31Q102 39 92 27Q84 16 82 44Z" fill="url(#halo)"/>
+    </g>
+    <path d="M72 33Q74 12 88 14Q99 15 103 26Q95 19 89 19Q80 13 78 34Z" fill="url(#ear)"/>
+    <path d="M84 12Q96 10 101 21" fill="none" stroke="white" stroke-width="2.3" opacity="0.8"/>
+  </g>
+  <path d="M16 62C18 40 36 29 60 29C84 29 103 42 104 62C113 87 90 98 60 98C29 98 8 88 16 62Z" fill="url(#fur)" stroke="url(#rim)" stroke-width="2.3"/>
+  <g class="haze">
+    <path d="M16 62C18 40 36 29 60 29C84 29 103 42 104 62C113 87 90 98 60 98C29 98 8 88 16 62Z" fill="url(#halo)"/>
+  </g>
+  <g clip-path="url(#mask)">
+    <path d="M34 41Q41 36 50 36" fill="none" stroke="white" stroke-width="2.7" opacity="0.8"/>
+    <ellipse cx="60" cy="83" rx="27" ry="17" fill="url(#frost)"/>
+    <ellipse cx="35" cy="72" rx="27" ry="23" fill="url(#cheek)"/>
+    <path d="M20 70Q21 80 33 85" fill="none" stroke="white" stroke-width="2.35" opacity="0.72"/>
+    <g class="cheeks">
+      <ellipse cx="29" cy="76" rx="11" ry="5.6" fill="url(#pink)"/>
+      <ellipse cx="29" cy="76" rx="6" ry="2.5" fill="#ff819a" opacity=".19"/>
+    </g>
+    <g transform="translate(120 0) scale(-1 1)">
+      <ellipse cx="35" cy="72" rx="27" ry="23" fill="url(#cheek)"/>
+      <path d="M20 70Q21 80 33 85" fill="none" stroke="white" stroke-width="2.35" opacity="0.72"/>
+      <g class="cheeks">
+        <ellipse cx="29" cy="76" rx="11" ry="5.6" fill="url(#pink)"/>
+        <ellipse cx="29" cy="76" rx="6" ry="2.5" fill="#ff819a" opacity=".19"/>
+      </g>
+    </g>
+    <g class="ribbon">
+      <path d="M-69 0H-20L-58 110H-107Z" fill="url(#flash)"/>
+    </g>
+  </g>
+  <path d="M16 62C18 40 36 29 60 29C84 29 103 42 104 62C113 87 90 98 60 98C29 98 8 88 16 62Z" fill="none" stroke="url(#rim)" stroke-width="1.2"/>
+  <g class="face">
+    <g class="brows">
+      <path d="M33 48Q37 44 43 45" fill="none" stroke="#542148" stroke-width="1.9" opacity="0.72"/>
+      <g transform="translate(120 0) scale(-1 1)">
+        <path d="M33 48Q37 44 43 45" fill="none" stroke="#542148" stroke-width="1.9" opacity="0.72"/>
+      </g>
+    </g>
+    <g class="eye left">
+      <g class="blink">
+        <g class="opened">
+          <path d="M45 52C39 49 27 54 27 65Q27 78 39 78Q52 78 51 64Q51 55 45 52Z" fill="white" stroke="#542148" stroke-width="1.55"/>
+          <g clip-path="url(#hole)">
+            <g class="pupil">
+              <ellipse cx="39" cy="62" rx="12.8" ry="13.1" fill="url(#iris)"/>
+              <ellipse cx="39" cy="58.9" rx="12.5" ry="11.799999999999999" fill="url(#pupil)"/>
+              <g transform="translate(41 61) scale(1.15)">
+                <path d="M0 -5C.65 -1.4 1.1 -.7 4 0C1.1 .7 .65 1.4 0 5C-.65 1.4 -1.1 .7 -4 0C-1.1 -.7 -.65 -1.4 0 -5Z" fill="white"/>
+              </g>
+              <ellipse cx="34" cy="66" rx="1.55" ry="1.55" fill="white" opacity=".73"/>
+              <path d="M34 72.1l-.8 1.7" fill="none" stroke="white" stroke-width="1.45" opacity="0.8"/>
+            </g>
+          </g>
+          <path d="M31 55Q28 54 27 51" fill="none" stroke="#542148" stroke-width="1.5" opacity="1"/>
+        </g>
+      </g>
+      <g class="blink-lid">
+        <path d="M28 67Q40 74 50 66" fill="none" stroke="#542148" stroke-width="2.8" opacity="1"/>
+      </g>
+    </g>
+    <g transform="translate(120 0) scale(-1 1)">
+      <g class="eye right">
+        <g class="blink">
+          <g class="opened">
+            <path d="M45 52C39 49 27 54 27 65Q27 78 39 78Q52 78 51 64Q51 55 45 52Z" fill="white" stroke="#542148" stroke-width="1.55"/>
+            <g clip-path="url(#hole)">
+              <g class="pupil">
+                <ellipse cx="39" cy="62" rx="12.8" ry="13.1" fill="url(#iris)"/>
+                <ellipse cx="39" cy="58.9" rx="12.5" ry="11.799999999999999" fill="url(#pupil)"/>
+                <g transform="translate(41 61) scale(1.15)">
+                  <path d="M0 -5C.65 -1.4 1.1 -.7 4 0C1.1 .7 .65 1.4 0 5C-.65 1.4 -1.1 .7 -4 0C-1.1 -.7 -.65 -1.4 0 -5Z" fill="white"/>
+                </g>
+                <ellipse cx="34" cy="66" rx="1.55" ry="1.55" fill="white" opacity=".73"/>
+                <path d="M34 72.1l-.8 1.7" fill="none" stroke="white" stroke-width="1.45" opacity="0.8"/>
+              </g>
+            </g>
+            <path d="M31 55Q28 54 27 51" fill="none" stroke="#542148" stroke-width="1.5" opacity="1"/>
+          </g>
+        </g>
+        <g class="blink-lid">
+          <path d="M28 67Q40 74 50 66" fill="none" stroke="#542148" stroke-width="2.8" opacity="1"/>
+        </g>
+      </g>
+    </g>
+    <g transform="translate(60 76) scale(0.73)">
+      <path d="M-5 0Q-5 -3 0 -3Q5 -3 5 0Q4 3 0 4Q-4 3 -5 0" fill="#542148"/>
+      <ellipse cx="-0.8" cy="-1" rx="1.9" ry="0.85" fill="white" opacity=".87"/>
+    </g>
+    <g class="ooh">
+      <ellipse cx="60" cy="84" rx="3.8" ry="4.6" fill="#542148"/>
+      <ellipse cx="60" cy="86" rx="2.4" ry="1.8" fill="#ff92ab"/>
+    </g>
+  </g>
+  <g class="spark" transform="translate(20 48) scale(0.66)">
+    <path d="M0 -5C.65 -1.4 1.1 -.7 4 0C1.1 .7 .65 1.4 0 5C-.65 1.4 -1.1 .7 -4 0C-1.1 -.7 -.65 -1.4 0 -5Z" fill="white"/>
+  </g>
+  <ellipse cx="24" cy="42" rx="1.1" ry="1.1" fill="white" class="spark"/>
+  <g transform="translate(120 0) scale(-1 1)">
+    <g class="spark" transform="translate(20 48) scale(0.66)">
+      <path d="M0 -5C.65 -1.4 1.1 -.7 4 0C1.1 .7 .65 1.4 0 5C-.65 1.4 -1.1 .7 -4 0C-1.1 -.7 -.65 -1.4 0 -5Z" fill="white"/>
+    </g>
+    <ellipse cx="24" cy="42" rx="1.1" ry="1.1" fill="white" class="spark"/>
+  </g>
+</svg>

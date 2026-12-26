@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG, type ChatMessage, type OverlayConfig } from '../types/chat';
 import { ChatOverlay, collapseSameUserMessages, collapseSpamMessages } from './ChatOverlay';
+import { makeCatDemo } from './DemoMessages';
 import * as layers from '../utils/kikuLayers';
 
 const baseMessage: ChatMessage = {
@@ -29,6 +30,35 @@ function renderCards(messages: ChatMessage[], patch: Partial<OverlayConfig> = {}
 }
 
 describe('overlay message pipeline', () => {
+  it('shows all four pearl animals in the opening demo, with local artwork only', () => {
+    const cards = renderCards(makeCatDemo(), { layoutTemplate: 'catBubble' });
+    const pets = cards.map(card => card.querySelector('.cat-head svg.pearl-pet')!);
+    expect(pets.map(pet => pet.classList[1]).sort()).toEqual(['bear', 'bunny', 'kitten', 'puppy']);
+    for (const pet of pets) {
+      expect(pet.getAttribute('viewBox')).toBe('0 0 120 104');
+      expect(pet.querySelector('script, image, foreignObject, .bonnet')).toBeNull();
+      expect(pet.querySelectorAll('.eye .pupil')).toHaveLength(2);
+      expect(pet.querySelectorAll('.eye .blink-lid')).toHaveLength(2);
+    }
+  });
+
+  it('keeps the same animal for repeat viewers with independent gradients and eye masks', () => {
+    const cards = renderCards([message('one'), message('two', { username: 'Alice', displayName: 'ALICE' })],
+      { layoutTemplate: 'catBubble' });
+    const pets = cards.map(card => card.querySelector('.pearl-pet')!);
+    expect(pets[0].getAttribute('class')).toBe(pets[1].getAttribute('class'));
+    const seen = new Set<string>();
+    for (const pet of pets) {
+      const ids = [...pet.querySelectorAll('[id]')].map(node => node.id);
+      expect(ids.length).toBeGreaterThan(0);
+      for (const id of ids) {
+        expect(seen.has(id)).toBe(false);
+        seen.add(id);
+      }
+      for (const [, ref] of pet.innerHTML.matchAll(/url\(#([^)]+)\)/gu)) expect(ids).toContain(ref);
+    }
+  });
+
   it.each(['beforeName', 'right', 'aboveName'] as const)('places a requested badge %s inside the cat name cloud', badgePosition => {
     const [card] = renderCards([message('viewer', { badges: [{ type: 'vip', version: '1' }] })], {
       layoutTemplate: 'catBubble', badgePosition, showBadges: true,

@@ -4,7 +4,6 @@ import { passesChatFilters } from '../utils/twitchChatClient';
 import { useTwitchChat } from '../hooks/useTwitchChat';
 import { ChatMessageItem, getMessageAnimationDurationMs, sliceMessageEmotes } from './ChatMessage';
 import { useCatWindow } from '../hooks/useCatWindow';
-import { catPalette } from './CatHead';
 import { formatCustomBubbleBackground, getChatFrameDecorationStyle, getChatFrameDecorationUrl } from '../utils/chatSkinAssets';
 import { getAnchorStyle, getFrameStyle } from '../utils/overlayConfigTools';
 import { KikuFrame } from './KikuFrame';
@@ -378,7 +377,6 @@ function ChatOverlayComponent({ config, isPreview = false, externalMessages, liv
           flexDirection: isBottomToTop ? 'column-reverse' : 'column',
         }}
       >
-        {cats && catPalette}
         {chatFrameDecorationUrl && (
           <img
             src={chatFrameDecorationUrl}

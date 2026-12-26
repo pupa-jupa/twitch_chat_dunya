@@ -642,7 +642,7 @@ function ChatMessageItemComponent({ message, catRight = false, lifetimeStartedAt
             data-tilt={config.enableMessageTilt} data-floating={config.catFloat && !config.reducedMotion && documentVisible}
             data-blink={config.catBlink} data-gaze={config.catGaze}
             data-head-motion={config.catHeadAmplitude > 0} data-bubble-motion={config.catBubbleAmplitude > 0}>
-            <CatHead coat={hashUsername(message.username)} />
+            <CatHead viewerHash={hashUsername(message.username.toLowerCase())} />
             <div className={`max-w-full text-center leading-tight break-all cat-name${config.underlineUsername ? ' message-underline-username' : ''}`} style={{
               background: styleResolution.roleNameBackground ?? hexToRgba(nameColor, config.usernamePillOpacity / 100),
               fontSize: config.usernameFontSize ? unit(config.usernameFontSize) : 'inherit',

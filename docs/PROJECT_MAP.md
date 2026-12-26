@@ -52,7 +52,7 @@ flowchart TD
 | Twitch | `twitchIrc.ts`, `twitchChatClient.ts`, `useTwitchChat.ts` | Разбор команд/тегов, события, соединение, модерацию, retry и адаптер React |
 | Поток сообщений | `ChatOverlay.tsx` | Сворачивание, приоритет, направление, рамку и передачу карточкам |
 | Одна карточка | `ChatMessage.tsx` | Текст/эмоуты, роли, события, время жизни, анимацию и частицы |
-| Шаблон «Котики» | `ChatMessage.tsx`, `CatHead.tsx`, `catMessage.css`, `useCatWindow.ts`, `catChat.ts` | Мордочку, окрас, облачка, чередование, видимую часть истории, перенос и движение |
+| Шаблон «Котики» | `ChatMessage.tsx`, `CatHead.tsx`, `pearlPets.css`, `catMessage.css`, `useCatWindow.ts`, `catChat.ts` | Выбор зверька, эмоции, облачка, чередование, видимую часть истории, перенос и движение |
 | Движение и ресурсы | `messageFlowMotion.ts`, `resourceLifecycle.ts`, `frameCoalescer.ts`, hooks | FLIP, pointer listeners, таймеры и объединение частых обновлений |
 | Демо | `DemoMessages.ts` | Набор примеров, локальный генератор событий и тестовые эмоуты |
 | Сборка и исходники графики | `vite.config.ts`, `scripts/`, `src/assets/` | Один HTML и проверку его самодостаточности, генерацию SVG, справочник конфигурации |
