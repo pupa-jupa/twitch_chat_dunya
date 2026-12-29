@@ -2,6 +2,9 @@ type CatSides = { right: ReadonlyMap<string, boolean>; next: boolean };
 
 export const INITIAL_CAT_WINDOW = 4;
 
+export const PEARL_NAME_COLOR = '#201e36';
+export const PEARL_CLOUD_COLOR = '#edf1ff';
+
 export function nextCatWindow(limit: number, live: number, firstClipped: number) {
   if (firstClipped < 0) return live > limit ? Math.min(live, limit * 2) : limit;
   return firstClipped + 2 < limit ? Math.max(INITIAL_CAT_WINDOW, firstClipped + 1) : limit;

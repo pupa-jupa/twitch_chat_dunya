@@ -16,7 +16,7 @@ function memoryStorage(values: Record<string, string> = {}) {
 }
 
 const cats = {
-  ...initialConfig('cats'), catSize: 118, catFloat: false, visualAssetPack: 'auroraLoft' as const,
+  ...initialConfig('cats'), catTheme: 'newyear' as const, catSize: 118, catFloat: false, visualAssetPack: 'auroraLoft' as const,
   bubbleSkinPreset: 'custom' as const, bubbleSkinCustomUrl: 'saved-bubble.png',
 };
 const kiku = {

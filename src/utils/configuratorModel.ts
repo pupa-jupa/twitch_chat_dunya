@@ -2,6 +2,7 @@ import { DEFAULT_CONFIG, type OverlayConfig } from '../types/chat';
 import * as preset from '../types/presetFields';
 import { isConfigEnumValue, normalizeOverlayConfig } from './normalizeOverlayConfig';
 import { applyThemePreset } from './overlayConfigTools';
+import { PEARL_CLOUD_COLOR, PEARL_NAME_COLOR } from './catChat';
 
 export type Design = 'cats' | 'kiku';
 
@@ -18,9 +19,9 @@ const CATS: OverlayConfig = {
   direction: 'bottom-to-top', chatFrameStyle: 'none', chatFramePadding: 0,
   maxMessages: 4, maxMessageWidth: 100, density: 'normal', messageGap: 30,
   enableSpamCollapse: false, collapseSameUser: false, priorityMode: false,
-  messageStylePreset: 'custom', ...preset.fill('solid', '#edf1ff', 58), ...preset.bubbleSpacing(26, 19),
-  ...preset.gradient('#ffe0f1', '#c7efff', 135), ...preset.ink('#1c1a30', '#201e36'),
-  usernamePill: true, usernamePillBg: '#edf1ff', usernamePillOpacity: 56,
+  messageStylePreset: 'custom', ...preset.fill('solid', PEARL_CLOUD_COLOR, 58), ...preset.bubbleSpacing(26, 19),
+  ...preset.gradient('#ffe0f1', '#c7efff', 135), ...preset.ink('#1c1a30', PEARL_NAME_COLOR),
+  usernamePill: true, usernamePillBg: PEARL_CLOUD_COLOR, usernamePillOpacity: 56,
   ...preset.typefaces('Comfortaa', '700', '700'), fontSize: 17, lineHeight: 1.3, letterSpacing: 0,
   usernameFontSize: 14, usernameColor: 'custom', textAlign: 'center', textShadow: 'none', textGlowIntensity: 0,
   readabilityMode: 'off', minReadableFontSize: 14, enableBroadcasterStyle: true, enableModStyles: true,

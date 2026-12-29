@@ -3,6 +3,7 @@ const DEFINITIONS = {
   direction: [['bottom-to-top', 'Снизу вверх'], ['top-to-bottom', 'Сверху вниз']],
   layoutTemplate: ['classicBubble', 'streamerCard', 'compactLine', 'eventFirst', 'bentoPriority', 'smsBubble', 'kikuChat', 'catBubble'],
   catSide: [['alternate', 'По очереди'], ['left', 'Слева'], ['right', 'Справа']],
+  catTheme: [['pearl', 'Перламутр'], ['newyear', 'Новый год']],
   density: [['compact', 'Compact'], ['normal', 'Normal'], ['relaxed', 'Relaxed']],
   sceneProfile: [['custom', 'Custom'], ['gameplay', 'Gameplay'], ['chatting', 'Chatting'], ['brb', 'BRB'], ['horizontal', 'Ticker']],
   stylePack: ['none', 'softStudio', 'cozyCafe', 'lofiDusk', 'botanicalGlass', 'editorialInk', 'pastelCloud', 'sterileBroadcast'],

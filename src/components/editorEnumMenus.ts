@@ -6,6 +6,7 @@ export const positions = {
 };
 
 export const editorMenus = {
+  catTheme: enumMenu('catTheme'),
   messageShadow: enumMenu('messageShadow'),
   messagePattern: enumMenu('messagePattern', { scanlines: 'Полосы' }),
   usernameColor: enumMenu('usernameColor'),

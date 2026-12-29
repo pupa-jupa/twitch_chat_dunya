@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG, type ChatMessage, type OverlayConfig } from '../types/chat';
 import { ChatOverlay, collapseSameUserMessages, collapseSpamMessages } from './ChatOverlay';
 import { makeCatDemo } from './DemoMessages';
+import { useCatThemeSwitch } from '../hooks/useCatThemeSwitch';
 import * as layers from '../utils/kikuLayers';
 
 const baseMessage: ChatMessage = {
@@ -42,9 +43,27 @@ describe('overlay message pipeline', () => {
     }
   });
 
-  it('keeps the same animal for repeat viewers with independent gradients and eye masks', () => {
+  it('ships all four new year portraits, with matching viewer slots and no remote resources', () => {
+    const samples = makeCatDemo();
+    const classic = renderCards(samples, { layoutTemplate: 'catBubble' });
+    const winter = renderCards(samples, { layoutTemplate: 'catBubble', catTheme: 'newyear' });
+    const pets = winter.map(card => card.querySelector('.cat-head svg.pearl-pet')!);
+    expect(pets.map(pet => pet.classList[1]).sort()).toEqual(['fox', 'penguin', 'polar-bear', 'reindeer']);
+    for (const [i, pet] of pets.entries()) {
+      expect(pet.classList.contains(classic[i].querySelector('.pearl-pet')!.classList[1])).toBe(true);
+      expect(pet.getAttribute('viewBox')).toBe('0 0 120 104');
+      expect(pet.querySelector('script, image, foreignObject, [href]')).toBeNull();
+      expect(pet.querySelectorAll('.eye .blink-lid')).toHaveLength(2);
+      expect(pet.closest('[data-cat-theme]')?.getAttribute('data-cat-theme')).toBe('newyear');
+      for (const selector of ['.cat-name', '.message-content-layer']) {
+        expect(winter[i].querySelector(selector)!.textContent).toBe(classic[i].querySelector(selector)!.textContent);
+      }
+    }
+  });
+
+  it.each(['pearl', 'newyear'] as const)('keeps the same %s animal for repeat viewers with independent gradients and eye masks', catTheme => {
     const cards = renderCards([message('one'), message('two', { username: 'Alice', displayName: 'ALICE' })],
-      { layoutTemplate: 'catBubble' });
+      { layoutTemplate: 'catBubble', catTheme });
     const pets = cards.map(card => card.querySelector('.pearl-pet')!);
     expect(pets[0].getAttribute('class')).toBe(pets[1].getAttribute('class'));
     const seen = new Set<string>();
@@ -294,6 +313,35 @@ describe('overlay connection ownership', () => {
     vi.restoreAllMocks();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it('switches the visible theme without restarting IRC and remembers the opt-in preference', async () => {
+    const cats: OverlayConfig = { ...config, layoutTemplate: 'catBubble' };
+    function Live() {
+      const active = useCatThemeSwitch(cats, 'appearance-test');
+      return <div data-theme={active.catTheme}><ChatOverlay config={active} /></div>;
+    }
+    const change = (event: Event) => act(async () => { window.dispatchEvent(event); });
+    const theme = () => container.firstElementChild?.getAttribute('data-theme');
+    localStorage.setItem('appearance-test', 'unknown');
+    await act(async () => root.render(<Live />));
+    expect(theme()).toBe('pearl');
+    await change(new KeyboardEvent('keydown', { key: '2', ctrlKey: true }));
+    expect(theme()).toBe('pearl');
+    await change(new KeyboardEvent('keydown', { key: '2' }));
+    expect(theme()).toBe('newyear');
+    await change(new KeyboardEvent('keydown', { code: 'Numpad1' }));
+    expect(theme()).toBe('pearl');
+    await change(new MouseEvent('dblclick'));
+    expect(theme()).toBe('newyear');
+    expect(Socket.instances).toHaveLength(1);
+    expect(Socket.instances[0].close).not.toHaveBeenCalled();
+    await act(async () => root.render(null));
+    await change(new KeyboardEvent('keydown', { key: '1' }));
+    expect(localStorage.getItem('appearance-test')).toBe('newyear');
+    await act(async () => root.render(<Live />));
+    expect(theme()).toBe('newyear');
+    localStorage.removeItem('appearance-test');
   });
 
   it('alternates individual cats and keeps each side through arrivals, removal and overflow', async () => {

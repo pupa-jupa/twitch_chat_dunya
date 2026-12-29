@@ -6,13 +6,14 @@ import { applySceneProfile, applyStylePack, applyThemePreset, resolveEffectiveOv
 import { ChatOverlay } from './ChatOverlay';
 import { KikuStage } from './KikuStage';
 import { useChatFonts } from '../hooks/useChatFonts';
+import { useCatThemeSwitch } from '../hooks/useCatThemeSwitch';
 
 interface Props {
   config: OverlayConfig;
 }
 
 export function OverlayPage({ config }: Props) {
-  const effectiveConfig = resolveEffectiveOverlayConfig(config);
+  const effectiveConfig = useCatThemeSwitch(resolveEffectiveOverlayConfig(config));
   useChatFonts(effectiveConfig);
 
   return (
@@ -22,6 +23,7 @@ export function OverlayPage({ config }: Props) {
         height: '100vh',
         overflow: 'hidden',
         background: 'transparent',
+        userSelect: effectiveConfig.layoutTemplate === 'catBubble' ? 'none' : undefined,
         margin: 0,
         padding: 0,
       }}

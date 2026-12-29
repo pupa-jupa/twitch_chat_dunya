@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 50 42" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="gold" x1=".1" x2=".85" y1="0" y2="1">
+      <stop offset="0" stop-color="#fffacd"/>
+      <stop offset="0.25" stop-color="#ffcb56"/>
+      <stop offset="0.5" stop-color="#fff5b8"/>
+      <stop offset="0.75" stop-color="#eda43b"/>
+      <stop offset="1" stop-color="#aa451e"/>
+    </linearGradient>
+    <linearGradient id="red" x1=".1" x2=".85" y1="0" y2="1">
+      <stop offset="0" stop-color="#ff8b78"/>
+      <stop offset="0.25" stop-color="#fa2a3e"/>
+      <stop offset="0.5" stop-color="#bb072b"/>
+      <stop offset="0.75" stop-color="#ef1b3c"/>
+      <stop offset="1" stop-color="#870731"/>
+    </linearGradient>
+    <linearGradient id="redSilk" x1=".4" x2=".55" y2="1">
+      <stop offset="0" stop-color="#ff5160"/>
+      <stop offset="0.25" stop-color="#cf0b2e"/>
+      <stop offset="0.5" stop-color="#8b0524"/>
+      <stop offset="0.75" stop-color="#ee1e3a"/>
+      <stop offset="1" stop-color="#a20623"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(25 17) scale(1.15)">
+    <path d="M1 1Q-8 5-13 19L-7 16L-3 20Q-4 10 4 2Z" fill="url(#redSilk)" stroke="#ffdb82" stroke-width="0.9"/>
+    <path d="M-3 7L-7 12" fill="none" stroke="#fffefa" stroke-width="1.2" opacity="0.72"/>
+    <g transform="scale(-1 1)">
+      <path d="M1 1Q-8 5-13 19L-7 16L-3 20Q-4 10 4 2Z" fill="url(#redSilk)" stroke="#ffdb82" stroke-width="0.9"/>
+      <path d="M-3 7L-7 12" fill="none" stroke="#fffefa" stroke-width="1.2" opacity="0.72"/>
+    </g>
+    <path d="M-1-1C-10-13-21-14-19-5Q-21 10-14 9Q-7 9 0 3Z" fill="url(#red)" stroke="#ffda89" stroke-width="1"/>
+    <path d="M-3 1Q-16-5-16 1Q-14 4-3 1Z" fill="#870b22" opacity="0.74"/>
+    <path d="M-17-5C-17-10-12-8-9-6" fill="none" stroke="#fffefa" stroke-width="1.4" opacity="0.93"/>
+    <g transform="scale(-1 1)">
+      <path d="M-1-1C-10-13-21-14-19-5Q-21 10-14 9Q-7 9 0 3Z" fill="url(#red)" stroke="#ffda89" stroke-width="1"/>
+      <path d="M-3 1Q-16-5-16 1Q-14 4-3 1Z" fill="#870b22" opacity="0.74"/>
+      <path d="M-17-5C-17-10-12-8-9-6" fill="none" stroke="#fffefa" stroke-width="1.4" opacity="0.93"/>
+    </g>
+    <path d="M-4-3Q0-6 4-3Q7 0 4 4Q0 7-4 4Q-6 0-4-3" fill="url(#gold)" stroke="#fff2bd" stroke-width="0.9"/>
+    <ellipse cx="-1.5" cy="-1.6" rx="1.1" ry="1.1" fill="white"/>
+  </g>
+</svg>

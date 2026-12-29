@@ -115,14 +115,14 @@ describe('two independent editor designs', () => {
   });
 
   it('keeps edited cat settings through effective OBS export and clamps invalid URL fields', () => {
-    const input = { catSide: 'right', catFloat: false, catSize: 105, catOpacity: 77 };
+    const input = { catSide: 'right', catTheme: 'newyear', catFloat: false, catSize: 105, catOpacity: 77 };
     const edited = reduce(createEditorState(), { type: 'import', input });
     expect(edited.config).toMatchObject({ layoutTemplate: 'catBubble', ...input });
     const effective = resolveEffectiveOverlayConfig(edited.config);
     const url = new URL(buildOverlayUrl('file:///chat.html', effective));
     expect(parseConfigFromSearch(url.search)).toEqual(effective);
-    expect(parseConfigFromSearch('?layoutTemplate=catBubble&catSize=9999&catSide=x&catOpacity=-1&catFloat=0'))
-      .toMatchObject({ layoutTemplate: 'catBubble', catSize: 128, catSide: 'alternate', catOpacity: 0, catFloat: false });
+    expect(parseConfigFromSearch('?layoutTemplate=catBubble&catSize=9999&catSide=x&catTheme=x&catOpacity=-1&catFloat=0'))
+      .toMatchObject({ layoutTemplate: 'catBubble', catSize: 128, catSide: 'alternate', catTheme: 'pearl', catOpacity: 0, catFloat: false });
   });
 
   const legacy = CONFIG_ENUMS.layoutTemplate.filter(layout => layout !== 'kikuChat' && layout !== 'catBubble');

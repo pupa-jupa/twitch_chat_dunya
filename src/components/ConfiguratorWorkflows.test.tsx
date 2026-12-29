@@ -86,6 +86,22 @@ async function reload() {
 }
 
 describe('configurator import and export workflows', () => {
+  it('switches the portrait set from the studio and keeps the choice across reloads', async () => {
+    await mount();
+    const menu = [...container.querySelectorAll('select')].find(control =>
+      document.getElementById(control.getAttribute('aria-labelledby')!)?.textContent === 'Персонажи и облачка')!;
+    expect(menu.value).toBe('pearl');
+    await act(async () => {
+      menu.value = 'newyear';
+      menu.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(obsUrl().searchParams.get('catTheme')).toBe('newyear');
+    expect(container.querySelectorAll('[data-cat-theme="newyear"]')).toHaveLength(4);
+    await act(async () => { window.dispatchEvent(new Event('pagehide')); });
+    await reload();
+    expect(obsUrl().searchParams.get('catTheme')).toBe('newyear');
+  });
+
   it('applies a valid clipboard import to the current OBS URL and closes the import dialog', async () => {
     clipboard({ readText: async () => '{"channel":"imported_channel","theme":"kiku","fontSize":16}' });
     await mount();

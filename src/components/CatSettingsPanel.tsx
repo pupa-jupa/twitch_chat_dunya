@@ -232,6 +232,9 @@ export function CatSettingsPanel({ page, config, update, patch, onExample, delay
     </Section>
   </>;
   return <>
+    <Section title="Оформление чата">
+      {selectField('catTheme', 'Персонажи и облачка', editorMenus.catTheme)}
+    </Section>
     <Section title="Положение котиков">
       <CatSides value={config.catSide} onChange={side => update('catSide', side)} />
       {rangeField('catSize', 'Размер котика', 32, 128, 1, 'px')}

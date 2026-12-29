@@ -6,6 +6,8 @@
 
 | Путь | Назначение | Использование |
 | --- | --- | --- |
+| `src/assets/pearl/*.svg` | Щенок, котёнок, зайчонок и мишка | `CatHead.tsx` |
+| `src/assets/newyear/*.svg` | Оленёнок, пингвинёнок, песец, белый медвежонок и три украшения | `CatHead.tsx` и `newYear.css` |
 | `src/assets/chat-skins/*.webp` | Четыре декорации окна и пять декораций сообщения | Runtime imports в `chatSkinAssets.ts` |
 | `src/assets/chat-skins/source/*.png` | Сохранённые исходные изображения | Не импортируются |
 | `src/assets/chat-skins/asset-contact-sheet.png` | Обзор декораций | Не импортируется |
@@ -22,6 +24,8 @@
 Обычные bubble presets `cozyMug`, `neutralLinen`, `vibeWave`, `botanicalLeaf` рисуются CSS. `BunnyEars.tsx` рисует декорацию inline SVG без отдельного raster asset.
 
 В шаблоне «Котики» используются четыре [перламутровые мордочки](../src/assets/pearl) с общей областью 120 × 104. [CatHead.tsx](../src/components/CatHead.tsx) выбирает SVG по хешу логина и назначает каждому экземпляру собственные идентификаторы для градиентов и масок. В разметку попадают только встроенные файлы проекта. При правке SVG сохраняйте классы анимированных групп и локальные ссылки вида `url(#id)`. [pearlPets.css](../src/components/pearlPets.css) управляет переливом, эмоциями и морганием, а [catMessage.css](../src/components/catMessage.css) задаёт размер, наклон и движение карточки. Графика и шрифт Comfortaa входят в HTML.
+
+Вариант [«Новый год»](../src/assets/newyear) нарисован для этого проекта в SVG. У каждого персонажа собственный силуэт, а группы для глаз и мимики совместимы с обычным вариантом. [newYear.css](../src/components/newYear.css) добавляет движения украшений и оформление лент. При переключении через [useCatThemeSwitch](../src/hooks/useCatThemeSwitch.ts) меняется `catTheme`, идентификаторы сообщений и подключение к Twitch сохраняются.
 
 Встроенные наборы импортируются статически. Выбор одного pack или Kiku `bubbles` скрывает ненужную графику при рендере, но не исключает её bytes из единого HTML. Добавление pack увеличивает сборку.
 

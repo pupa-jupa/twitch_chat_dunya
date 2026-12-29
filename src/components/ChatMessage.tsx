@@ -245,6 +245,7 @@ function ChatMessageItemComponent({ message, catRight = false, lifetimeStartedAt
   const kiku = config.layoutTemplate === 'kikuChat';
   const sms = config.layoutTemplate === 'smsBubble';
   const cat = config.layoutTemplate === 'catBubble';
+  const newYear = cat && config.catTheme === 'newyear';
   const catStart = cat ? lifetimeStartedAt : undefined;
   const isSpecial = message.isBroadcaster || message.isMod || message.isVip || message.isSubscriber;
   const particlesEnabled = !kiku && !config.reducedMotion && config.enableParticles &&
@@ -622,12 +623,17 @@ function ChatMessageItemComponent({ message, catRight = false, lifetimeStartedAt
       const wide = displayText.length > 120 && (displayText.length > 240 || [...displayText].length > 120);
       const phase = hashUsername(message.id);
       const nameColor = config.usernamePill ? config.usernamePillBg : config.messageBg;
+      const tag = styleResolution.roleNameBackground ?? hexToRgba(nameColor, config.usernamePillOpacity / 100);
       const background = bubbleStyle.background;
       const unit = (value: React.CSSProperties['fontSize']) => `calc(var(--cat-unit) * ${value})`;
       const row = {
         fontFamily: config.fontFamily, fontSize: unit(bubbleStyle.fontSize),
         '--cat-size': config.catSize, '--cat-fill': background, '--cat-direction': isRight ? 1 : -1,
         '--cat-opacity': config.catOpacity / 100,
+        ...(newYear && {
+          '--tag-opacity': config.usernamePillOpacity / 100, '--tag-bg': tag,
+          '--cloud-opacity': config.bubbleBackgroundMode === 'none' ? 0 : config.messageBgOpacity / 100,
+        }),
         '--cat-delay': `-${(phase % 23) * .67}s`, '--cat-period': `${4.8 + (phase % 9) * .22}s`,
         '--cat-blink-interval': `${config.catBlinkInterval}s`,
         '--cat-blink-delay': `-${(phase * 37 % 101) / 101 * config.catBlinkInterval}s`,
@@ -639,12 +645,12 @@ function ChatMessageItemComponent({ message, catRight = false, lifetimeStartedAt
         <div key="cat" className={`cat-viewport${config.reducedMotion ? ' message-reduced-motion' : ''}`}
           style={{ animation, opacity, '--message-accent-color': accentColor } as React.CSSProperties}>
           <div className="cat-row relative grid origin-top justify-center wrap-anywhere" data-cat-side={isRight ? 'right' : 'left'} data-wide={wide} style={row}
-            data-tilt={config.enableMessageTilt} data-floating={config.catFloat && !config.reducedMotion && documentVisible}
+            data-cat-theme={config.catTheme} data-tilt={config.enableMessageTilt} data-floating={config.catFloat && !config.reducedMotion && documentVisible}
             data-blink={config.catBlink} data-gaze={config.catGaze}
             data-head-motion={config.catHeadAmplitude > 0} data-bubble-motion={config.catBubbleAmplitude > 0}>
-            <CatHead viewerHash={hashUsername(message.username.toLowerCase())} />
+            <CatHead theme={config.catTheme} viewerHash={hashUsername(message.username.toLowerCase())} />
             <div className={`max-w-full text-center leading-tight break-all cat-name${config.underlineUsername ? ' message-underline-username' : ''}`} style={{
-              background: styleResolution.roleNameBackground ?? hexToRgba(nameColor, config.usernamePillOpacity / 100),
+              background: newYear ? undefined : tag,
               fontSize: config.usernameFontSize ? unit(config.usernameFontSize) : 'inherit',
             }}>{badgeAbove}{author}</div>
             <div className="cat-cloud">

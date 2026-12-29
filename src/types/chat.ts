@@ -61,6 +61,7 @@ const defaults = {
   maxMessageWidth: 100,
   layoutTemplate: 'classicBubble',
   catSide: 'alternate',
+  catTheme: 'pearl',
   catSize: 96,
   catOpacity: 95,
   catFloat: true,

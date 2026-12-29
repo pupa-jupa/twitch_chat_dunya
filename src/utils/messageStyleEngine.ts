@@ -1,6 +1,7 @@
 import * as preset from '../types/presetFields';
 import type { CSSProperties } from 'react';
 import type { ChatMessage, OverlayConfig } from '../types/chat';
+import { PEARL_CLOUD_COLOR, PEARL_NAME_COLOR } from './catChat';
 
 type MessageStylePreset = OverlayConfig['messageStylePreset'];
 
@@ -107,14 +108,21 @@ export function resolveMessageStyle(
 ): ResolvedMessageStyle {
   const isInline = options.isInline ?? config.layoutStyle === 'inline';
   const isSpecialCard = options.isSpecialCard ?? false;
-  const usernameColor = correctColor(options.usernameColorOverride ?? resolveUsernameColor(config, message), config.usernameColorCorrection);
   const textShadow = resolveTextShadow(config);
   const cat = config.layoutTemplate === 'catBubble';
+  const newYear = cat && config.catTheme === 'newyear';
+  const name = options.usernameColorOverride ?? resolveUsernameColor(config, message);
+  const festiveInk = newYear && config.usernameColor === 'custom' && name === PEARL_NAME_COLOR && config.usernamePillOpacity > 0;
+  const usernameColor = correctColor(festiveInk ? '#fffced' : name, config.usernameColorCorrection);
   const roleColor = cat ? catRoleColor(config, message) : undefined;
   const intensity = config.roleStyleIntensity === 'low' ? 0.6 : config.roleStyleIntensity === 'high' ? 1.5 : 1;
-  const background = roleColor && config.bubbleBackgroundMode !== 'none'
+  let background = roleColor && config.bubbleBackgroundMode !== 'none'
     ? hexToRgba(roleColor, config.messageBgOpacity / 100 * intensity)
     : resolveBubbleBackground(config, resolveEffectiveBackground(config, message, isSpecialCard || cat));
+  if (newYear && config.bubbleBackgroundMode === 'solid' && config.messageBg === PEARL_CLOUD_COLOR) {
+    const tint = roleColor ? `color-mix(in srgb, ${roleColor} ${intensity * 18}%, #fff9e7)` : '#fff9ea';
+    background = hexToRgba(tint, 1 - (1 - config.messageBgOpacity / 100) ** 2);
+  }
   const useNameGradient = options.forceUsernameGradient ?? config.nicknameGradient;
   const densityScale = config.density === 'compact' ? 0.76 : config.density === 'relaxed' ? 1.18 : 1;
   const hasVisibleBubble = config.bubbleBackgroundMode !== 'none';

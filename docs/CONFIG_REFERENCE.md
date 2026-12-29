@@ -1,6 +1,6 @@
 # Справочник конфигурации оверлея
 
-Таблица содержит все поля `OverlayConfig` и значения из `DEFAULT_CONFIG`. Всего полей — 200. Исходные данные берутся из [типов и общих значений](../src/types/chat.ts) и [списков вариантов](../src/types/configEnums.ts). Стартовые значения «Котиков» и Kiku определены в [модели студии](../src/utils/configuratorModel.ts). Для обновления выполните `npm run docs:config`, для сверки — `npm run docs:config -- --check`.
+Таблица содержит все поля `OverlayConfig` и значения из `DEFAULT_CONFIG`. Всего полей — 201. Исходные данные берутся из [типов и общих значений](../src/types/chat.ts) и [списков вариантов](../src/types/configEnums.ts). Стартовые значения «Котиков» и Kiku определены в [модели студии](../src/utils/configuratorModel.ts). Для обновления выполните `npm run docs:config`, для сверки — `npm run docs:config -- --check`.
 
 ## Передача и приоритет
 
@@ -41,6 +41,7 @@
 | `maxMessageWidth` | `number` | `100` |
 | `layoutTemplate` | `'classicBubble' \| 'streamerCard' \| 'compactLine' \| 'eventFirst' \| 'bentoPriority' \| 'smsBubble' \| 'kikuChat' \| 'catBubble'` | `'classicBubble'` |
 | `catSide` | `'alternate' \| 'left' \| 'right'` | `'alternate'` |
+| `catTheme` | `'pearl' \| 'newyear'` | `'pearl'` |
 | `catSize` | `number` | `96` |
 | `catOpacity` | `number` | `95` |
 | `catFloat` | `boolean` | `true` |

@@ -1,0 +1,130 @@
+.cat-row[data-cat-theme="newyear"] {
+  --satin: #005440;
+  --satin-light: #108065;
+  --trim: #ffda82;
+  --ornament: url('../assets/newyear/bow.svg');
+  --ornament-x: 0%;
+  --ornament-offset: 37%;
+  --tag-alpha: calc(1 - (1 - var(--tag-opacity)) * (1 - var(--tag-opacity)) * (1 - var(--tag-opacity)));
+
+  &[data-cat-side="right"] {
+    --satin: #a5072b;
+    --satin-light: #d52d43;
+    --ornament: url('../assets/newyear/holly.svg');
+    --ornament-x: 100%;
+    --ornament-offset: 60%;
+  }
+
+  .cat-head {
+    filter: drop-shadow(0 0 3px #fff6d770) drop-shadow(0 3px 5px #270b2145);
+  }
+
+  .cat-name {
+    background:
+      linear-gradient(155deg, color-mix(in srgb, var(--satin-light) calc(var(--tag-alpha) * 100%), transparent),
+        color-mix(in srgb, var(--satin) calc(var(--tag-alpha) * 100%), transparent) 74%),
+      var(--tag-bg);
+    box-shadow: 0 2px 4px rgb(33 5 24 / calc(.18 * var(--tag-alpha)));
+    text-shadow: 0 1px 2px #41102266;
+  }
+
+  .cat-name::before,
+  .cat-name::after,
+  .cat-cloud::before {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+  }
+
+  .cat-name::before {
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--trim), inset 0 2.5px 1px #fff6cd61, inset 0 -3px 4px #2a020d36;
+    opacity: var(--tag-alpha);
+  }
+
+  .cat-name::after {
+    width: min(2.22em, 7.6cqw);
+    aspect-ratio: 1.14;
+    top: -.72em;
+    right: var(--ornament-x);
+    transform: translateX(var(--ornament-offset)) rotate(calc(-18deg * var(--cat-direction)));
+    background: var(--ornament) center / contain no-repeat;
+    opacity: var(--tag-alpha);
+    filter: drop-shadow(0 1.5px 1.5px #39001e40);
+  }
+
+  .cat-speech {
+    outline: 1px solid rgb(255 218 141 / calc(1.4 * var(--cloud-opacity)));
+    outline-offset: -1px;
+  }
+
+  .cat-cloud::before {
+    width: min(1.56em, 7.4cqw);
+    aspect-ratio: 1;
+    inset-inline-end: -.46em;
+    bottom: -.35em;
+    z-index: 2;
+    opacity: min(1, 2 * var(--cloud-opacity));
+    background: url('../assets/newyear/star.svg') center / contain no-repeat;
+    filter: drop-shadow(0 1px 1px #a6480a90);
+  }
+
+  .cat-cloud::after {
+    inset-inline-start: -11.5px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cat-row[data-cat-theme="newyear"][data-floating="true"] {
+    .berry-nose { transform-origin: 60px 78px; animation-name: winter-nose; }
+    .pom { transform-origin: 99px 28px; animation-name: winter-sway; }
+    .fox-bow { transform-origin: 85px 24px; animation-name: winter-sway; }
+    .fox-ear { transform-origin: 40px 36px; animation-name: winter-ear; }
+    .fox-blep { transform-origin: 60px 81px; animation-name: winter-tongue; }
+    .muff { transform-origin: 14px 58px; animation-name: winter-muffs; }
+    .bear-tie { transform-origin: 60px 92px; animation-name: winter-tie; }
+    .cat-cloud::before { animation: winter-glint 6s var(--cycle); }
+  }
+}
+
+@keyframes winter-nose {
+  0%, 12%, 38%, 100% { transform: scale(1); }
+  20%, 29% { transform: scale(1.1); }
+  25% { transform: scale(.98); }
+}
+
+@keyframes winter-sway {
+  0%, 14%, 39%, 100% { transform: rotate(0); }
+  19%, 29% { transform: rotate(-8deg); }
+  25%, 34% { transform: rotate(6deg); }
+}
+
+@keyframes winter-ear {
+  0%, 16%, 45%, 100% { transform: rotate(0); }
+  22% { transform: rotate(9deg); }
+  31% { transform: rotate(-5deg); }
+}
+
+@keyframes winter-tongue {
+  0%, 13%, 46%, 100% { transform: scaleY(.12); opacity: 0; }
+  19%, 35% { transform: scaleY(1); opacity: 1; }
+  27% { transform: scaleY(.74); }
+}
+
+@keyframes winter-muffs {
+  0%, 13%, 45%, 100% { transform: translateY(0); }
+  25% { transform: translateY(-1.5px) rotate(-5deg); }
+  37% { transform: translateY(1px) rotate(3deg); }
+}
+
+@keyframes winter-tie {
+  0%, 15%, 48%, 100% { transform: rotate(0); }
+  24% { transform: rotate(-4deg); }
+  38% { transform: rotate(3deg); }
+}
+
+@keyframes winter-glint {
+  0%, 31%, 75%, 100% { opacity: min(.76, 1.4 * var(--cloud-opacity)); transform: scale(.8); }
+  20%, 64% { opacity: min(1, 2 * var(--cloud-opacity)); transform: scale(1.09); }
+}
